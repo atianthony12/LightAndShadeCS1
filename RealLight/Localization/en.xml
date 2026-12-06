@@ -1,0 +1,468 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Light and Shade: every text a player reads, in English. The source for every translation.
+
+  To translate: copy this file, name it with the game's code for your language (de.xml, es.xml,
+  fr.xml, ko.xml, pl.xml, pt.xml, ru.xml, zh.xml), set code and name below, and translate the
+  text between the tags. Leave the keys alone.
+
+  - {0}, {1}... are filled in by the mod (a number, a name). Keep every one of them.
+  - A long text can be wrapped over several lines here: the break reads as one space.
+  - \n is a real line break (used in the dialogs).
+  - A key missing from a translation shows in English, so a partial translation works.
+
+  THE ALPHA (the author's call, 2026-12-02): TECHNICAL TERMS ONLY in the in-game panel, nothing
+  user-friendly, on purpose. Name the technique the code uses (from its comments and
+  THIRD-PARTY-NOTICES.md), never one it does not. No tooltips at all. A panel label fits 30 characters.
+  EXCEPT the game's options page (the author's call, 2026-12-04): plain words, as Real Glass,
+  Volumetric Weather and RealFlag word theirs.
+-->
+<Language code="en" name="English">
+
+  <!-- ==================== The mod ==================== -->
+
+  <!-- One line in the game's mods list: about 30 characters fit before it wraps. -->
+  <String key="Mod.Description">PBR lighting pipeline (ALPHA)</String>
+
+  <String key="Tab.Presets">Presets</String>
+  <String key="Tab.Light">Lighting</String>
+  <String key="Tab.Sky">Atmosphere</String>
+  <String key="Tab.Picture">Post-FX</String>
+  <String key="Tab.Camera">Camera</String>
+  <String key="Tab.Performance">Performance</String>
+  <String key="Tab.Unlock">Unlock</String>
+
+  <String key="Key.Press">Press a key</String>
+
+  <!-- ==================== The alpha notice ==================== -->
+
+  <!-- The options page's first heading (the panel has no such line since 2026-12-04: its title's badge says it). -->
+  <String key="Alpha.Options">This mod is in alpha: its look and settings may still change between updates.</String>
+
+  <!-- ==================== The camera popup (the C key) ==================== -->
+
+  <String key="Camera.Title">Camera</String>
+  <String key="Camera.Zoom">Zoom</String>
+  <String key="Camera.FieldOfView">FOV</String>
+  <String key="Camera.Reset">Reset</String>
+
+  <!-- ==================== The status line (top of the Lighting tab) ==================== -->
+
+  <String key="Status.Waiting">Waiting for the first DayNightProperties.Refresh.</String>
+  <String key="Status.Off">Disabled: vanilla lighting and post-processing.</String>
+  <String key="Status.InfoView">Info view active: vanilla pipeline until it closes.</String>
+  <String key="Status.Snapshot">Snapshot tool active: vanilla pipeline.</String>
+  <String key="Status.NoHarmony">Inactive: CitiesHarmony missing or disabled.</String>
+  <String key="Status.Failed">Halted on an exception (see LightAndShade.log): vanilla pipeline.</String>
+  <String key="Status.Day">Sun elevation {0}°. Lit/shadow ratio {1}x (vanilla {2}x).</String>
+  <String key="Status.Night">Sun elevation {0}°: twilight/night model.</String>
+
+  <!-- ==================== Panel: Presets, then Lighting ==================== -->
+
+  <String key="LightEnabled.Label">Enabled</String>
+
+  <String key="Look.Label">Look preset</String>
+  <String key="Look.Natural">Natural</String>
+  <String key="Look.Cinematic">Cinematic</String>
+  <String key="Look.Custom">Custom</String>
+
+  <String key="Performance.Label">Quality tier</String>
+  <String key="Performance.Low">Low</String>
+  <String key="Performance.High">High</String>
+  <String key="Performance.Custom">Custom</String>
+
+  <String key="MyPresets.Label">User presets</String>
+  <String key="MyPresets.None">(no preset files)</String>
+  <String key="MyPresets.Load">Load</String>
+  <String key="MyPresets.Delete">Delete</String>
+  <String key="MyPresets.DeleteConfirm">Delete preset file '{0}'?</String>
+  <String key="MyPresets.NotLoaded">Preset '{0}': parse failed:\n{1}</String>
+
+  <String key="SavePreset.Label">Save preset as</String>
+  <String key="MyPresets.Save">Save</String>
+  <!-- {0}: a number. An empty name saves under the first free one. -->
+  <String key="MyPresets.NewName">Preset {0}</String>
+  <String key="MyPresets.Replace">Overwrite preset '{0}' with the current values?</String>
+  <String key="MyPresets.NotSaved">Preset '{0}': write failed:\n{1}</String>
+
+  <String key="Group.Sun">Directional light (sun)</String>
+
+  <String key="SunCurve.Label">Sun intensity/CCT by elevation</String>
+  <String key="LowSun.Label">Sun intensity floor (horizon)</String>
+  <String key="ClearSun.Label">Clear-sky sun scale</String>
+  <String key="TakeSun.Label">SPCTRAL2 direct irradiance</String>
+  <String key="SunStrength.Label">Direct irradiance scale</String>
+
+  <String key="Group.Shade">Ambient</String>
+
+  <String key="TakeFill.Label">Ambient override (sky+ground)</String>
+  <String key="ShadeFill.Label">Ambient irradiance scale</String>
+  <String key="ShadeBlue.Label">Ambient sky chroma</String>
+  <String key="ShadeByDirection.Label">SH ambient probe</String>
+  <String key="ShadeByPixel.Label">GTAO + horizon-based GI</String>
+  <String key="ShadeByPixelStrength.Label">GTAO/GI strength</String>
+  <String key="ShadeByPixelSize.Label">GTAO/GI resolution</String>
+  <String key="ShadeByPixelSize.Full">1/1</String>
+  <String key="ShadeByPixelSize.Half">1/2 (joint bilateral)</String>
+  <String key="ShadeByPixelFast.Label">GTAO depth pyramid (exp.)</String>
+  <String key="BounceColour.Label">SSIL (reprojected radiance)</String>
+  <String key="CitySky.Label">Height-field sky occlusion</String>
+  <String key="BentNormals.Label">Bent normals + GTSO</String>
+  <String key="GroundBounce.Label">Ground albedo</String>
+  <String key="Buildings.Label">Urban canyon H/W ratio</String>
+
+  <String key="Group.Surfaces">Specular BRDF</String>
+
+  <String key="Materials.Label">GGX specular layer</String>
+  <String key="MaterialRoughness.Label">Layer roughness</String>
+  <String key="MaterialStrength.Label">Layer specular scale</String>
+  <String key="MaterialGlints.Label">Layer sun specular</String>
+  <String key="MaterialGroundGlint.Label">Terrain/network sun specular</String>
+  <String key="MaterialGroundRoughness.Label">Terrain/network roughness</String>
+  <String key="MaterialsByPixel.Label">Per-pixel material ports</String>
+  <String key="MaterialPixelStrength.Label">Port specular scale</String>
+  <String key="MaterialRelief.Label">Derivative bump mapping</String>
+  <String key="MaterialScreenReflections.Label">Screen-space reflections</String>
+  <String key="MaterialsFar.Label">Ports: LOD buildings</String>
+  <String key="MaterialsOther.Label">Ports: other building shaders</String>
+  <String key="MaterialsVehicles.Label">Ports: vehicle shaders</String>
+  <String key="MaterialsProps.Label">Ports: prop shaders</String>
+
+  <String key="Group.Air">Aerosol</String>
+
+  <String key="Visibility.Label">Meteorological visibility</String>
+  <String key="CloudLight.Label">Cloud-cover irradiance model</String>
+
+  <String key="Group.Night">Night</String>
+  <String key="Group.Vehicles">Vehicle lights</String>
+
+  <String key="NightLevel.Label">Night ambient scale</String>
+  <String key="DuskLight.Label">Twilight irradiance scale</String>
+  <String key="CityGlow.Label">Urban skyglow irradiance</String>
+  <String key="NightColour.Label">Night ambient tint</String>
+  <String key="LampFade.Label">Inverse-square lamp falloff</String>
+  <String key="LampBrightness.Label">Lamp intensity</String>
+  <String key="LampColour.Label">Lamp chroma</String>
+  <String key="CarLights.Label">Vehicle light intensity</String>
+  <String key="CarReach.Label">Headlight range</String>
+  <String key="CarLightDistance.Label">Vehicle light draw distance</String>
+  <String key="HighBeams.Label">High-beam range</String>
+  <String key="HeadlightVariety.Label">Per-vehicle headlight CCT</String>
+  <String key="HeadlightWarm.Label">Halogen share</String>
+  <String key="HeadlightLed.Label">LED share (rest xenon)</String>
+  <String key="TailLights.Label">Tail light intensity</String>
+  <String key="BrakeLights.Label">Brake light intensity</String>
+  <String key="TailReach.Label">Tail light range</String>
+  <String key="BrakeFade.Label">Brake light ramp time</String>
+  <String key="LampReach.Label">Lamp range</String>
+  <String key="SpotEdge.Label">Spot cone falloff</String>
+  <String key="SpotSpill.Label">Spot off-cone leak</String>
+  <String key="LampShadows.Label">Spot screen-space shadows</String>
+  <String key="StreetLampShadows.Label">Point/wide-spot SS shadows</String>
+  <String key="HeadlightShadows.Label">Headlight SS shadows</String>
+
+  <String key="Group.Shadows">Shadows</String>
+
+  <String key="SunPass.Label">Custom light pass + collector</String>
+  <String key="ContactShadows.Label">Screen-space contact shadows</String>
+  <String key="ContactShadowLength.Label">Contact ray length</String>
+  <String key="SoftShadows.Label">PCSS light size</String>
+  <String key="ShadowFit.Label">Cascade fit to focus</String>
+  <String key="CascadeTransition.Label">Cascade transition</String>
+  <String key="SoftSunCloud.Label">Cloud-diffused sun share</String>
+  <String key="SunCreases.Label">GTAO sun occlusion</String>
+  <String key="LeafGlow.Label">Foliage transmission</String>
+  <String key="Glints.Label">Per-material sun specular</String>
+  <String key="GlintRoughness.Label">Specular roughness</String>
+  <String key="GlintSpread.Label">GTR tail share</String>
+  <String key="GlintBack.Label">Back-scatter specular lobe</String>
+  <String key="CityShadows.Label">Height-field shadows</String>
+  <String key="SunShadows.Label">Shadow strength by elevation</String>
+  <String key="LowSunShadows.Label">Shadow strength at low sun</String>
+  <String key="TakeShadows.Label">Shadow config override</String>
+  <String key="ShadowStrength.Label">Shadow strength</String>
+  <String key="ShadowQuality.Label">Shadow map resolution</String>
+  <String key="ShadowQuality.Low">Low</String>
+  <String key="ShadowQuality.Medium">Medium</String>
+  <String key="ShadowQuality.High">High</String>
+  <String key="ShadowQuality.VeryHigh">VeryHigh</String>
+
+
+  <!-- ==================== Panel: Atmosphere ==================== -->
+
+  <String key="TakeSky.Label">Sky override</String>
+  <String key="OneAtmosphere.Label">Bruneton precomputed sky</String>
+  <String key="AtmosphereTwilight.Label">Scattering to -12° (twilight)</String>
+  <String key="TwilightBrightness.Label">Twilight radiance scale</String>
+  <String key="AtmosphereShade.Label">Ambient from scattering LUTs</String>
+  <String key="SkyAtSunset.Label">Sky model down to 0°</String>
+
+  <String key="Group.SunDisc">Solar disc</String>
+
+  <String key="SunDiscBrightness.Label">Disc radiance</String>
+  <String key="SunDiscSize.Label">Disc angular radius</String>
+  <String key="SunGlare.Label">Sun glare (PSF + ghosts)</String>
+  <String key="SunRays.Label">Diffraction spikes</String>
+  <String key="SunFlare.Label">Lens ghosts</String>
+
+  <String key="Group.Moon">Moon</String>
+
+  <String key="Moon.Label">Moon (phase, Lommel-Seeliger)</String>
+  <String key="MoonBrightness.Label">Moon radiance</String>
+  <String key="MoonSize.Label">Moon angular radius</String>
+
+  <String key="Group.Stars">Stars</String>
+
+  <String key="Stars.Label">BSC stars + Milky Way</String>
+  <String key="StarBrightness.Label">Star radiance scale</String>
+  <String key="LightPollution.Label">Light pollution (zenith SQM)</String>
+  <String key="StarTwinkle.Label">Scintillation</String>
+  <String key="MilkyWay.Label">Milky Way radiance</String>
+
+  <String key="Group.CityDome">Skyglow dome (Garstang)</String>
+
+  <String key="CityDomeBrightness.Label">Dome radiance</String>
+  <String key="CityDomeSpread.Label">Dome FAR threshold</String>
+
+  <String key="Group.Below">Below horizon</String>
+
+  <String key="SkyBelow.Label">Horizon fill past map edge</String>
+  <String key="SkyBelowLook.Label">Fill mode</String>
+  <String key="SkyBelowLook.Haze">Ground + haze</String>
+  <String key="SkyBelowLook.Sky">Sky extension</String>
+  <String key="EdgeFade.Label">Map edge fade distance</String>
+
+  <String key="Group.Reflections">Reflections</String>
+
+  <String key="SkyReflections.Label">Dynamic reflection cubemap</String>
+  <String key="SkyReflectionStrength.Label">Reflection intensity</String>
+
+  <String key="Group.Distance">Aerial perspective</String>
+
+  <String key="TakeAir.Label">Fog override (Koschmieder)</String>
+  <String key="AirHaze.Label">Extinction scale</String>
+  <String key="AirStart.Label">Haze start distance</String>
+  <String key="HazeColour.Label">Haze CCT shift</String>
+  <String key="CityShafts.Label">Height-field volumetric shadow</String>
+  <String key="CityShaftStrength.Label">Volumetric shadow strength</String>
+
+  <!-- ==================== Panel: Post-FX ==================== -->
+
+  <String key="Group.Tone">Tone mapping</String>
+
+  <String key="Tone.Label">Tone curve by sun elevation</String>
+  <String key="ToneStrength.Label">Tone curve strength</String>
+  <String key="ToneColour.Label">Split-tone grade</String>
+  <String key="DuskTone.Label">Night split-tone</String>
+  <String key="Definition.Label">Local contrast (small-scale)</String>
+  <String key="DefinitionTrees.Label">Local contrast on foliage</String>
+  <String key="ColouredLights.Label">Emissive chroma preservation</String>
+
+  <String key="Group.Sharpness">Sharpening</String>
+  <String key="Sharpening.Label">AMD CAS</String>
+  <String key="SharpeningStrength.Label">CAS sharpness</String>
+  <!-- Also the Camera tab's heading over the starburst and the lens dirt. -->
+  <String key="Group.Glare">Bloom</String>
+  <String key="Glare.Label">PSF bloom (no threshold)</String>
+  <String key="GlareStrength.Label">Bloom energy share</String>
+
+  <!-- ==================== Panel: Camera (all off by default, but Realistic camera) ==================== -->
+  <String key="Group.View">View</String>
+  <String key="RealisticCamera.Label">Realistic camera</String>
+  <String key="ZoomPopup.Label">Zoom/FOV popup (C key)</String>
+  <String key="Group.Exposure">Exposure</String>
+  <String key="CamExposureComp.Label">EV compensation</String>
+  <String key="CamAdapt.Label">Auto exposure</String>
+  <String key="CamAdaptAim.Label">Target EV offset</String>
+  <String key="CamAdaptLimit.Label">EV clamp range</String>
+  <String key="CamAdaptBright.Label">Adaptation rate (up)</String>
+  <String key="CamAdaptDark.Label">Adaptation rate (down)</String>
+  <String key="Group.Focus">Depth of field</String>
+  <String key="CamDof.Label">Thin-lens DoF</String>
+  <String key="CamFocusAuto.Label">Center autofocus</String>
+  <String key="CamFStop.Label">f-number</String>
+  <String key="CamSensor.Label">Sensor height</String>
+  <String key="CamLensScale.Label">CoC scale</String>
+  <String key="CamFocusEase.Label">Focus easing time</String>
+  <String key="CamBlades.Label">Aperture blades</String>
+  <String key="Group.Motion">Motion blur</String>
+  <String key="CamMotion.Label">Camera motion blur</String>
+  <String key="CamShutter.Label">Shutter angle</String>
+  <String key="CamMotionCap.Label">Max blur length</String>
+  <String key="CamStars.Label">Starburst</String>
+  <String key="CamDirt.Label">Lens dirt</String>
+  <String key="Group.Lens">Lens</String>
+  <String key="CamFlare.Label">Lens flare (ghosts + halo)</String>
+  <String key="CamVignette.Label">Vignette</String>
+  <String key="CamAberration.Label">Chromatic aberration</String>
+  <String key="CamDistortion.Label">Radial distortion (Brown)</String>
+  <String key="CamPanini.Label">Panini projection</String>
+
+  <String key="NightAir.Label">Night skyglow + lamp halos</String>
+
+  <String key="TakePicture.Label">Tonemapper override</String>
+  <String key="Exposure.Label">Exposure (EV)</String>
+  <String key="Contrast.Label">Contrast</String>
+  <String key="Saturation.Label">Saturation</String>
+
+  <String key="Group.WhiteBalance">White balance</String>
+
+  <String key="Temperature.Label">CCT shift</String>
+  <String key="Tint.Label">Tint (green/magenta)</String>
+
+  <!-- ==================== Panel: Performance ==================== -->
+
+  <String key="BatchProps.Label">Prop batching (16/draw)</String>
+  <String key="InstanceProps.Label">Prop indirect instancing</String>
+  <String key="InstanceTrees.Label">Tree GPU instancing</String>
+  <String key="GpuTrees.Label">Tree GPU culling (compute)</String>
+  <String key="TreeLoop.Label">Tree loop multithreading</String>
+  <String key="FastBuildings.Label">Far building fast path</String>
+  <String key="FastBuildingProps.Label">Building prop list cache</String>
+  <String key="ShadowBudget.Label">Shadow caster culling</String>
+  <String key="FarMarkings.Label">IMT markings past 1 km</String>
+  <String key="StutterProbe.Label">Frame-time hitch probe</String>
+  <String key="StutterSampler.Label">Hitch stack sampler</String>
+  <String key="AllocProbe.Label">Allocation probe</String>
+
+
+  <!-- ==================== Panel: Unlock ==================== -->
+  <!-- Off by default: Light and Shade owns all of it. Each hands one thing back to the game's own
+       settings and the player's other mods. Never name a mod here. -->
+
+  <String key="Unlock.Status">Off: Light and Shade owns the state. On: the game or other mods own it.</String>
+
+  <String key="KeepGameLut.Label">Unlock: color LUT</String>
+  <String key="RenderItLight.Label">Unlock: sun/moon/exposure</String>
+  <String key="RenderItShadows.Label">Unlock: shadow config</String>
+  <String key="RenderItFog.Label">Unlock: fog</String>
+  <String key="RenderItTextures.Label">Unlock: aniso + mip bias</String>
+  <String key="RenderItAntialiasing.Label">Unlock: anti-aliasing</String>
+  <String key="RenderItEffects.Label">Unlock: AO/bloom/grading</String>
+
+  <!-- ==================== The game's options page ==================== -->
+
+  <String key="Group.Language">Language</String>
+
+  <String key="Language.Label">Show this mod in</String>
+  <String key="Language.Game">Same as the game</String>
+
+  <String key="Group.Panel">In-game panel</String>
+
+  <String key="PanelKey.Label">Open this panel</String>
+  <String key="ToggleKey.Label">Turn Light and Shade on or off</String>
+
+  <!-- No row in the alpha (Vanilla only); kept for the settings file's comment. -->
+  <String key="PanelSkin.Label">UI skin (alpha: Frosted only)</String>
+  <String key="PanelSkin.Frosted">Frosted</String>
+  <String key="PanelSkin.SeeThrough">SeeThrough</String>
+  <String key="PanelSkin.GameBlue">GameBlue</String>
+  <String key="PanelSkin.Vanilla">Vanilla</String>
+
+  <String key="UseUnifiedUI.Label">Show button in Unified UI</String>
+
+  <String key="Group.Diagnostics">Diagnostics</String>
+
+  <String key="DetailedLogging.Label">Detailed logging</String>
+
+  <String key="Benchmark.Label">Measure each feature's cost</String>
+  <String key="Benchmark.NoCity">Load a city first. Then point the camera at a typical view and start the measurement from here.</String>
+  <String key="Benchmark.Waiting">Light and Shade is about to measure: it starts 5 seconds after you close this page. Please don't touch anything.</String>
+  <String key="Benchmark.Running">Light and Shade is measuring, step {0} of {1}: {2}. Please don't touch anything.</String>
+  <String key="Benchmark.Done">
+    Done: your settings are back as they were.\n\n
+    The results are saved here:\n{0}
+  </String>
+  <String key="Benchmark.Stopped">
+    The measurement stopped ({1}): your settings are back as they were.\n\n
+    What it measured so far is saved here:\n{0}
+  </String>
+
+  <String key="Group.StartingOver">Starting over</String>
+
+  <String key="ResetAll.Label">Reset all settings to defaults</String>
+  <String key="ResetAll.Confirm">
+    Put every setting back to how the mod comes?\n\n
+    This throws away everything you have tuned, including the changes made in the in-game
+    panel.\n\n
+    Your saved presets are kept.
+  </String>
+
+  <!-- ==================== No row in either UI ==================== -->
+
+  <String key="HudButtonX.Label">HUD button X, px (without Unified UI)</String>
+  <String key="HudButtonY.Label">HUD button Y, px (without Unified UI)</String>
+  <String key="CameraFieldOfView.Label">Camera vertical FOV, degrees (C popup; game default 33.7)</String>
+  <String key="CameraZoom.Label">Camera zoom factor (C popup; applied only while it is open)</String>
+  <String key="LookCapture.Label">DLSS 5 comparison capture, Ctrl+F10 (the author's tool; read at a city's load)</String>
+  <String key="NightSky.Label">Violet night sky level (no row, no look sets it; 1 = Cinematic's, 0 = off)</String>
+  <String key="LightStyle.Label">Cinematic: spot wall wash + Light Maker style (no row: set by the look; 1 = Cinematic's, 0 = off)</String>
+  <String key="BlueHour.Label">Cinematic: blue-hour grade from 0 to -6 deg sun elevation, gone by -12 (no row: set by the look; 1 = Cinematic's, 0 = off)</String>
+  <String key="SkyStyle.Label">Cinematic: twilight contrast curve, purple light, navy night sky (no row: set by the look; 1 = Cinematic's, 0 = off)</String>
+  <String key="SunShafts.Label">Cinematic: radial-blur light shafts (no row: set by the look; 1 = Cinematic's, 0 = off)</String>
+  <String key="PanelOpenGroups.Label">Expanded panel groups, comma-separated</String>
+  <String key="RealGlassProfileSet.Label">RG profile applied</String>
+  <String key="WeatherProfileSet.Label">VW profile applied</String>
+  <!-- What the reset icons put back: the look / quality tier last picked or matched. -->
+  <String key="LookBase.Label">Reset target: look</String>
+  <String key="PerformanceBase.Label">Reset target: quality tier</String>
+
+  <!-- ==================== Slider readouts ==================== -->
+
+  <String key="Unit.Percent">{0}%</String>
+  <String key="Unit.Stops">{0} EV</String>
+  <String key="Unit.Kilometres">{0} km</String>
+  <String key="Unit.Seconds">{0} s</String>
+  <String key="Unit.Degrees">{0}°</String>
+  <String key="Unit.FStop">f/{0}</String>
+  <String key="Unit.Millimetres">{0} mm</String>
+  <String key="Unit.Times">{0}x</String>
+  <String key="Unit.PerSecond">{0}/s</String>
+  <String key="Unit.Round">circular</String>
+  <String key="Unit.Blades">{0} blades</String>
+  <String key="Unit.Angle">{0}°</String>
+
+  <!-- ==================== The settings file (LightAndShade.xml) ==================== -->
+  <!-- Comments the mod writes into the player's settings file. The names of the settings in
+       that file are not translated. -->
+
+  <!-- One line of the file per \n: a bullet wrapped here stays one line there. -->
+  <String key="File.Header">
+    Light and Shade settings (ALPHA: the format may change).\n
+    \n
+    Hot-reloaded: a saved change is applied within 1 s and the panels follow.\n
+    \n
+    - Decimal separator: a dot (0.5, never 0,5).\n
+    - Percentages are stored as the slider shows them: 47 = 47%.\n
+    - Out-of-range values are clamped. Unparseable values and unknown names are ignored
+    (logged in LightAndShade.log).\n
+    - A missing element keeps its current value (at startup, its default).\n
+    - If the file cannot be parsed, it is left untouched and the error is logged.\n
+    - The mod rewrites this file, comments included, on every change: hand-written notes are lost.\n
+    - Delete the file with the game closed to reset every default.
+  </String>
+  <!-- A player's saved preset (the "LightAndShade presets" folder). -->
+  <String key="File.PresetHeader">
+    Light and Shade preset: the panel's lighting rows, stored by name.\n
+    \n
+    Loaded from the Presets tab (User presets). To share it, copy this file into another
+    player's "LightAndShade presets" folder, next to their LightAndShade.xml.\n
+    \n
+    - Decimal separator: a dot; percentages stored as the slider shows them.\n
+    - A setting missing from this file is left unchanged on load.
+  </String>
+  <String key="File.Section.Panel">Panel: {0} tab</String>
+  <String key="File.Section.Options">Options page</String>
+  <String key="File.Section.None">No UI row</String>
+  <String key="File.Section.Held">Held in this version: stored, unused</String>
+  <String key="File.Percent">{0}, %. Range {1} to {2}, default {3}.</String>
+  <String key="File.Number">{0}. Range {1} to {2}{3}, default {4}.</String>
+  <String key="File.AnyNumber">{0}. Default {1}.</String>
+  <String key="File.Readout">(slider: {0} to {1})</String>
+  <String key="File.Toggle">{0}. Boolean (true/false), default {1}.</String>
+  <String key="File.Choice">{0}. One of {1}; default {2}.</String>
+  <String key="File.Key">{0}. Key binding (e.g. F10, Shift+F10) or None; default {1}.</String>
+  <String key="File.Text">{0}. String, may be empty.</String>
+  <String key="File.Confirm">Set true here, it bypasses the in-game confirmation.</String>
+
+</Language>

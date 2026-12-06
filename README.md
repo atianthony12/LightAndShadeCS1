@@ -1,0 +1,90 @@
+# Light and Shade
+
+> **⚠️ Alpha version, provided as-is.** This mod is still a work in progress, expect to find bugs.
+> This release is meant to gauge whether a mod like this is useful or not. "Light and Shade" is a
+> codename, not the final name.
+
+All-in-one graphics overhaul mod for Cities: Skylines (the first game), eliminating the need to use
+multiple visual mods like RenderIt! and Lumina.
+
+## What it adds
+
+- **Realistic sun**: fades and warms toward sunrise and sunset like the real one, with clean shadows
+  at a low sun.
+- **Better light illumination**: the shade gets light from the sky, the sunlit ground and the walls
+  across the street, with soft corners and bounced light.
+- **Contact shadows** under props, cars and balconies.
+- **A physical sky**: real sunsets, twilight and a moon with its phases. Reflections and the
+  distance haze come from the same sky.
+- **Real stars and the Milky Way**: the real night sky, fewer stars under a bright moon or a
+  polluted city sky, with a light pollution slider.
+- **Better materials** and sun glints on roads and buildings.
+- **Enhanced car headlights**, tail and brake lights, and better street lamps with their own shadows.
+- **Its own picture**: contrast, color, anti-aliasing, sharpening and a soft glare. No LUT needed.
+- **Two looks** to pick from: Natural (the default) and Cinematic.
+- **A Performance tab** that draws props and trees with fewer calls.
+
+## How to use
+
+1. Subscribe to [Harmony](https://steamcommunity.com/sharedfiles/filedetails/?id=2040656402) and
+   this mod. Unified UI is optional.
+2. Load a city and press **F10** to open the panel. **Shift+F10** turns the mod's light off and on,
+   to compare.
+3. Frame rate too low? Set **Quality tier** to **Low** on the Presets tab.
+
+By default the mod overrides every setting from RenderIt!, Lumina, Theme Mixer, etc., but you can
+unlock features from those mods on the panel's **Unlock** tab.
+
+With [Real Glass](https://steamcommunity.com/sharedfiles/filedetails/?id=3823419476) or
+[Volumetric Weather](https://steamcommunity.com/sharedfiles/filedetails/?id=3805863507) enabled, the
+first city you load picks a **Light and Shade** profile in each of them, once, made for Light and Shade's light
+(in both, the author's own profile). Your look before is kept: if it
+was not saved in a profile, or had unsaved changes, it is saved first as a profile named **Before Light and
+Shade**; otherwise it stays in the profile you had picked. Pick it in that mod's panel to go back.
+
+It won't save anything to your game, so you can unsubscribe at any time and your other visual mods
+will go back to working as usual (in Real Glass and Volumetric Weather, pick your own profile again).
+
+## Not compatible with
+
+- [Dynamic Resolution](https://steamcommunity.com/sharedfiles/filedetails/?id=812713438)
+- [Lumina](https://steamcommunity.com/sharedfiles/filedetails/?id=2983036781)'s upscaling
+
+## Reporting a bug
+
+Please open an issue with your log: `%LOCALAPPDATA%\Colossal Order\Cities_Skylines\LightAndShade.log`
+(turn on *Detailed logging* in the game's Options -> Light and Shade first, then reproduce the problem).
+
+## About this repository
+
+This repository is the public copy of a private development repository. The private one cannot be
+shared, because the legal status of sharing shaders based on the game's own is unknown. This copy
+is published from it at each release and holds all the C# code, Light and Shade's own shaders and the
+built shader bundles (the same bytes as in the Workshop release), so the mod builds from it as
+released. The shaders that stand in for the game's own (its building, prop, vehicle, tree and lamp
+shaders and its color LUT lookup) are here only inside those built bundles; two shaders that mix
+Light and Shade's code with the game's (the lamps', the sky LUT's) are left out whole for now.
+
+## Building
+
+See [BUILDING.md](BUILDING.md).
+
+## Credits
+
+Every technique is written from published papers. The full list of sources, and everything the mod
+uses from others, is in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+## License
+
+The source is under the [MIT License](LICENSE), copyright (c) 2026 ant8163.
+
+Not under the MIT license and not Light and Shade's copyright: the shaders that stand in for the game's
+own, in their built form in the shader bundles and in `LightAndShade.dll`, and
+`RealLight/Lighting/GameLight.cs`, which follows the game's daylight computations. They follow the
+work of **Colossal Order Ltd.**, who hold whatever rights attach to them; no rights in them are
+granted here. Do not copy them into other projects. If the rights holders object, they will be
+removed or replaced. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), "Shaders standing in for
+the game's own".
+
+Cities: Skylines is © Colossal Order Ltd. and published by Paradox Interactive AB. Light and Shade is
+unofficial and fan-made, and is not affiliated with or endorsed by either.

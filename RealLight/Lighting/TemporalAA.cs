@@ -1,0 +1,598 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace RealLight.Lighting
+{
+    /// <summary>
+    /// Light and Shade's anti-aliasing on the main camera (RealLight/Taa, step 10): temporal, as Render It!
+    /// draws it through Unity's Post-processing Stack v1 (TaaComponent, PostProcessingBehaviour: MIT,
+    /// (c) 2014-2017 Unity Technologies), with the author's settings (<see cref="Independence"/>).
+    /// An image effect (<see cref="TaaEffect"/>) added after the camera's own -- after the picture and
+    /// the air, before the tone, which keeps itself last. After the air, not before it as Render It!'s
+    /// stack drew it: the air reads the jittered depth with a hard test for the sky, so its edge
+    /// against the sky changed frame to frame after the history had smoothed it (a peer session's
+    /// finding, 2026-10-25); the tone is colour alone. Each frame before culling the projection is moved by a sub-pixel of a Halton (2, 3)
+    /// sequence of 8; after rendering it is the camera's own again; the picture is then solved
+    /// against the history. While it is on, the game's SMAA is held off (it would smooth what the
+    /// history then smooths again). Nothing of the game's is changed otherwise: detached, the
+    /// component is gone and the SMAA as it was. The picture it gives (not its history) is then
+    /// sharpened by AMD's contrast adaptive sharpening (FidelityFX CAS, the shader's pass 2), the
+    /// setting Sharpening: the history's softness taken back where the contrast allows.
+    /// The see-through queue is drawn un-jittered (see TaaEffect), the depth texture with the jitter:
+    /// for that queue alone the depth texture is un-jittered too (<see cref="DepthUnjitter"/>).
+    /// </summary>
+    public sealed class TemporalAA
+    {
+        private static readonly int IdDepth = Shader.PropertyToID("_CameraDepthTexture");
+        private static readonly int IdUnjittered = Shader.PropertyToID("_RLDepthUnjittered");
+
+        /// <summary>
+        /// The camera's depth texture is put back after the see-through queue by naming it
+        /// (BuiltinRenderTextureType.Depth) on Direct3D 11 only, as it always was. Elsewhere it is copied
+        /// before the queue (Taa pass 6) into a RenderTexture of our own (<see cref="_depthCopy"/>, fitted to
+        /// each render in TaaEffect.OnPreCull) and that bound back. On OpenGL Core a global set in a command
+        /// buffer to BuiltinRenderTextureType.Depth, OR to a temporary another buffer made, is IGNORED: the
+        /// un-jittered copy stayed bound past the queue (the depth read after it 250..1200 x off; with a
+        /// RenderTexture object 0). Unity 5.6 editor, tools	est-depth-unjitter.ps1, 2026-12-05. Metal never
+        /// tried. The copy: one RFloat read and write a frame, and a picture-sized RFloat kept.
+        /// </summary>
+        public static bool RestoresByCopy(GraphicsDeviceType device)
+        {
+            return device != GraphicsDeviceType.Direct3D11;
+        }
+        /// <summary>CAS's negative lobe at its strongest (AMD's sharpness 1: -1/5); its default (sharpness 0, -1/8) is 62.5% of it.</summary>
+        public const double StrongestLobe = 0.2;
+
+        private readonly Material _material;
+        private TaaEffect _effect;
+        private Camera _camera;
+        private bool _loggedUnsupported;
+        private float _sharpenPeak;
+
+        // The game's SMAA (ColossalFramework's) on this camera, held off while ours draws.
+        private MonoBehaviour _smaa;
+        private bool _smaaWasOn;
+
+        /// <summary>The camera asked for motion vectors before ours did (another effect's): left on when ours goes.</summary>
+        private bool _motionWasOn;
+
+        /// <summary>
+        /// The depth un-jittered for the see-through queue (RealLight/Taa passes 3-5): before it
+        /// (CameraEvent.BeforeForwardAlpha) the camera's depth read where the un-jittered see-through
+        /// draws read it (TaaEffect sets the shift each frame) into a texture of its own, bound as
+        /// _CameraDepthTexture AND written into the depth buffer; after it (AfterForwardAlpha) the
+        /// camera's own depth texture bound again (off Direct3D 11 a copy of it, RestoresByCopy), written back
+        /// into the depth buffer, the copies freed.
+        /// Workshop 2722988384's lit interiors are additive soft planes a few centimetres in front of the
+        /// facade (Custom/Particles/Additive (Soft)): faded by the depth texture behind them, and tested
+        /// against the depth buffer. Read or tested a sub-pixel off on a slanted facade, that depth is
+        /// centimetres to tens of centimetres off and the windows flickered: the texture far off (the
+        /// fade), the buffer close up (the depth test: the texture alone left it, the author 10-30).
+        /// tools\test-depth-unjitter.ps1 (2026-10-30), frame-to-frame spread of such a plane: 120 m off
+        /// 100% / 63% (the two slopes) -> 0.25% / 0.24%, 25 m off with the plane 2 cm out 196% / 89% ->
+        /// 0.12% / 0.08% (the texture alone 128% there), as steady as a jittered queue with the queue's
+        /// far lamp glows left un-jittered. Unity binds its own depth texture again as the queue ends.
+        /// </summary>
+        private readonly CommandBuffer _depthUnjitter;
+        private readonly CommandBuffer _depthBack;
+
+        /// <summary>The camera's own depth copied before the queue and bound back after it, off Direct3D 11 (<see cref="RestoresByCopy"/>); null on it.</summary>
+        private readonly RenderTexture _depthCopy;
+
+        /// <summary>The whole target in clip space, for the depth buffer's writes (RealLight/Taa's VertClip).</summary>
+        private readonly Mesh _clipQuad;
+
+        private TemporalAA(Shader shader)
+        {
+            _material = new Material(shader) { name = "RealLightTaa", hideFlags = HideFlags.HideAndDontSave };
+
+            _clipQuad = new Mesh { name = "RealLight clip quad", hideFlags = HideFlags.HideAndDontSave };
+            _clipQuad.vertices = new[] { new Vector3(-1f, -1f, 0f), new Vector3(1f, -1f, 0f), new Vector3(-1f, 1f, 0f), new Vector3(1f, 1f, 0f) };
+            _clipQuad.triangles = new[] { 0, 2, 1, 1, 2, 3 };
+            _clipQuad.bounds = new Bounds(Vector3.zero, Vector3.one * 100000f);
+
+            if (RestoresByCopy(SystemInfo.graphicsDeviceType) && DepthUnjitter)
+                _depthCopy = new RenderTexture(Screen.width, Screen.height, 0, RenderTextureFormat.RFloat, RenderTextureReadWrite.Linear)
+                {
+                    name = "RealLight depth jittered copy",
+                    filterMode = FilterMode.Point,
+                    hideFlags = HideFlags.HideAndDontSave,
+                };
+
+            _depthUnjitter = new CommandBuffer { name = "RealLight depth un-jittered" };
+            if (_depthCopy != null)
+                _depthUnjitter.Blit(BuiltinRenderTextureType.CameraTarget, _depthCopy, _material, 6);
+
+            _depthUnjitter.GetTemporaryRT(IdUnjittered, -1, -1, 0, FilterMode.Point, RenderTextureFormat.RFloat, RenderTextureReadWrite.Linear);
+            _depthUnjitter.Blit(BuiltinRenderTextureType.CameraTarget, IdUnjittered, _material, 3);
+            _depthUnjitter.SetGlobalTexture(IdDepth, IdUnjittered);
+            // Back to the picture (the see-through queue draws into it) and the copy into its depth buffer.
+            _depthUnjitter.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
+            _depthUnjitter.DrawMesh(_clipQuad, Matrix4x4.identity, _material, 0, 4);
+            _depthBack = new CommandBuffer { name = "RealLight depth back" };
+            _depthBack.SetGlobalTexture(IdDepth, _depthCopy != null ? new RenderTargetIdentifier(_depthCopy) : new RenderTargetIdentifier(BuiltinRenderTextureType.Depth));
+            _depthBack.DrawMesh(_clipQuad, Matrix4x4.identity, _material, 0, 5);
+            _depthBack.ReleaseTemporaryRT(IdUnjittered);
+        }
+
+        /// <summary>The depth un-jittered for the see-through queue is drawn (RFloat at the picture's size, a read of four texels a pixel).</summary>
+        public static bool DepthUnjitter
+        {
+            get { return SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RFloat); }
+        }
+
+        /// <summary>Null when the shader is missing or unsupported here (logged by ShaderBundle): no anti-aliasing of Light and Shade's.</summary>
+        public static TemporalAA Create()
+        {
+            Shader shader = ShaderBundle.Get(ShaderBundle.Taa);
+            return shader != null ? new TemporalAA(shader) : null;
+        }
+
+        /// <summary>The engine can draw it: motion vectors and two targets at once (PPv1's own test).</summary>
+        public static bool Supported
+        {
+            get { return SystemInfo.supportsMotionVectors && SystemInfo.supportedRenderTargetCount >= 2; }
+        }
+
+        public bool Attached
+        {
+            get { return _effect != null; }
+        }
+
+        /// <summary>Where it is attached, for the log.</summary>
+        public string Where
+        {
+            get { return _effect != null && _camera != null ? "'" + _camera.name + "'" : "nowhere"; }
+        }
+
+        /// <summary>On this camera (the main one), after its image effects; moves over if the main camera changed.</summary>
+        public void Attach(Camera camera)
+        {
+            if (camera == null || !Supported)
+            {
+                if (camera != null && !_loggedUnsupported)
+                {
+                    _loggedUnsupported = true;
+                    Log.Warn("anti-aliasing: this graphics card gives no motion vectors or not two targets at once; Light and Shade's anti-aliasing stays off");
+                }
+
+                Detach();
+                return;
+            }
+
+            if (camera == _camera && _effect != null)
+            {
+                HoldSmaa();
+
+                // An image effect added since (the air at sunrise, a mod's) would draw over the
+                // smoothed picture -- its edges jittered again: back after it (the history starts
+                // again from this frame; the tone moves back last itself).
+                string after = EffectAfter(camera, _effect);
+                if (after == null)
+                    return;
+
+                UnityEngine.Object.Destroy(_effect);
+                _effect = camera.gameObject.AddComponent<TaaEffect>();
+                _effect.Material = _material;
+                _effect.DepthCopy = _depthCopy;
+                _effect.SharpenPeak = _sharpenPeak;
+                Log.Msg("anti-aliasing: back after the image effects, after " + after);
+                return;
+            }
+
+            Detach();
+            _camera = camera;
+            _motionWasOn = (camera.depthTextureMode & DepthTextureMode.MotionVectors) != 0;
+            camera.depthTextureMode |= DepthTextureMode.Depth | DepthTextureMode.MotionVectors;
+            _effect = camera.gameObject.AddComponent<TaaEffect>();
+            _effect.Material = _material;
+            _effect.DepthCopy = _depthCopy;
+            _effect.SharpenPeak = _sharpenPeak;
+            if (DepthUnjitter)
+            {
+                camera.AddCommandBuffer(CameraEvent.BeforeForwardAlpha, _depthUnjitter);
+                camera.AddCommandBuffer(CameraEvent.AfterForwardAlpha, _depthBack);
+            }
+            HoldSmaa();
+            Log.Msg("anti-aliasing: Light and Shade's (temporal: jitter " + Independence.TaaJitter.ToString("F2") + ", blending " +
+                    Independence.TaaStillBlend.ToString("F2") + " still / " + Independence.TaaMovingBlend.ToString("F2") + " moving, sharpen " +
+                    Independence.TaaSharpen.ToString("F2") + ") on '" + camera.name + "' after its image effects (" + Effects(camera) + ")" +
+                    (_smaa != null ? "; the game's SMAA held off (it was " + (_smaaWasOn ? "on" : "off") + ")" : "") + "; its picture " + SharpenLine +
+                    (DepthUnjitter ? "; the depth texture and buffer un-jittered for the see-through queue (BeforeForwardAlpha / AfterForwardAlpha)" +
+                     (_depthCopy != null ? ", the camera's depth bound back from a copy (" + SystemInfo.graphicsDeviceType + ")" : "") : "; no RFloat here: the see-through queue reads the jittered depth"));
+        }
+
+        /// <summary>The picture sharpened after the anti-aliasing or not; the strength a share of CAS's strongest lobe (0.625: AMD's default).</summary>
+        public void Sharpen(bool on, double strength)
+        {
+            float peak = on ? -(float)StrongestLobe * Mathf.Clamp01((float)strength) : 0f;
+            if (peak != _sharpenPeak)
+                Log.Msg(peak < 0f
+                    ? "anti-aliasing: its picture sharpened -- AMD's contrast adaptive sharpening (FidelityFX CAS) at " + (strength * 100).ToString("F0") +
+                      "% of its strongest lobe (" + peak.ToString("F3") + "; AMD's default 63%, -0.125), its history left soft"
+                    : "anti-aliasing: its picture not sharpened");
+            _sharpenPeak = peak;
+            if (_effect != null)
+                _effect.SharpenPeak = peak;
+        }
+
+        /// <summary>For the log: the sharpening as it stands.</summary>
+        public string SharpenLine
+        {
+            get { return _sharpenPeak < 0f ? "sharpened (CAS lobe " + _sharpenPeak.ToString("F3") + ")" : "not sharpened"; }
+        }
+
+        public void Detach()
+        {
+            if (_camera == null && _effect == null)
+                return;
+
+            // A camera destroyed with the city takes the component with it (Unity's null). Disabled
+            // first: Destroy waits for the frame's end, and its OnPreCull would ask for the motion
+            // vectors again on the way.
+            if (_effect != null)
+            {
+                _effect.enabled = false;
+                UnityEngine.Object.Destroy(_effect);
+            }
+
+            if (_smaa != null && _smaaWasOn)
+                _smaa.enabled = true;
+
+            if (_camera != null)
+            {
+                _camera.RemoveCommandBuffer(CameraEvent.BeforeForwardAlpha, _depthUnjitter);
+                _camera.RemoveCommandBuffer(CameraEvent.AfterForwardAlpha, _depthBack);
+            }
+
+            // The motion vectors are a pass of their own every frame: off again unless the camera
+            // had them before (its depth texture stays: the game's own effects read it).
+            bool motionOff = _camera != null && !_motionWasOn && (_camera.depthTextureMode & DepthTextureMode.MotionVectors) != 0;
+            if (motionOff)
+                _camera.depthTextureMode &= ~DepthTextureMode.MotionVectors;
+
+            _smaa = null;
+            _effect = null;
+            _camera = null;
+            Log.Msg("anti-aliasing: Light and Shade's off" + (_smaaWasOn ? " (the game's SMAA on again)" : "") +
+                    (motionOff ? "; the camera's motion vectors off again" : ""));
+            _smaaWasOn = false;
+        }
+
+        public void Destroy()
+        {
+            Detach();
+            _depthUnjitter.Release();
+            _depthBack.Release();
+            if (_depthCopy != null)
+            {
+                _depthCopy.Release();
+                UnityEngine.Object.Destroy(_depthCopy);
+            }
+
+            UnityEngine.Object.Destroy(_clipQuad);
+            UnityEngine.Object.Destroy(_material);
+        }
+
+        private void HoldSmaa()
+        {
+            if (_smaa == null)
+            {
+                foreach (MonoBehaviour b in _camera.GetComponents<MonoBehaviour>())
+                {
+                    if (b != null && b.GetType().Name == "SMAA")
+                    {
+                        _smaa = b;
+                        _smaaWasOn = b.enabled;
+                        break;
+                    }
+                }
+            }
+
+            if (_smaa != null && _smaa.enabled)
+            {
+                // The game's options switched it on since: on again when ours goes.
+                _smaaWasOn = true;
+                _smaa.enabled = false;
+            }
+        }
+
+        /// <summary>The first enabled image effect after ours on the camera, the tone by the sun aside (it keeps itself last), or null.</summary>
+        private static string EffectAfter(Camera camera, TaaEffect ours)
+        {
+            bool seen = false;
+            foreach (MonoBehaviour b in camera.GetComponents<MonoBehaviour>())
+            {
+                if (b == ours)
+                    seen = true;
+                // The lens (LensEffect) comes after the anti-aliasing on purpose: it is not one that moves it.
+                else if (seen && b != null && b.enabled && !(b is ToneEffect) && !(b is LensEffect) && IsEffect(b))
+                    return b.GetType().Name;
+            }
+
+            return null;
+        }
+
+        private static bool IsEffect(MonoBehaviour b)
+        {
+            return b.GetType().GetMethod("OnRenderImage", System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic) != null;
+        }
+
+        /// <summary>The camera's image effects in their order (the behaviours with an OnRenderImage), enabled or not.</summary>
+        private static string Effects(Camera camera)
+        {
+            var names = new List<string>();
+            foreach (MonoBehaviour b in camera.GetComponents<MonoBehaviour>())
+            {
+                if (b != null && IsEffect(b))
+                    names.Add(b.GetType().Name + (b.enabled ? "" : " (off)"));
+            }
+
+            return string.Join(", ", names.ToArray());
+        }
+    }
+
+    /// <summary>
+    /// The pass itself (PPv1's TaaComponent, as PostProcessingBehaviour drives it): the jitter before
+    /// culling, the camera's own projection back after rendering, the picture solved against the
+    /// history in between.
+    /// </summary>
+    public sealed class TaaEffect : MonoBehaviour
+    {
+        private static readonly int IdJitter = Shader.PropertyToID("_Jitter");
+        private static readonly int IdSharpen = Shader.PropertyToID("_SharpenParameters");
+        private static readonly int IdBlend = Shader.PropertyToID("_FinalBlendParameters");
+        private static readonly int IdHistory = Shader.PropertyToID("_HistoryTex");
+        private static readonly int IdMainTex = Shader.PropertyToID("_MainTex");
+        private static readonly int IdSharpenPeak = Shader.PropertyToID("_RLSharpenPeak");
+        private static readonly int IdDepthUnjitter = Shader.PropertyToID("_RLDepthUnjitter");
+        private static readonly int IdOwn = Shader.PropertyToID("_RLTaaOwn");
+        private static readonly int IdOwnPrev = Shader.PropertyToID("_RLTaaOwnPrev");
+        private static readonly int IdReproject = Shader.PropertyToID("_RLTaaReproject");
+
+        // The last render's camera, for the camera's own motion (OwnMotion).
+        private Matrix4x4 _lastView;
+        private Vector2 _lastProj;
+        private bool _lastValid;
+        private bool _loggedOwn;
+
+        // PPv1's: 8 samples of the Halton (2, 3) sequence; the motion's weight in the blend.
+        private const int SampleCount = 8;
+        private const float MotionAmplification = 100f * 60f;
+
+        public Material Material;
+
+        /// <summary>TemporalAA's copy of the camera's depth (off Direct3D 11), at this render's size; null on Direct3D 11.</summary>
+        public RenderTexture DepthCopy;
+
+        /// <summary>CAS's negative lobe for the picture (pass 2), below 0; 0: not sharpened (the pass skipped).</summary>
+        public float SharpenPeak;
+
+        private readonly RenderBuffer[] _targets = new RenderBuffer[2];
+        private Camera _camera;
+        private RenderTexture _history;
+        private int _sample;
+        private bool _jittered;
+
+        private void OnPreCull()
+        {
+            if (_camera == null)
+                _camera = GetComponent<Camera>();
+            if (_camera == null || Material == null)
+                return;
+
+            // Motion vectors arrive a frame after they are asked for; asked every frame, as PPv1 does.
+            _camera.depthTextureMode |= DepthTextureMode.Depth | DepthTextureMode.MotionVectors;
+
+            Vector2 jitter = new Vector2(Halton(_sample & 1023, 2), Halton(_sample & 1023, 3)) * (float)Independence.TaaJitter;
+            if (++_sample >= SampleCount)
+                _sample = 0;
+
+            _camera.nonJitteredProjectionMatrix = _camera.projectionMatrix;
+            OwnMotion(_camera.projectionMatrix);
+            _camera.projectionMatrix = _camera.orthographic ? Orthographic(_camera, jitter) : Perspective(_camera, jitter);
+            // Transparents NOT jittered (PPv1's). Tried jittered on 2026-10-29 for Workshop 2722988384's
+            // flickering windows (its lit interiors are additive particles behind the glass): every far
+            // lamp's glow sprite is smaller than a pixel, so jittered it hit a pixel in some frames and
+            // missed in others, and the history made each hit a flash fading out -- distant street
+            // lights "lighting up then dimming" (the author, the same evening). Still they stay.
+            _camera.useJitteredProjectionMatrixForTransparentRendering = false;
+            _jittered = true;
+
+            jitter.x /= _camera.pixelWidth;
+            jitter.y /= _camera.pixelHeight;
+            Material.SetVector(IdJitter, jitter);
+            // The depth for the see-through queue read back by the jitter (TemporalAA.DepthUnjitter):
+            // drawn jittered, the depth at uv is the un-jittered one at uv + jitter.
+            Shader.SetGlobalVector(IdDepthUnjitter, new Vector4(-jitter.x, -jitter.y, _camera.pixelWidth, _camera.pixelHeight));
+            if (DepthCopy != null && RenderSize.Fit(DepthCopy, _camera.pixelWidth, _camera.pixelHeight))
+                RenderSize.Note("depth copy", _camera, _camera.pixelWidth, _camera.pixelHeight);
+        }
+
+        /// <summary>
+        /// The camera's own motion in place of Unity's motion vectors while the camera is DISABLED and
+        /// rendered by hand (Dynamic Resolution, Lumina's dynamic resolution / SSAA: GameCamera). Unity
+        /// moves a camera's previous matrices on only for enabled cameras: under those mods its vectors
+        /// stay stale (-0.6, -58.6 px of 320 x 180 with the camera still, every frame; the Unity 5.6
+        /// editor in play mode, Editor/MotionVectorProbe.cs, 2026-12-03), so the history was read from
+        /// elsewhere, clipped away every frame, and the raw jitter shown sharpened: the whole picture
+        /// flickered (the author, 2026-12-03). The shader works the motion out from the depth and the
+        /// last render's camera (an earlier render this frame when both mods run: no motion between).
+        /// Called each render with the un-jittered projection.
+        /// </summary>
+        private void OwnMotion(Matrix4x4 projection)
+        {
+            Transform t = _camera.transform;
+            Matrix4x4 view = Matrix4x4.TRS(t.position, t.rotation, Vector3.one).inverse; // z ahead
+            var proj = new Vector2(projection.m00, projection.m11);
+            bool own = !_camera.enabled && !_camera.orthographic;
+            if (own && _lastValid)
+            {
+                Material.SetMatrix(IdReproject, _lastView * view.inverse);
+                Material.SetVector(IdOwn, new Vector4(1f, proj.x, proj.y, 0f));
+                Material.SetVector(IdOwnPrev, new Vector4(_lastProj.x, _lastProj.y, 0f, 0f));
+            }
+            else
+            {
+                Material.SetVector(IdOwn, Vector4.zero);
+            }
+
+            if (own != _loggedOwn)
+            {
+                _loggedOwn = own;
+                Log.Msg(own
+                    ? "anti-aliasing: '" + _camera.name + "' is rendered by another mod (Dynamic Resolution or Lumina): its history follows the camera's own motion " +
+                      "(from the depth and the last render), Unity's motion vectors being stale for a camera drawn that way"
+                    : "anti-aliasing: '" + _camera.name + "' draws itself again: its history follows Unity's motion vectors");
+            }
+
+            _lastView = view;
+            _lastProj = proj;
+            _lastValid = true;
+        }
+
+        private void OnPostRender()
+        {
+            if (_jittered && _camera != null)
+            {
+                _camera.ResetProjectionMatrix();
+                _jittered = false;
+            }
+        }
+
+        private void OnRenderImage(RenderTexture source, RenderTexture destination)
+        {
+            if (Material == null || _camera == null)
+            {
+                Graphics.Blit(source, destination);
+                return;
+            }
+
+            if (_history == null || _history.width != source.width || _history.height != source.height)
+            {
+                if (_history != null)
+                    RenderTexture.ReleaseTemporary(_history);
+
+                _history = RenderTexture.GetTemporary(source.width, source.height, 0, source.format);
+                _history.name = "RealLight TAA history";
+                Graphics.Blit(source, _history, Material, 1);
+            }
+
+            Material.SetVector(IdSharpen, new Vector4((float)Independence.TaaSharpen, 0f, 0f, 0f));
+            Material.SetVector(IdBlend, new Vector4((float)Independence.TaaStillBlend, (float)Independence.TaaMovingBlend, MotionAmplification, 0f));
+            Material.SetTexture(IdMainTex, source);
+            Material.SetTexture(IdHistory, _history);
+
+            // PPv1 writes the picture and the next history in one pass, two targets; the picture to a
+            // texture of its own first when there is no destination texture (the screen) or when it
+            // is sharpened on its way there (the history never is: CAS's ring would build up in it).
+            bool sharpen = SharpenPeak < 0f;
+            RenderTexture next = RenderTexture.GetTemporary(source.width, source.height, 0, source.format);
+            next.name = "RealLight TAA history";
+            RenderTexture output = destination != null && !sharpen ? destination : RenderTexture.GetTemporary(source.width, source.height, 0, source.format);
+
+            _targets[0] = output.colorBuffer;
+            _targets[1] = next.colorBuffer;
+            Graphics.SetRenderTarget(_targets, source.depthBuffer);
+            DrawQuad(Material, 0);
+
+            if (sharpen)
+            {
+                Material.SetFloat(IdSharpenPeak, SharpenPeak);
+                Graphics.Blit(output, destination, Material, 2);
+                RenderTexture.ReleaseTemporary(output);
+            }
+            else if (destination == null)
+            {
+                Graphics.Blit(output, (RenderTexture)null);
+                RenderTexture.ReleaseTemporary(output);
+            }
+
+            RenderTexture.ReleaseTemporary(_history);
+            _history = next;
+        }
+
+        private void OnDisable()
+        {
+            if (_jittered && _camera != null)
+                _camera.ResetProjectionMatrix();
+            _jittered = false;
+
+            if (_camera != null)
+                _camera.useJitteredProjectionMatrixForTransparentRendering = true;
+
+            if (_history != null)
+                RenderTexture.ReleaseTemporary(_history);
+            _history = null;
+            _sample = 0;
+            _lastValid = false;
+        }
+
+        /// <summary>PPv1's GraphicsUtils.Blit: a full-screen quad into whatever targets are set.</summary>
+        private static void DrawQuad(Material material, int pass)
+        {
+            GL.PushMatrix();
+            GL.LoadOrtho();
+            material.SetPass(pass);
+            GL.Begin(GL.TRIANGLE_STRIP);
+            GL.TexCoord2(0f, 0f); GL.Vertex3(0f, 0f, 0.1f);
+            GL.TexCoord2(1f, 0f); GL.Vertex3(1f, 0f, 0.1f);
+            GL.TexCoord2(0f, 1f); GL.Vertex3(0f, 1f, 0.1f);
+            GL.TexCoord2(1f, 1f); GL.Vertex3(1f, 1f, 0.1f);
+            GL.End();
+            GL.PopMatrix();
+        }
+
+        private static float Halton(int index, int radix)
+        {
+            float result = 0f;
+            float fraction = 1f / radix;
+            while (index > 0)
+            {
+                result += (index % radix) * fraction;
+                index /= radix;
+                fraction /= radix;
+            }
+
+            return result;
+        }
+
+        /// <summary>PPv1's (after Playdead's): the camera's frustum moved by the jitter, in pixels.</summary>
+        private static Matrix4x4 Perspective(Camera camera, Vector2 offset)
+        {
+            float vertical = Mathf.Tan(0.5f * Mathf.Deg2Rad * camera.fieldOfView);
+            float horizontal = vertical * camera.aspect;
+            float near = camera.nearClipPlane, far = camera.farClipPlane;
+
+            offset.x *= horizontal / (0.5f * camera.pixelWidth);
+            offset.y *= vertical / (0.5f * camera.pixelHeight);
+
+            float left = (offset.x - horizontal) * near;
+            float right = (offset.x + horizontal) * near;
+            float top = (offset.y + vertical) * near;
+            float bottom = (offset.y - vertical) * near;
+
+            var m = new Matrix4x4();
+            m[0, 0] = 2f * near / (right - left);
+            m[0, 2] = (right + left) / (right - left);
+            m[1, 1] = 2f * near / (top - bottom);
+            m[1, 2] = (top + bottom) / (top - bottom);
+            m[2, 2] = -(far + near) / (far - near);
+            m[2, 3] = -(2f * far * near) / (far - near);
+            m[3, 2] = -1f;
+            return m;
+        }
+
+        private static Matrix4x4 Orthographic(Camera camera, Vector2 offset)
+        {
+            float vertical = camera.orthographicSize;
+            float horizontal = vertical * camera.aspect;
+            offset.x *= horizontal / (0.5f * camera.pixelWidth);
+            offset.y *= vertical / (0.5f * camera.pixelHeight);
+            return Matrix4x4.Ortho(offset.x - horizontal, offset.x + horizontal, offset.y - vertical, offset.y + vertical,
+                                   camera.nearClipPlane, camera.farClipPlane);
+        }
+    }
+}

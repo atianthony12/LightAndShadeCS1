@@ -1,0 +1,185 @@
+// The free trees chosen on the GPU each frame (Profiling/GpuTrees.cs): the game's own tests, per tree,
+// for every tree in the table, then the visible ones copied into one buffer, grouped by draw slot.
+//
+// The game's tests (IL 2026-11-01), as TreeManager.EndRenderingImpl and TreeInstance.RenderInstance do them:
+// - only trees in a render group drawn with its trees one by one this frame (m_renderedGroups whose
+//   m_instanceMask has the tree layer): _GroupVisible;
+// - CameraInfo.Intersect(position, m_size.y x m_maxScale): the box position +- r, stretched by
+//   m_shadowOffset on each axis toward its sign (trees whose shadows fall into view), inside the
+//   camera's bounds and on the inner side of its six planes (MathUtils.InsidePlane: the box's
+//   farthest corner along each plane's normal);
+// - near when the kind has no LOD mesh or CameraInfo.CheckRenderDistance(position, d):
+//   |p - camera - forward x 0.45 d|^2 < (0.55 d)^2, d = m_lodRenderDistance (0 for ForestPainter's
+//   far-forest trees); else its billboard, raised by m_center.y x (scale - 1) as the LOD pack does.
+// A near tree farther than the shadow budget's distance goes to the no-shadow part.
+//
+// Slots: kind x 4 + way x 2 + part (way 0 near, 1 billboard; part 0 casts, 1 does not).
+// Kernels, in order: Clear (the counts), Count (per chunk of the table), Scan (one thread: offsets and
+// each slot's indirect arguments, the cursors zeroed), Scatter (per chunk).
+
+#pragma kernel Clear
+#pragma kernel Count
+#pragma kernel Scan
+#pragma kernel Scatter
+
+struct TreeRecord
+{
+    float4 position;   // xyz the tree's place, w its scale
+    float4 colour;     // linear rgb (kind colour x tint x brightness), a its own wind
+    float4 extra;      // x kind, y/z its turn (sin, cos), w group + 4096 if a far-forest tree
+};
+
+struct TreeData
+{
+    float4 location;
+    float4 colour;
+    float4 data;
+};
+
+StructuredBuffer<TreeRecord> _Trees;
+StructuredBuffer<float4> _Kinds;        // x LOD distance, y Intersect's radius, z centre height, w flags (1 has a billboard)
+StructuredBuffer<uint4> _KindMeshes;    // x near index count, y near index start, z billboard index count, w its start
+StructuredBuffer<uint> _GroupVisible;   // 45 x 45, 1 = its trees drawn one by one this frame
+
+RWStructuredBuffer<uint> _Counts;
+RWStructuredBuffer<uint> _Cursor;
+RWStructuredBuffer<uint> _Offsets;
+RWBuffer<uint> _Args;                   // 5 per slot (an IndirectArguments buffer: RWBuffer<uint> on D3D11)
+RWStructuredBuffer<TreeData> _Visible;
+
+uint _ChunkCount;
+uint _SlotCount;
+uint _Capacity;
+float3 _CamPos;
+float3 _CamForward;
+float3 _CamBoundsMin;
+float3 _CamBoundsMax;
+float3 _ShadowOffset;
+float4 _Planes[6];       // xyz normal, w distance (UnityEngine.Plane)
+float _ShadowDistance2;  // the shadow budget's for near trees (huge when off)
+
+bool InsidePlane(float3 mn, float3 mx, float4 plane)
+{
+    float d = plane.w;
+    d += plane.x * (plane.x < 0.0 ? mn.x : mx.x);
+    d += plane.y * (plane.y < 0.0 ? mn.y : mx.y);
+    d += plane.z * (plane.z < 0.0 ? mn.z : mx.z);
+    return !(d < 0.0);
+}
+
+bool Intersect(float3 p, float r)
+{
+    float3 mn = p - r;
+    float3 mx = p + r;
+    if (_ShadowOffset.x > 0.0) mx.x += _ShadowOffset.x; else mn.x += _ShadowOffset.x;
+    if (_ShadowOffset.y > 0.0) mx.y += _ShadowOffset.y; else mn.y += _ShadowOffset.y;
+    if (_ShadowOffset.z > 0.0) mx.z += _ShadowOffset.z; else mn.z += _ShadowOffset.z;
+    if (mn.x > _CamBoundsMax.x || mx.x < _CamBoundsMin.x || mn.y > _CamBoundsMax.y || mx.y < _CamBoundsMin.y ||
+        mn.z > _CamBoundsMax.z || mx.z < _CamBoundsMin.z)
+        return false;
+    [unroll]
+    for (int i = 0; i < 6; i++)
+    {
+        if (!InsidePlane(mn, mx, _Planes[i]))
+            return false;
+    }
+    return true;
+}
+
+bool CheckRenderDistance(float3 p, float d)
+{
+    float3 v = p - _CamPos - _CamForward * (d * 0.45);
+    return dot(v, v) < d * d * 0.3025;
+}
+
+// The tree's slot, or -1 when it is not drawn this frame.
+int SlotOf(TreeRecord t)
+{
+    int kind = (int)t.extra.x;
+    if (kind < 0)
+        return -1;
+    uint packed = (uint)t.extra.w;
+    uint group = packed & 4095u;
+    if (group >= 2025u || _GroupVisible[group] == 0u)
+        return -1;
+    float4 k = _Kinds[kind];
+    if (!Intersect(t.position.xyz, k.y))
+        return -1;
+    bool hasLod = (((uint)k.w) & 1u) != 0u;
+    float d = (packed & 4096u) != 0u ? 0.0 : k.x;
+    bool near = !hasLod || CheckRenderDistance(t.position.xyz, d);
+    int way = near ? 0 : 1;
+    int part = 0;
+    if (near)
+    {
+        float3 v = t.position.xyz - _CamPos;
+        part = dot(v, v) <= _ShadowDistance2 ? 0 : 1;
+    }
+    return kind * 4 + way * 2 + part;
+}
+
+[numthreads(64, 1, 1)]
+void Clear(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x < _SlotCount)
+        _Counts[id.x] = 0u;
+}
+
+[numthreads(64, 1, 1)]
+void Count(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _ChunkCount)
+        return;
+    int slot = SlotOf(_Trees[id.x]);
+    if (slot >= 0)
+        InterlockedAdd(_Counts[slot], 1u);
+}
+
+[numthreads(1, 1, 1)]
+void Scan(uint3 id : SV_DispatchThreadID)
+{
+    uint running = 0u;
+    for (uint s = 0u; s < _SlotCount; s++)
+    {
+        uint n = _Counts[s];
+        // Whatever would overflow the visible buffer is not drawn (the C# side grows it next frame).
+        if (running + n > _Capacity)
+            n = running < _Capacity ? _Capacity - running : 0u;
+        _Offsets[s] = running;
+        uint4 m = _KindMeshes[s >> 2];
+        bool billboard = ((s >> 1) & 1u) != 0u;
+        _Args[s * 5u + 0u] = billboard ? m.z : m.x;
+        _Args[s * 5u + 1u] = n;
+        _Args[s * 5u + 2u] = billboard ? m.w : m.y;
+        _Args[s * 5u + 3u] = 0u;
+        _Args[s * 5u + 4u] = 0u;
+        _Cursor[s] = 0u;
+        running += n;
+    }
+}
+
+[numthreads(64, 1, 1)]
+void Scatter(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _ChunkCount)
+        return;
+    TreeRecord t = _Trees[id.x];
+    int slot = SlotOf(t);
+    if (slot < 0)
+        return;
+    uint i;
+    InterlockedAdd(_Cursor[slot], 1u, i);
+    if (i >= _Args[slot * 5u + 1u])
+        return;
+    uint o = _Offsets[slot] + i;
+    float3 p = t.position.xyz;
+    float scale = t.position.w;
+    bool billboard = ((uint)slot & 2u) != 0u;
+    if (billboard)
+        p.y += _Kinds[(int)t.extra.x].z * (scale - 1.0);
+    TreeData d;
+    d.location = float4(p, scale);
+    d.colour = t.colour;
+    d.data = float4(0.0, t.extra.y, t.extra.z, 0.0);
+    _Visible[o] = d;
+}

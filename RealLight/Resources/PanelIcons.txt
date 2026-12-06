@@ -1,0 +1,11 @@
+# A mod's own icons, made by ModsLibCS1's tools/make-icons.ps1 from PanelIcons.lucide.txt. Do not edit by hand.
+# name x y width height left right top bottom  (pixels; y from the TOP of the sheet)
+sheet 128 64
+icon-sliders-horizontal 1 1 24 24 0 0 0 0
+icon-sun 28 1 24 24 0 0 0 0
+icon-cloud-sun 55 1 24 24 0 0 0 0
+icon-image 82 1 24 24 0 0 0 0
+icon-camera 1 28 24 24 0 0 0 0
+icon-gauge 28 28 24 24 0 0 0 0
+icon-lock-open 55 28 24 24 0 0 0 0
+icon-triangle-alert 82 28 24 24 0 0 0 0

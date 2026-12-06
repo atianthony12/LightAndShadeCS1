@@ -1,0 +1,16 @@
+# Light and Shade's tab icons, for ModsLibCS1 (the shared sheet holds only what every mod uses).
+# Lucide icons (lucide.dev, lucide-static 0.460.0, ISC: THIRD-PARTY-NOTICES.md), path data copied
+# from their SVGs; a circle or rect written as a path. One icon per line: its name, then each path,
+# separated by " | ". After a change: powershell -File ModsLibCS1\tools\make-icons.ps1 -Spec <this file>
+# (it writes PanelIcons.png + PanelIcons.txt beside it, which the library's props embed).
+#
+# Presets, Light, Sky, Picture, Camera, Performance, Unlock (UI/LightPanel.cs IconOf).
+sliders-horizontal | M21 4h-7 | M10 4H3 | M21 12h-9 | M8 12H3 | M21 20h-5 | M12 20H3 | M14 2v4 | M8 10v4 | M16 18v4
+sun | M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0Z | M12 2v2 | M12 20v2 | m4.93 4.93 1.41 1.41 | m17.66 17.66 1.41 1.41 | M2 12h2 | M20 12h2 | m6.34 17.66-1.41 1.41 | m19.07 4.93-1.41 1.41
+cloud-sun | M12 2v2 | m4.93 4.93 1.41 1.41 | M20 12h2 | m19.07 4.93-1.41 1.41 | M15.947 12.65a4 4 0 0 0-5.925-4.128 | M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6Z
+image | M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z | M7 9a2 2 0 1 0 4 0a2 2 0 1 0 -4 0Z | m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21
+camera | M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z | M15 13a3 3 0 1 0 -6 0a3 3 0 1 0 6 0Z
+gauge | m12 14 4-4 | M3.34 19a10 10 0 1 1 17.32 0
+lock-open | M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z | M7 11V7a5 5 0 0 1 9.9-1
+# The alpha badge in the panel's title bar (UI/LightPanel.cs AlphaBadge).
+triangle-alert | m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3 | M12 9v4 | M12 17h.01

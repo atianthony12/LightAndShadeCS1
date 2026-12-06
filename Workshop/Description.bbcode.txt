@@ -1,0 +1,33 @@
+An opinionated, all-in-one graphics overhaul mod, with one purpose: to bring realistic graphics to the game without the need to use multiple visual mods.
+
+[h1]Work in progress, expect to find bugs[/h1]
+The mod won't save anything to your savefile, so you can unsubscribe any time.
+This mod is still in active development, so it's not fully polished. It was only tested on Windows and OpenGL, but the shaders for Mac and Linux (OpenGL) are included so it should work on them too.
+
+[h1]What it does[/h1]
+[list]
+[*][b]Full picture enhancements[/b]: contrast, color, anti-aliasing, sharpening and a soft glare, without the need for an LUT, with 2 presets for now: Natural and Cinematic
+[*][b]Better light in the shade[/b]: shaded streets get light from the sky, the sunlit ground and the walls across the street, with soft corners and bounced light
+[*][b]Contact shadows[/b] under props, cars, buildings, etc.
+[*][b]Realistic sun, moon and stars[/b]
+[*][b]Better materials[/b], with sun glints on roads and buildings
+[*][b]Enhanced car headlights[/b], tail and brake lights and makes them visible from a larger distance
+[*][b]A realistic camera FOV[/b], close to Cities: Skylines II's, which you can turn off
+[*][b]Slightly better performance[/b] by batching props and trees, but it can cause some props (especially those under the terrain) to look bad. All options for this are available in Performance tab
+[/list]
+
+[h1]Using the mod[/h1]
+Subscribe to [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2040656402]Harmony[/url]. Press F10 for the in-game panel, and Shift+F10 to toggle the mod.
+There's too many options to list here, but you can experiment with them, and at any time go back to the presets or save your own.
+[h3]Volumetric Weather & Real Glass[/h3]
+Neither mod is needed to run, but it's part of what makes the graphics look better. Light and Shade will write a profile to both that look good with it and auto-select it.
+[h3]Render It!, Lumina, Dynamic Resolution, and other visual mods[/h3]
+You can use other visual mods with Light and Shade (LS), though keep in mind that this mod will override the visual picture, but you can unlock some features like LUT. Ideally, you should disable those mods when using it with LS to get the intended result (this is easier with [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2881031511]Skyve[/url]). Make sure to back up the settings and configs for those mods before you commit to this one.
+
+[hr][/hr]
+[h3]Source code[/h3]
+Open source (MIT). Full license info on the repository.
+This mod was made with substantial help from AI. I set the goals, made the design decisions, and did all of the in-game testing and tuning.
+[url=https://github.com/atianthony12/LightAndShadeCS1]Open on GitHub[/url]
+
+[i]Note to devs: unlike my other repos, I'm not working directly on this repo because I have to leave out some shaders that are based on the game's own. Everything else is there, and the public repo is updated with every release. The shaders that are left out are credited to the game in the THIRD-PARTY-NOTICES.md file. More info about this are in the README.[/i]

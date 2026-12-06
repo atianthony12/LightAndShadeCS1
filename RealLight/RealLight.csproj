@@ -1,0 +1,122 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Cities: Skylines runs Unity 5.6 on Mono's .NET 3.5 profile. -->
+    <TargetFramework>net35</TargetFramework>
+    <!-- 7.3 is the newest version that needs no polyfill types on net35. -->
+    <LangVersion>7.3</LangVersion>
+    <RootNamespace>RealLight</RootNamespace>
+    <AssemblyName>LightAndShade</AssemblyName>
+
+    <!-- We write Properties\AssemblyInfo.cs by hand instead of letting the SDK generate it. -->
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <!-- AssemblyVersion(Mod.Version + ".*") is silently ignored while deterministic builds are on. -->
+    <Deterministic>false</Deterministic>
+
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <DebugType>full</DebugType>
+    <!-- Optimised IL in every configuration: the light is written every frame. -->
+    <Optimize>true</Optimize>
+
+    <GameManaged>$(MSBuildProgramFiles32)\Steam\steamapps\common\Cities_Skylines\Cities_Data\Managed</GameManaged>
+    <ModsDir>$(LOCALAPPDATA)\Colossal Order\Cities_Skylines\Addons\Mods\$(AssemblyName)</ModsDir>
+    <LibsDir>$(MSBuildProjectDirectory)\..\libs</LibsDir>
+  </PropertyGroup>
+
+  <!-- One build for everyone since 2026-12-05 (the author: "unify the panels, so no more a Workshop version"): the
+       Full / Workshop editions of 2026-12-03 are gone. -->
+
+  <!-- ModsLibCS1 (git submodule at the repo root): the panels' controls and looks, compiled INTO
+       this DLL with its sprite sheet and Resources\PanelIcons (the tab icons). A clone made
+       without its submodules stops here, saying why. -->
+  <PropertyGroup>
+    <ModsLibCS1Props>$(MSBuildThisFileDirectory)..\ModsLibCS1\ModsLibCS1.props</ModsLibCS1Props>
+  </PropertyGroup>
+  <Import Project="$(ModsLibCS1Props)" Condition="Exists('$(ModsLibCS1Props)')" />
+  <Target Name="CheckModsLibCS1" BeforeTargets="BeforeBuild" Condition="!Exists('$(ModsLibCS1Props)')">
+    <Error Text="ModsLibCS1 is missing: run git submodule update --init" />
+  </Target>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\LightIcon.png" LogicalName="RealLight.Resources.LightIcon.png" />
+    <!-- The Real Glass profile Light and Shade picks once (SisterProfiles.cs): the author's Default, byte for byte (2026-12-02). -->
+    <EmbeddedResource Include="Resources\Profiles\RealGlass-RealLight.xml" LogicalName="RealLight.Resources.RealGlass-RealLight.xml" />
+    <!-- The Volumetric Weather profile, the same way: the author's VW Default, byte for byte (2026-12-04). -->
+    <EmbeddedResource Include="Resources\Profiles\VolumetricClouds-RealLight.xml" LogicalName="RealLight.Resources.VolumetricClouds-RealLight.xml" />
+    <!-- Every language file, as "Localization.<code>.xml": Localization.cs finds them by name. -->
+    <EmbeddedResource Include="Localization\*.xml" LogicalName="Localization.%(Filename)%(Extension)" />
+    <!-- The sky shader's bundles from UnityProject (build-bundle.ps1), one per platform: Direct3D 11
+         + OpenGL Core for Windows, OpenGL Core for Linux, Metal + OpenGL Core for the Mac.
+         ShaderBundle picks one by Application.platform, by these exact LogicalNames. Without the
+         right one the real sky stands down; the light does not need it. -->
+    <EmbeddedResource Include="Resources\reallight-win.bundle" LogicalName="RealLight.Resources.reallight-win.bundle" Condition="Exists('Resources\reallight-win.bundle')" />
+    <EmbeddedResource Include="Resources\reallight-linux.bundle" LogicalName="RealLight.Resources.reallight-linux.bundle" Condition="Exists('Resources\reallight-linux.bundle')" />
+    <EmbeddedResource Include="Resources\reallight-mac.bundle" LogicalName="RealLight.Resources.reallight-mac.bundle" Condition="Exists('Resources\reallight-mac.bundle')" />
+    <!-- The Performance tab's shaders (Performance\PerfShaders.cs; build-performance-bundle.ps1): Windows only for now. -->
+    <EmbeddedResource Include="Resources\reallight-performance-win.bundle" LogicalName="RealLight.Resources.reallight-performance-win.bundle" Condition="Exists('Resources\reallight-performance-win.bundle')" />
+    <EmbeddedResource Include="Resources\reallight-performance-linux.bundle" LogicalName="RealLight.Resources.reallight-performance-linux.bundle" Condition="Exists('Resources\reallight-performance-linux.bundle')" />
+    <EmbeddedResource Include="Resources\reallight-performance-mac.bundle" LogicalName="RealLight.Resources.reallight-performance-mac.bundle" Condition="Exists('Resources\reallight-performance-mac.bundle')" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Build-time only: net35 reference assemblies, which VS no longer installs. -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net35" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- Private=false keeps the game's own DLLs out of bin\ and out of the Mods folder. -->
+  <ItemGroup>
+    <Reference Include="Assembly-CSharp">
+      <HintPath>$(GameManaged)\Assembly-CSharp.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="ColossalManaged">
+      <HintPath>$(GameManaged)\ColossalManaged.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="ICities">
+      <HintPath>$(GameManaged)\ICities.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine">
+      <HintPath>$(GameManaged)\UnityEngine.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <!-- Shipped next to our DLL, the same way MoveIt and TM:PE bundle it. -->
+    <Reference Include="UnifiedUILib">
+      <HintPath>$(LibsDir)\UnifiedUILib.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <!-- Shipped alongside our DLL; the real Harmony comes from the CitiesHarmony mod. -->
+    <Reference Include="CitiesHarmony.API">
+      <HintPath>$(LibsDir)\CitiesHarmony.API.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <!-- Compile-time only: provided at runtime by the CitiesHarmony mod, never shipped. -->
+    <Reference Include="CitiesHarmony.Harmony">
+      <HintPath>$(LibsDir)\CitiesHarmony.Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <!-- `dotnet build -t:Compile` runs CoreCompile WITHOUT PrepareResources (RealFlag deployed a
+       DLL with no icon and no language files that way): the resources are always prepared first. -->
+  <Target Name="PrepareResourcesBeforeCompile" BeforeTargets="_GenerateCompileInputs" DependsOnTargets="PrepareResources" />
+
+  <!-- `-p:Deploy=false`: a full build that leaves the game's Mods folder alone.
+       `-p:ModsDir=<folder>`: deploy somewhere else (a scratch folder) instead. -->
+  <Target Name="DeployToGame" AfterTargets="Build" Condition="'$(Deploy)' != 'false'">
+    <MakeDir Directories="$(ModsDir)" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(ModsDir)" />
+    <!-- The PDB is deliberately NOT deployed: Unity 5.6's Mono reads .mdb, and the Workshop
+         uploads whatever sits in this folder. -->
+    <Copy SourceFiles="$(LibsDir)\UnifiedUILib.dll" DestinationFolder="$(ModsDir)" />
+    <Copy SourceFiles="$(LibsDir)\CitiesHarmony.API.dll" DestinationFolder="$(ModsDir)" />
+    <!-- The two libraries' licences ask for their notices to go WITH the binaries. -->
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\..\THIRD-PARTY-NOTICES.md" DestinationFolder="$(ModsDir)" />
+    <Message Importance="high" Text="Deployed $(AssemblyName).dll -> $(ModsDir)" />
+    <!-- Named "Real Light" (Addons\Mods\RealLight, RealLight.dll) until 2026-12-05: a copy left there is a second mod the game loads. -->
+    <Warning Condition="Exists('$(LOCALAPPDATA)\Colossal Order\Cities_Skylines\Addons\Mods\RealLight\RealLight.dll')"
+             Text="Addons\Mods\RealLight still holds the mod under its old name: the game loads both. Move that folder out." />
+  </Target>
+
+</Project>

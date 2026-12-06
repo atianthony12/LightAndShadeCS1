@@ -1,0 +1,371 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Real Glass & Water profile: a whole look, saved under the name of this file.
+
+  Pick it at the top of the mod's in-game panel. The panel's Save button writes the look you have into this file; nothing else in the game changes it.
+
+  - To share the look, copy this file into the RealGlassProfiles folder of another computer. Rename the file to rename the profile.
+  - It holds every setting of the in-game panel's tabs. The settings that describe the computer (quality, language, keys, the button, the panels' look) are left out on purpose, and so are the glass mask view, the shore brush, each building asset's own glass (RealGlassAssets.xml) and a city's painted shores, which are kept in the city's save.
+  - A setting missing from this file goes back to its default when the profile is picked.
+  - The rules of RealGlass.xml apply here too: a dot for decimals, percentages written the way the slider shows them, a value out of range pulled back into it.
+  - You can edit this file while the game is running. If it is the picked profile, the mod puts your edit in within a second of it being saved; otherwise the edit is used when you pick it. If it cannot be read at all, the mod leaves it alone and says so in the log.
+-->
+<RealGlass version="1">
+
+  <!-- ========== In-game panel: Glass tab ========== -->
+
+  <!-- Realistic glass. true or false, default true. -->
+  <GlassEnabled>true</GlassEnabled>
+
+  <!-- [Glass] -->
+
+  <!-- Kind of glass. One of 10 (Reflective blue), 8 (Silver reflective), 3 (Ocean blue), 2 (Aqua blue), 4 (Sky blue), 5 (Green), 6 (Bronze), 7 (Gray), 1 (Clear low-E), 9 (Gold reflective), 0 (Custom); default 10. -->
+  <GlassPreset>0</GlassPreset>
+
+  <!-- Glass color. A color, #RRGGBB (42, 92, 120 is read too); default #2E6A80. -->
+  <GlassColor>#151E20</GlassColor>
+
+  <!-- Reflectivity, head-on, in %. 0 to 60, default 20. -->
+  <GlassReflectivity>40</GlassReflectivity>
+
+  <!-- Reflectivity, at an angle, in %. 0 to 100, default 80. -->
+  <GlassGlancing>80</GlassGlancing>
+
+  <!-- Silver at an angle, in %. 0 to 100, default 100. -->
+  <GlassEdgeSilver>100</GlassEdgeSilver>
+
+  <!-- Clarity, in %. 0 to 100, default 24. -->
+  <GlassClarity>20</GlassClarity>
+
+  <!-- Strength, in %. 0 to 100, default 85. -->
+  <GlassStrength>85</GlassStrength>
+
+  <!-- Keep the building's color, in %. 0 to 100, default 30. -->
+  <GlassOwnColour>30</GlassOwnColour>
+
+  <!-- Keep the painted detail, in %. 0 to 100, default 100. -->
+  <GlassPaintedDetail>100</GlassPaintedDetail>
+
+  <!-- Dirt, in %. 0 to 100, default 0. -->
+  <GlassDirt>35</GlassDirt>
+
+  <!-- Dynamic dirt. true or false, default false. -->
+  <GlassDirtDynamic>true</GlassDirtDynamic>
+
+  <!-- [Building types] -->
+
+  <!-- Residential. true or false, default true. -->
+  <GlassOnResidential>true</GlassOnResidential>
+
+  <!-- Commercial. true or false, default true. -->
+  <GlassOnCommercial>true</GlassOnCommercial>
+
+  <!-- Offices. true or false, default true. -->
+  <GlassOnOffices>true</GlassOnOffices>
+
+  <!-- Industrial. true or false, default true. -->
+  <GlassOnIndustrial>true</GlassOnIndustrial>
+
+  <!-- City services. true or false, default true. -->
+  <GlassOnServices>true</GlassOnServices>
+
+  <!-- Transport. true or false, default true. -->
+  <GlassOnTransport>true</GlassOnTransport>
+
+  <!-- Unique buildings. true or false, default true. -->
+  <GlassOnUnique>true</GlassOnUnique>
+
+  <!-- Monuments. true or false, default true. -->
+  <GlassOnMonuments>true</GlassOnMonuments>
+
+  <!-- Parks and plazas. true or false, default true. -->
+  <GlassOnParks>true</GlassOnParks>
+
+  <!-- Everything else. true or false, default true. -->
+  <GlassOnOther>true</GlassOnOther>
+
+  <!-- [What counts as glass] -->
+
+  <!-- Shininess needed, in %. 40 to 95, default 70. -->
+  <GlassThreshold>70</GlassThreshold>
+
+  <!-- Detect per asset. true or false, default false. -->
+  <GlassThresholdAuto>false</GlassThresholdAuto>
+
+  <!-- Windows lit at night are glass. true or false, default true. -->
+  <GlassNightWindows>true</GlassNightWindows>
+
+  <!-- LODs show the model's glass. true or false, default true. -->
+  <LodGlassFromModel>true</LodGlassFromModel>
+
+  <!-- ========== In-game panel: Reflections tab ========== -->
+
+  <!-- Reflection brightness, in %. 0 to 300, default 55. -->
+  <ReflectionBrightness>55</ReflectionBrightness>
+
+  <!-- Smoothness, in %. 0 to 100, default 100. -->
+  <GlassSmoothness>100</GlassSmoothness>
+
+  <!-- Sun glint, in %. 0 to 300, default 300. -->
+  <SunGlint>300</SunGlint>
+
+  <!-- Steady glints. true or false, default true. -->
+  <SteadyGlints>true</SteadyGlints>
+
+  <!-- Reflect what is on screen. true or false, default true. -->
+  <SsrEnabled>true</SsrEnabled>
+
+  <!-- Reflect fog, clouds and lights. true or false, default true. -->
+  <ReflectFinished>true</ReflectFinished>
+
+  <!-- Reflect the buildings around. true or false, default true. -->
+  <ReflectNeighbours>true</ReflectNeighbours>
+
+  <!-- Neighbors' facades. true or false, default true. -->
+  <GlassCityCards>true</GlassCityCards>
+
+  <!-- Fade at the screen's edges, in %. 0 to 50, default 50. -->
+  <SsrEdgeFade>50</SsrEdgeFade>
+
+  <!-- Below the horizon. One of 0 (Mirrored screen), 1 (City color), 2 (Sky only); default 0. -->
+  <OffscreenFill>0</OffscreenFill>
+
+  <!-- Sky in the glass. One of 0 (Live sky), 1 (The game's own); default 0. -->
+  <SkyReflection>0</SkyReflection>
+
+  <!-- Clouds in the live sky. true or false, default true. -->
+  <SkyClouds>true</SkyClouds>
+
+  <!-- Sky dims at dusk, in %. 0 to 100, default 100. -->
+  <SkyDusk>100</SkyDusk>
+
+  <!-- ========== In-game panel: Panes tab ========== -->
+
+  <!-- Pane width. 0.8 to 4 (slider: 0.8 m to 4.0 m), default 1.4. -->
+  <PaneWidth>1.4</PaneWidth>
+
+  <!-- Story height. 2.8 to 6 (slider: 2.8 m to 6.0 m), default 3.8. -->
+  <FloorHeight>3.8</FloorHeight>
+
+  <!-- Panes follow the windows. true or false, default true. -->
+  <PanesFollowWindows>true</PanesFollowWindows>
+
+  <!-- Cushioned panes, in %. 0 to 300, default 150. -->
+  <PanePillow>150</PanePillow>
+
+  <!-- Pane tilt, in %. 0 to 300, default 150. -->
+  <PaneTilt>150</PaneTilt>
+
+  <!-- Ripple, in %. 0 to 300, default 150. -->
+  <RollerWave>150</RollerWave>
+
+  <!-- ========== In-game panel: Interiors tab ========== -->
+
+  <!-- Parallax interiors. true or false, default true. -->
+  <InteriorsEnabled>true</InteriorsEnabled>
+
+  <!-- [Rooms] -->
+
+  <!-- Show the rooms by day. true or false, default true. -->
+  <InteriorsByDay>true</InteriorsByDay>
+
+  <!-- Opacity by day, in %. 0 to 100, default 30. -->
+  <InteriorsDayOpacity>30</InteriorsDayOpacity>
+
+  <!-- Room depth, in %. 0 to 100, default 100. -->
+  <InteriorsDepth>100</InteriorsDepth>
+
+  <!-- Same rooms up close and on LODs. true or false, default true. -->
+  <InteriorsMatchLods>true</InteriorsMatchLods>
+
+  <!-- Windows with curtains or blinds, in %. 0 to 100, default 70. -->
+  <InteriorsCurtains>70</InteriorsCurtains>
+
+  <!-- [Lights at night] -->
+
+  <!-- Follow each asset's illumination map. true or false, default false. -->
+  <InteriorsFollowIllumination>false</InteriorsFollowIllumination>
+
+  <!-- Lit rooms, in %. 5 to 90, default 45. -->
+  <InteriorsLit>45</InteriorsLit>
+
+  <!-- Fewer lights late at night. true or false, default true. -->
+  <InteriorsLateNight>true</InteriorsLateNight>
+
+  <!-- Lights switching on and off, in %. 0 to 300, default 100. -->
+  <InteriorsSwitching>100</InteriorsSwitching>
+
+  <!-- Room light brightness, in %. 25 to 300, default 150. -->
+  <InteriorsBrightness>100</InteriorsBrightness>
+
+  <!-- [Light colors] -->
+
+  <!-- Residential light. 2200 to 6500 (slider: 2200 K to 6500 K), default 4200. -->
+  <InteriorsLightHomes>4200</InteriorsLightHomes>
+
+  <!-- Commercial light. 2200 to 6500 (slider: 2200 K to 6500 K), default 6500. -->
+  <InteriorsLightWork>6500</InteriorsLightWork>
+
+  <!-- Variety between buildings, in %. 0 to 100, default 50. -->
+  <InteriorsLightVariety>50</InteriorsLightVariety>
+
+  <!-- Rooms in another white, in %. 0 to 50, default 10. -->
+  <InteriorsLightOther>10</InteriorsLightOther>
+
+  <!-- Colored buildings, in %. 0 to 30, default 2. -->
+  <InteriorsColouredBuildings>2</InteriorsColouredBuildings>
+
+  <!-- Residential RGB lights, in %. 0 to 30, default 4. -->
+  <InteriorsColoured>4</InteriorsColoured>
+
+  <!-- Commercial RGB lights, in %. 0 to 30, default 0. -->
+  <InteriorsColouredWork>0</InteriorsColouredWork>
+
+  <!-- ========== In-game panel: Water tab ========== -->
+
+  <!-- Realistic water. true or false, default true. -->
+  <WaterEnabled>true</WaterEnabled>
+
+  <!-- [Water color] -->
+
+  <!-- Use the map theme's water color. true or false, default false. -->
+  <WaterThemeColor>false</WaterThemeColor>
+
+  <!-- Water color. A color, #RRGGBB (42, 92, 120 is read too); default #020E13. -->
+  <WaterColor>#001822</WaterColor>
+
+  <!-- Water brightness, in %. 25 to 400, default 40. -->
+  <WaterBrightness>40</WaterBrightness>
+
+  <!-- Realistic depth. true or false, default true. -->
+  <WaterDepth>true</WaterDepth>
+
+  <!-- Clarity. 2 to 60 (slider: 2 m to 60 m), default 20. -->
+  <WaterClarity>20</WaterClarity>
+
+  <!-- Distortion, in %. 0 to 300, default 100. -->
+  <WaterDistortion>100</WaterDistortion>
+
+  <!-- Sunlight on the seabed, in %. 0 to 400, default 100. -->
+  <WaterCaustics>100</WaterCaustics>
+
+  <!-- Use the map theme's underwater color. true or false, default true. -->
+  <WaterUnderTheme>false</WaterUnderTheme>
+
+  <!-- Underwater color. A color, #RRGGBB (42, 92, 120 is read too); default #00F2F2. -->
+  <WaterUnderColor>#00F2D4</WaterUnderColor>
+
+  <!-- [Ripples] -->
+
+  <!-- Moving ripples. true or false, default true. -->
+  <WaterRipples>true</WaterRipples>
+
+  <!-- Ripple strength, in %. 0 to 300, default 100. -->
+  <WaterRippleStrength>100</WaterRippleStrength>
+
+  <!-- Ocean waves. true or false, default true. -->
+  <WaterOceanWaves>true</WaterOceanWaves>
+
+  <!-- Dynamic waves. true or false, default true. -->
+  <WaterDynamicWaves>true</WaterDynamicWaves>
+
+  <!-- Wind speed. 2 to 20 (slider: 2.0 m/s to 20.0 m/s), default 7. -->
+  <WaterWind>7</WaterWind>
+
+  <!-- Choppiness, in %. 0 to 200, default 100. -->
+  <WaterChop>100</WaterChop>
+
+  <!-- Ripple size, in %. 50 to 300, default 100. -->
+  <WaterRippleSize>100</WaterRippleSize>
+
+  <!-- Wave size, in %. 5 to 100, default 100. -->
+  <WaterWaveSize>100</WaterWaveSize>
+
+  <!-- [Foam] -->
+
+  <!-- Foam. true or false, default true. -->
+  <WaterFoam>true</WaterFoam>
+
+  <!-- Foam amount, in %. 0 to 300, default 30. -->
+  <WaterFoamAmount>30</WaterFoamAmount>
+
+  <!-- Foam along the shores, in %. 0 to 200, default 100. -->
+  <WaterFoamShore>100</WaterFoamShore>
+
+  <!-- Foam on fast water, in %. 0 to 200, default 5. -->
+  <WaterFoamRapids>5</WaterFoamRapids>
+
+  <!-- Foam on wave fronts, in %. 0 to 200, default 10. -->
+  <WaterFoamFronts>10</WaterFoamFronts>
+
+  <!-- [Sky reflection] -->
+
+  <!-- Reflect the sky. true or false, default true. -->
+  <WaterRealSky>true</WaterRealSky>
+
+  <!-- Sky reflection, in %. 0 to 100, default 50. -->
+  <WaterSky>5</WaterSky>
+
+  <!-- Sky in the water. One of 0 (Live sky), 1 (Cubemap); default 0. -->
+  <WaterSkySource>0</WaterSkySource>
+
+  <!-- [Sun and moon glitter] -->
+
+  <!-- Sun glitter, in %. 0 to 200, default 35. -->
+  <WaterGlitter>35</WaterGlitter>
+
+  <!-- Sun glitter size, in %. 10 to 200, default 50. -->
+  <WaterGlitterSize>50</WaterGlitterSize>
+
+  <!-- Moon glitter, in %. 0 to 200, default 35. -->
+  <WaterMoonGlitter>35</WaterMoonGlitter>
+
+  <!-- Moon glitter size, in %. 10 to 200, default 50. -->
+  <WaterMoonGlitterSize>50</WaterMoonGlitterSize>
+
+  <!-- [Reflections] -->
+
+  <!-- Water reflections. true or false, default true. -->
+  <WaterCity>true</WaterCity>
+
+  <!-- Reflection by day, in %. 0 to 300, default 100. -->
+  <WaterCityDay>20</WaterCityDay>
+
+  <!-- Reflection by night, in %. 0 to 300, default 100. -->
+  <WaterCityNight>165</WaterCityNight>
+
+  <!-- Reflection waves, in %. 0 to 300, default 100. -->
+  <WaterCityWaves>100</WaterCityWaves>
+
+  <!-- Reflection streaks, in %. 0 to 10, default 0. -->
+  <WaterCityStreaks>0</WaterCityStreaks>
+
+  <!-- Reflection length, in %. 100 to 300, default 150. -->
+  <WaterCityLength>145</WaterCityLength>
+
+  <!-- [Under water] -->
+
+  <!-- Underwater view. true or false, default true. -->
+  <WaterUnder>true</WaterUnder>
+
+  <!-- Visibility. 5 to 80 (slider: 5 m to 80 m), default 60. -->
+  <WaterUnderVisibility>60</WaterUnderVisibility>
+
+  <!-- Sunlight on the seabed, in %. 0 to 200, default 0. -->
+  <WaterUnderCaustics>0</WaterUnderCaustics>
+
+  <!-- ========== In-game panel: Vehicles tab ========== -->
+
+  <!-- Glass on vehicles. true or false, default true. -->
+  <VehicleGlass>true</VehicleGlass>
+
+  <!-- Tinted windows %, in %. 0 to 100, default 5. -->
+  <VehicleTinted>5</VehicleTinted>
+
+  <!-- Reflections, in %. 0 to 300, default 100. -->
+  <VehicleReflections>100</VehicleReflections>
+
+  <!-- Clear coat on paint, in %. 0 to 100, default 100. -->
+  <VehicleCoat>50</VehicleCoat>
+
+</RealGlass>
