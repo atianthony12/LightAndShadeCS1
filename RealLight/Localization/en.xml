@@ -37,7 +37,7 @@
   <!-- ==================== The alpha notice ==================== -->
 
   <!-- The options page's first heading (the panel has no such line since 2026-12-04: its title's badge says it). -->
-  <String key="Alpha.Options">This mod is in alpha: its look and settings may still change between updates.</String>
+  <String key="Alpha.Options">This mod is in alpha: the settings may change between updates.</String>
 
   <!-- ==================== The camera popup (the C key) ==================== -->
 
@@ -365,7 +365,6 @@
 
   <String key="DetailedLogging.Label">Detailed logging</String>
 
-  <String key="Benchmark.Label">Measure each feature's cost</String>
   <String key="Benchmark.NoCity">Load a city first. Then point the camera at a typical view and start the measurement from here.</String>
   <String key="Benchmark.Waiting">Light and Shade is about to measure: it starts 5 seconds after you close this page. Please don't touch anything.</String>
   <String key="Benchmark.Running">Light and Shade is measuring, step {0} of {1}: {2}. Please don't touch anything.</String>

@@ -27,7 +27,7 @@ multiple visual mods like RenderIt! and Lumina.
 ## How to use
 
 1. Subscribe to [Harmony](https://steamcommunity.com/sharedfiles/filedetails/?id=2040656402) and
-   this mod. Unified UI is optional.
+   this mod.
 2. Load a city and press **F10** to open the panel. **Shift+F10** turns the mod's light off and on,
    to compare.
 3. Frame rate too low? Set **Quality tier** to **Low** on the Presets tab.

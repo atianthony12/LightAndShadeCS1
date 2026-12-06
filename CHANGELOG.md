@@ -7,6 +7,12 @@ the mod's name in the game.
 
 The first version on the Workshop, an alpha: a work in progress.
 
+### No button for now
+
+- **F10** is the only way to open the panel: the mod shows no button on the screen and none in Unified UI.
+  The options page loses "Show button in Unified UI" and "Measure each feature's cost" (the benchmark
+  below is no longer started from anywhere).
+
 ### Fewer stutters from garbage collection (NOT YET RUN IN GAME)
 
 - The GPU trees' table, rebuilt every second, now reuses its memory instead of making ~23 MB of new arrays each time:

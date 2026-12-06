@@ -3038,28 +3038,13 @@ namespace RealLight.UI
             {
                 Kind = RowKind.Toggle,
                 Options = OptionsPage.General,
-                Bool = Settings.UseUnifiedUI,
-                DefaultBool = Settings.Defaults.UseUnifiedUI,
-                AfterChange = ModController.RefreshButton,
-            });
-
-            Add(new Row
-            {
-                Kind = RowKind.Toggle,
-                Options = OptionsPage.General,
                 Group = "Diagnostics",
                 Bool = Settings.DetailedLogging,
                 DefaultBool = Settings.Defaults.DetailedLogging,
                 AfterChange = Log.ReportLevel,
             });
 
-            Add(new Row
-            {
-                Kind = RowKind.Button,
-                Options = OptionsPage.General,
-                Id = "Benchmark",
-                OnClick = Benchmark.Run,
-            });
+            // "Measure each feature's cost" (Benchmark.Run) taken off the page 2026-12-06 (the author): Benchmark.cs kept, nothing starts it.
 
             Add(new Row
             {
@@ -3074,6 +3059,15 @@ namespace RealLight.UI
         /// <summary>Settings that are live but have no row anywhere: a reset and the file must reach them too.</summary>
         private static void BuildHidden()
         {
+            // No row while the mod shows no button (ModController.ButtonShown, 2026-12-06): kept in the file.
+            Add(new Row
+            {
+                Kind = RowKind.Toggle,
+                Bool = Settings.UseUnifiedUI,
+                DefaultBool = Settings.Defaults.UseUnifiedUI,
+                AfterChange = ModController.RefreshButton,
+            });
+
             Add(new Row
             {
                 Kind = RowKind.Value,

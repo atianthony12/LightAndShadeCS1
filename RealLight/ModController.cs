@@ -165,10 +165,23 @@ namespace RealLight
                 && alt == key.Alt;
         }
 
+        /// <summary>
+        /// No button for now (the author, 2026-12-06: "Remove the icon for the mod entirely, for now we'll rely
+        /// only on F10"): neither the HUD button nor Unified UI's. The code is kept; true brings both back
+        /// (and the options page's "Show button in Unified UI" row, kept hidden in SettingsCatalog.BuildHidden).
+        /// </summary>
+        internal static readonly bool ButtonShown = false;
+
         private void BuildButton()
         {
             UUIIntegration.Unregister();
             DestroyHudButton();
+
+            if (!ButtonShown)
+            {
+                Log.Msg("panel button: none (F10 opens the panel)");
+                return;
+            }
 
             bool wanted = Settings.UseUnifiedUI != null && Settings.UseUnifiedUI.value;
             bool registered = wanted && UUIIntegration.Register(IconLoader.Load(), OnUUIToggled);
