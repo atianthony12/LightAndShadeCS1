@@ -402,6 +402,7 @@
   <String key="PanelOpenGroups.Label">Expanded panel groups, comma-separated</String>
   <String key="RealGlassProfileSet.Label">RG profile applied</String>
   <String key="WeatherProfileSet.Label">VW profile applied</String>
+  <String key="WeatherProfileLean.Label">VW profile is the lean one</String>
   <!-- What the reset icons put back: the look / quality tier last picked or matched. -->
   <String key="LookBase.Label">Reset target: look</String>
   <String key="PerformanceBase.Label">Reset target: quality tier</String>

@@ -27,7 +27,7 @@ multiple visual mods like RenderIt! and Lumina.
 ## How to use
 
 1. Subscribe to [Harmony](https://steamcommunity.com/sharedfiles/filedetails/?id=2040656402) and
-   this mod.
+   [this mod](https://steamcommunity.com/sharedfiles/filedetails/?id=3852056941).
 2. Load a city and press **F10** to open the panel. **Shift+F10** turns the mod's light off and on,
    to compare.
 3. Frame rate too low? Set **Quality tier** to **Low** on the Presets tab.
@@ -38,7 +38,8 @@ unlock features from those mods on the panel's **Unlock** tab.
 With [Real Glass](https://steamcommunity.com/sharedfiles/filedetails/?id=3823419476) or
 [Volumetric Weather](https://steamcommunity.com/sharedfiles/filedetails/?id=3805863507) enabled, the
 first city you load picks a **Light and Shade** profile in each of them, once, made for Light and Shade's light
-(in both, the author's own profile). Your look before is kept: if it
+(in Real Glass, the author's own profile; in Volumetric Weather, its "(new defaults)" with only the clouds' and the
+fog's brightness changed). Your look before is kept: if it
 was not saved in a profile, or had unsaved changes, it is saved first as a profile named **Before Light and
 Shade**; otherwise it stays in the profile you had picked. Pick it in that mod's panel to go back.
 

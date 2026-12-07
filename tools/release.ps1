@@ -52,7 +52,7 @@ $ErrorActionPreference = "Continue"
 
 $root = Split-Path -Parent $PSScriptRoot
 # The published item's id, once there is one: every update then goes through its subscribed folder.
-$workshopId = ""
+$workshopId = "3852056941"
 $workshop = "C:\Program Files (x86)\Steam\steamapps\workshop\content\255710\$workshopId"
 $game = "C:\Program Files (x86)\Steam\steamapps\common\Cities_Skylines"
 $deployed = "$env:LOCALAPPDATA\Colossal Order\Cities_Skylines\Addons\Mods\LightAndShade"
@@ -68,7 +68,7 @@ $builtDll = Join-Path $root "RealLight\bin\Debug\LightAndShade.dll"
 $deployedDll = Join-Path $deployed "LightAndShade.dll"
 
 # Offline tests (no Unity editor).
-$offlineTests = @("light", "settings", "localization", "capture", "game-light", "stars", "performance-probe", "performance-verdict")
+$offlineTests = @("light", "settings", "localization", "capture", "game-light", "stars", "performance-probe", "performance-verdict", "sister-profiles")
 # Every test that draws in the Unity 5.6 editor: run on Direct3D 11, then on OpenGL Core.
 $unityTests = @("dr-camera", "depth-binds", "motion-vectors",
     "tone-shader", "glare-shader", "sun-glare", "lens", "picture-shader", "lut-shader", "horizon-shader", "sky-shader", "stars-shader",

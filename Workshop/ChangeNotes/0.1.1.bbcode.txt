@@ -1,0 +1,5 @@
+[h1]Version 0.1.1 (alpha)[/h1]
+[list]
+[*][b]A lighter Volumetric Weather profile:[/b] the "Light and Shade" profile is now Volumetric Weather's own "(new defaults)" with only the brightness changed (clouds, the light inside them, sunset light, night glow, rain curtains, fog). 0.1.0's profile also turned on the volumetric fog and fuller, denser clouds, which cost a lot of frames. If 0.1.0 made its profile on your computer and you have not saved over it, it is kept as "Light and Shade 0.1.0" and replaced once at your next city load.
+[*][b]Realistic camera off works again with ACME:[/b] switching it off now gives the game's own field of view back.
+[/list]

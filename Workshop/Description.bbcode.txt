@@ -1,8 +1,8 @@
 An opinionated, all-in-one graphics overhaul mod, with one purpose: to bring realistic graphics to the game without the need to use multiple visual mods.
 
 [h1]Work in progress, expect to find bugs[/h1]
-The mod won't save anything to your savefile, so you can unsubscribe any time.
-This mod is still in active development, so it's not fully polished. It was only tested on Windows and OpenGL, but the shaders for Mac and Linux (OpenGL) are included so it should work on them too.
+The mod won't save anything to your savefile, so you can unsubscribe any time. It's still in active development, so it's not fully polished. It was only tested on Windows and OpenGL.
+[b]⚠️🖥️ Unstable on Mac for now, can cause crashing[/b]
 
 [h1]What it does[/h1]
 [list]

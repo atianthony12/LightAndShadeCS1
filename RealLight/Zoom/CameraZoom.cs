@@ -72,14 +72,42 @@ namespace RealLight.Zoom
             return 2f * Mathf.Atan(half) * Mathf.Rad2Deg;
         }
 
-        /// <summary>Reads the game's own field of view once, before anything is changed.</summary>
+        /// <summary>The game's own field of view: its Main Camera's in every scene (read in game, 2026-12-07: 45.0).</summary>
+        public const float GameFieldOfView = 45f;
+
+        /// <summary>
+        /// Reads the game's own field of view once a city, before anything is changed. NOT one Light and Shade drew
+        /// itself (2026-12-07, the author: "when the user turns [Realistic camera] off nothing happens"): ACME writes the
+        /// camera's field of view into every save (CameraPositions.Serialize, FOV = MainCamera.fieldOfView: ours, 30,
+        /// while Realistic camera is on) and puts it back at the next load (CameraUtils.ApplySettings, from its
+        /// OnLevelLoaded, before this runs). Taken as the game's, it was what "off" put back: nothing changed. A field of
+        /// view equal to the one Light and Shade would draw from its saved settings is taken as ours: the game's 45 instead.
+        /// </summary>
         public static void Capture(Camera camera)
         {
             if (!float.IsNaN(Original) || camera == null)
                 return;
 
-            Original = camera.fieldOfView;
+            float fov = camera.fieldOfView;
+            if (LooksLikeOurs(fov))
+            {
+                Original = GameFieldOfView;
+                Log.Msg("camera: the camera holds " + fov.ToString("0.0") + "°, Light and Shade's own field of view (put back by another" +
+                        " mod from a save, as ACME does): the game's own taken as " + Original.ToString("0.0") + "°");
+                return;
+            }
+
+            Original = fov;
             Log.Msg("camera: the game's field of view is " + Original.ToString("0.0") + "°");
+        }
+
+        /// <summary>The field of view Light and Shade draws from its saved settings (with or without the saved zoom), within 0.05°.</summary>
+        private static bool LooksLikeOurs(float fov)
+        {
+            float saved = Mathf.Clamp(Settings.CameraFieldOfView != null ? Settings.CameraFieldOfView.value : Settings.Defaults.CameraFieldOfView,
+                MinFieldOfView, MaxFieldOfView);
+            float zoom = Mathf.Clamp(Settings.CameraZoom != null ? Settings.CameraZoom.value : Settings.Defaults.CameraZoom, 1f, MaxZoom);
+            return Mathf.Abs(fov - saved) < 0.05f || Mathf.Abs(fov - Drawn(saved, zoom)) < 0.05f;
         }
 
         /// <summary>"Realistic camera" (Camera tab): on, the saved field of view; off, the game's own.</summary>

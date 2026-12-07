@@ -494,7 +494,8 @@ namespace RealLight.UI
             {
                 // The sister profiles' once-only flags stay: a reset of Light and Shade never switches Real Glass's or
                 // Volumetric Weather's profile again (SisterProfiles).
-                if (row.Bool != null && (row.Bool == Settings.RealGlassProfileSet || row.Bool == Settings.WeatherProfileSet))
+                if (row.Bool != null && (row.Bool == Settings.RealGlassProfileSet || row.Bool == Settings.WeatherProfileSet ||
+                                         row.Bool == Settings.WeatherProfileLean))
                     continue;
                 row.ResetToDefault();
             }
@@ -3193,6 +3194,13 @@ namespace RealLight.UI
             {
                 Kind = RowKind.Toggle,
                 Bool = Settings.WeatherProfileSet,
+                DefaultBool = false,
+            });
+
+            Add(new Row
+            {
+                Kind = RowKind.Toggle,
+                Bool = Settings.WeatherProfileLean,
                 DefaultBool = false,
             });
 

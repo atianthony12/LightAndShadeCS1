@@ -41,8 +41,6 @@
     <EmbeddedResource Include="Resources\LightIcon.png" LogicalName="RealLight.Resources.LightIcon.png" />
     <!-- The Real Glass profile Light and Shade picks once (SisterProfiles.cs): the author's Default, byte for byte (2026-12-02). -->
     <EmbeddedResource Include="Resources\Profiles\RealGlass-RealLight.xml" LogicalName="RealLight.Resources.RealGlass-RealLight.xml" />
-    <!-- The Volumetric Weather profile, the same way: the author's VW Default, byte for byte (2026-12-04). -->
-    <EmbeddedResource Include="Resources\Profiles\VolumetricClouds-RealLight.xml" LogicalName="RealLight.Resources.VolumetricClouds-RealLight.xml" />
     <!-- Every language file, as "Localization.<code>.xml": Localization.cs finds them by name. -->
     <EmbeddedResource Include="Localization\*.xml" LogicalName="Localization.%(Filename)%(Extension)" />
     <!-- The sky shader's bundles from UnityProject (build-bundle.ps1), one per platform: Direct3D 11

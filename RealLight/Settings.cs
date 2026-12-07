@@ -68,10 +68,13 @@ namespace RealLight
 
         /// <summary>
         /// Light and Shade has picked its "RealLight" profile in Real Glass / Volumetric Weather (SisterProfiles.cs; the author,
-        /// 2026-12-02: "Light and Shade does it"): once, never again after the player picks another. No row; Reset all clears them.
+        /// 2026-12-02: "Light and Shade does it"): once, never again after the player picks another. No row; Reset all KEEPS them.
+        /// WeatherProfileLean (0.1.1, 2026-12-07): Volumetric Weather's is the lean one ("(new defaults)" + the brightness rows),
+        /// made new or moved over from 0.1.0's whole-Default profile (SisterProfiles.MigrateWeather).
         /// </summary>
         public static BoolSetting RealGlassProfileSet { get; private set; }
         public static BoolSetting WeatherProfileSet { get; private set; }
+        public static BoolSetting WeatherProfileLean { get; private set; }
 
         /// <summary>Where the mod's own button sits when it is not in Unified UI.</summary>
         public static FloatSetting HudButtonX { get; private set; }
@@ -1422,6 +1425,7 @@ namespace RealLight
                 DetailedLogging = new BoolSetting("DetailedLogging", Defaults.DetailedLogging);
                 RealGlassProfileSet = new BoolSetting("RealGlassProfileSet", false);
                 WeatherProfileSet = new BoolSetting("WeatherProfileSet", false);
+                WeatherProfileLean = new BoolSetting("WeatherProfileLean", false);
 
                 HudButtonX = new FloatSetting("HudButtonX", Defaults.HudButtonX);
                 HudButtonY = new FloatSetting("HudButtonY", Defaults.HudButtonY);

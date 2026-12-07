@@ -3,9 +3,28 @@
 All notable changes to Light and Shade. The version is `Mod.Version` in `RealLight/Mod.cs`, shown after
 the mod's name in the game.
 
+## 0.1.1 (alpha) — 2026-12-07
+
+### A lighter Volumetric Weather profile
+
+- The **Light and Shade** profile Light and Shade makes in Volumetric Weather is now that mod's own **(new defaults)** with
+  only the brightness changed: the clouds' brightness, the light inside them, the sunset light, the glow under them at
+  night, the rain curtains' and the fog's brightness. 0.1.0's was the author's whole profile, which also turned on the
+  volumetric fog, dynamic fog and dynamic distant clouds and made the clouds fuller and denser: it cost a lot of frames.
+- If 0.1.0 made its profile on your computer and you have not saved over it, the next city you load replaces it once:
+  the old one is kept as **Light and Shade 0.1.0** (pick it to have it back), and the new **Light and Shade** takes its
+  place. If it was your pick, the new one becomes your pick (unsaved changes are kept first as "Before Light and
+  Shade"); if you had picked another profile, you stay on it. If you had saved over it, it is left as it is.
+
+### Realistic camera off gives the game's field of view back
+
+- With ACME, switching **Realistic camera** off could change nothing. ACME saves the camera's field of view in the city
+  (Light and Shade's 30°, while Realistic camera is on) and puts it back at the next load, and Light and Shade took that
+  for the game's own. A field of view at load that is Light and Shade's own is now ignored: the game's 45° comes back.
+
 ## 0.1.0 (alpha) — 2026-12-06
 
-The first version on the Workshop, an alpha: a work in progress.
+The first version on the Workshop ([item 3852056941](https://steamcommunity.com/sharedfiles/filedetails/?id=3852056941)), an alpha: a work in progress.
 
 ### No button for now
 
