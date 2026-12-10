@@ -68,6 +68,9 @@ namespace RealLight.Performance
         /// <summary>When Windows started the game's process (local time), or null.</summary>
         public static DateTime? ProcessStarted()
         {
+            if (Environment.OSVersion.Platform != PlatformID.Win32NT)
+                return null;
+
             try
             {
                 long created, exit, kernel, user;
@@ -200,6 +203,9 @@ namespace RealLight.Performance
 
         private static void ReadProcess(ref MemorySample s)
         {
+            if (Environment.OSVersion.Platform != PlatformID.Win32NT)
+                return;
+
             IntPtr process = GetCurrentProcess();
             if (!_processFailed)
             {
