@@ -41,6 +41,8 @@ namespace RealLight.Lighting
         private static readonly int IdChannel = Shader.PropertyToID("_RLBuildingChannel");
         private static readonly int IdReflection = Shader.PropertyToID("_RLBuildingReflection");
         private static readonly int IdRelief = Shader.PropertyToID("_RLBuildingRelief");
+        private static readonly int IdReliefGates = Shader.PropertyToID("_RLReliefGates");
+        private static readonly int IdReliefDebug = Shader.PropertyToID("_RLReliefDebug");
 
         /// <summary>
         /// Relief at 100%: the normal's tilt per unit of height step from one pixel to the next. The
@@ -49,6 +51,18 @@ namespace RealLight.Lighting
         /// steps (light, grain) are larger than the raw texture's: it never held in game.
         /// </summary>
         public const float ReliefTilt = 7.5f;
+
+        /// <summary>
+        /// The relief's gates' defaults (RLReliefGate in Ports\RLSurface.cginc): how much an asset's own normal map
+        /// turns the relief off (1 = all), the own normal's tilt (|xy|) where that starts and where it is complete, and
+        /// how much a lit area (the ACI map's illumination) turns it off. The tilts are a first guess: a flat map's
+        /// compression noise is ~0.02-0.04, a strong map 0.3-0.6.
+        /// </summary>
+        public const float ReliefOwnStrength = 1f, ReliefOwnFrom = 0.15f, ReliefOwnTo = 0.45f, ReliefLitStrength = 1f;
+
+        // What the shaders get: the defaults until SetReliefGates says otherwise (kept across cities and instances).
+        private static Vector4 _reliefGates = new Vector4(ReliefOwnStrength, ReliefOwnFrom, ReliefOwnTo, ReliefLitStrength);
+        private static bool _reliefDebug;
 
         private struct Swapped
         {
@@ -69,6 +83,8 @@ namespace RealLight.Lighting
         {
             for (int i = 0; i < Parts; i++)
                 _swapped[i] = new List<Swapped>();
+            // Before any relief is drawn (SetRelief comes after this): the gates as they stand, the defaults at first.
+            PushReliefGates();
         }
 
         /// <summary>Any part on.</summary>
@@ -177,6 +193,29 @@ namespace RealLight.Lighting
         {
             if (!Checking)
                 Shader.SetGlobalFloat(IdRelief, ReliefTilt * Mathf.Max(0f, (float)share));
+            PushReliefGates();
+        }
+
+        /// <summary>
+        /// The relief's two gates and its debug tint (globals only: the ported shaders' Properties stay the game's).
+        /// ownStrength 0..1: how much an asset's own normal map turns the relief off, fading in from the own normal's
+        /// tilt ownFrom to ownTo; litStrength 0..1: how much a lit area (the ACI map's illumination) turns it off.
+        /// 0 and 0 = the relief exactly as before the gates. debug: the final pass tints magenta what the gates
+        /// took away (only while the relief is on). Static: callable before or after a city's instance exists;
+        /// the values are kept and pushed again by each new instance and each <see cref="SetRelief"/>.
+        /// </summary>
+        public static void SetReliefGates(float ownStrength, float ownFrom, float ownTo, float litStrength, bool debug)
+        {
+            // Strengths past 1 would turn the relief over; the shader holds a zero fade width off 0 itself.
+            _reliefGates = new Vector4(Mathf.Clamp01(ownStrength), Mathf.Max(0f, ownFrom), Mathf.Max(0f, ownTo), Mathf.Clamp01(litStrength));
+            _reliefDebug = debug;
+            PushReliefGates();
+        }
+
+        private static void PushReliefGates()
+        {
+            Shader.SetGlobalVector(IdReliefGates, _reliefGates);
+            Shader.SetGlobalFloat(IdReliefDebug, _reliefDebug ? 1f : 0f);
         }
 
         // Which names belong to which part; a name with no translation in the bundle is simply left.

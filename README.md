@@ -21,7 +21,8 @@ multiple visual mods like RenderIt! and Lumina.
 - **Better materials** and sun glints on roads and buildings.
 - **Enhanced car headlights**, tail and brake lights, and better street lamps with their own shadows.
 - **Its own picture**: contrast, color, anti-aliasing, sharpening and a soft glare. No LUT needed.
-- **Two looks** to pick from: Natural (the default) and Cinematic.
+- **Two looks** to pick from: Natural (the default) and Cinematic. A look sets every light setting;
+  the **Quality tier** (Low, Medium, High, Ultra (hidden)) sets the costly ones.
 - **A Performance tab** that draws props and trees with fewer calls.
 
 ## How to use
@@ -30,7 +31,11 @@ multiple visual mods like RenderIt! and Lumina.
    [this mod](https://steamcommunity.com/sharedfiles/filedetails/?id=3852056941).
 2. Load a city and press **F10** to open the panel. **Shift+F10** turns the mod's light off and on,
    to compare.
-3. Frame rate too low? Set **Quality tier** to **Low** on the Presets tab.
+3. Frame rate too low? Set **Quality tier** to **Low** on the Quick settings tab.
+4. To make the picture your own, use the sliders under it on the same tab: sun intensity, brightness
+   (gamma), contrast, color intensity, warmth, and the anti-aliasing (which one, clearer in motion,
+   sharpening). They are saved in your profile with
+   the rest of your look.
 
 By default the mod overrides every setting from RenderIt!, Lumina, Theme Mixer, etc., but you can
 unlock features from those mods on the panel's **Unlock** tab.
@@ -38,18 +43,20 @@ unlock features from those mods on the panel's **Unlock** tab.
 With [Real Glass](https://steamcommunity.com/sharedfiles/filedetails/?id=3823419476) or
 [Volumetric Weather](https://steamcommunity.com/sharedfiles/filedetails/?id=3805863507) enabled, the
 first city you load picks a **Light and Shade** profile in each of them, once, made for Light and Shade's light
-(in Real Glass, the author's own profile; in Volumetric Weather, its "(new defaults)" with only the clouds' and the
-fog's brightness changed). Your look before is kept: if it
+(in Real Glass, the author's own profile; in Volumetric Weather, the author's own too, built on its "(new defaults)":
+the clouds', rain's and fog's brightness, opacity and tint and the lamps' halos, none of which costs frames; an update may make Volumetric
+Weather's **Light and Shade** profile again, as 0.1.2 does once). Your look before is kept: if it
 was not saved in a profile, or had unsaved changes, it is saved first as a profile named **Before Light and
 Shade**; otherwise it stays in the profile you had picked. Pick it in that mod's panel to go back.
 
 It won't save anything to your game, so you can unsubscribe at any time and your other visual mods
 will go back to working as usual (in Real Glass and Volumetric Weather, pick your own profile again).
 
-## Not compatible with
+## Dynamic Resolution and Lumina
 
-- [Dynamic Resolution](https://steamcommunity.com/sharedfiles/filedetails/?id=812713438)
-- [Lumina](https://steamcommunity.com/sharedfiles/filedetails/?id=2983036781)'s upscaling
+[Dynamic Resolution](https://steamcommunity.com/sharedfiles/filedetails/?id=812713438) and
+[Lumina](https://steamcommunity.com/sharedfiles/filedetails/?id=2983036781)'s upscaling and
+supersampling work with Light and Shade, below and above 100%.
 
 ## Reporting a bug
 

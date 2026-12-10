@@ -11,6 +11,9 @@ using UnityEngine.Rendering;
 /// known sine, drawn by the real shader through Unity's legacy deferred lighting with one sun and no
 /// ambient, so each pixel / (albedo x sun) IS its N.L. Printed here, checked by tools\test-relief.ps1
 /// against the normal the height's slope gives. A wall of glass (XYS blue 0) beside it must stay flat.
+/// Then the relief's gates (_RLReliefGates, RLReliefGate in Ports\RLSurface.cginc): the first cases run with
+/// them at 0 (the relief as it was), the "gate" lines compare the same pixels with and without them on walls with
+/// a flat own normal, a tilted own normal and a lit ACI map, the "debug" lines the final pass's magenta tint.
 /// </summary>
 public static class ReliefShaderTest
 {
@@ -39,12 +42,13 @@ public static class ReliefShaderTest
         return t;
     }
 
-    private static Material Surface(Shader shader, Texture colour, float blue)
+    // ownX: the XYS map's red, the own normal's tangent x = 2 ownX - 1 (0.5 flat); lit: the ACI map's blue.
+    private static Material Surface(Shader shader, Texture colour, float blue, float ownX = 0.5f, float lit = 0f)
     {
         var m = new Material(shader);
         m.SetTexture("_MainTex", colour);
-        m.SetTexture("_XYSMap", Flat(new Color(0.5f, 0.5f, blue, 1f)));
-        m.SetTexture("_ACIMap", Flat(new Color(0f, 1f, 0f, 1f)));
+        m.SetTexture("_XYSMap", Flat(new Color(ownX, 0.5f, blue, 1f)));
+        m.SetTexture("_ACIMap", Flat(new Color(0f, 1f, lit, 1f)));
         m.SetVector("_FloorParams", new Vector4(0f, 3f, 3f, 1000f));
         return m;
     }
@@ -144,6 +148,9 @@ public static class ReliefShaderTest
 
         Mesh wallMesh = Wall(-10f), glassMesh = Wall(30f);
         Vector3 centre = new Vector3(0f, WallY + WallHeight * 0.5f, 0f);
+        // The cases above the gates run with them off: the relief exactly as before them.
+        Shader.SetGlobalVector("_RLReliefGates", Vector4.zero);
+        Shader.SetGlobalFloat("_RLReliefDebug", 0f);
         foreach (float distance in new[] { 45f, 90f })
         foreach (float relief in new[] { 0f, 2.5f, 7.5f })
         {
@@ -196,7 +203,139 @@ public static class ReliefShaderTest
                 else o.AppendLine("glass " + S(k) + " " + S(g) + " " + S(flatRead[i]));
             }
         }
+        Gates(o, "", shader, colour, cam, target, read, wallMesh, block, centre);
+        // The same gates in the two other building ports (their own copies of Relief, the gate shared).
+        foreach (string port in new[] { "Basement", "NoBase" })
+        {
+            Shader other = AssetDatabase.LoadAssetAtPath<Shader>("Assets/RealLight/Ports/Building" + port + "Surface.shader");
+            o.AppendLine(port + " shader " + (other != null ? other.name + " supported=" + other.isSupported : "MISSING"));
+            if (other != null)
+                Gates(o, port + " ", other, colour, cam, target, read, wallMesh, block, centre);
+        }
+        // The LOD copies' path (MULTI_INSTANCE: Ports\LodSurface.cginc's LodNormal / LodFinal) of the same shader:
+        // the wall as copy 0 of the batch, its atlas rect the whole texture.
+        Gates(o, "Lod ", shader, colour, cam, target, read, LodWall(-10f), LodBlock(), centre, true);
         o.AppendLine("done");
+    }
+
+    // The gates' defaults (PortedMaterials.ReliefOwnStrength .. ReliefLitStrength).
+    private static readonly Vector4 GatesOn = new Vector4(1f, 0.15f, 0.45f, 1f);
+
+    // who: "" for BuildingSurface.shader, else the port's name and a space before every line.
+    private static void Gates(StringBuilder o, string who, Shader shader, Texture colour, Camera cam, RenderTexture target, Texture2D read,
+                              Mesh wallMesh, MaterialPropertyBlock block, Vector3 centre, bool lod = false)
+    {
+        // The XYS red for an own tilt t is 0.5 + t / 2 (8 bits: 0.75 -> 0.498, 0.55 -> 0.098).
+        Material plain = Surface(shader, colour, 1f);
+        Material own50 = Surface(shader, colour, 1f, 0.75f);
+        Material own10 = Surface(shader, colour, 1f, 0.55f);
+        Material lit = Surface(shader, colour, 1f, 0.5f, 1f);
+        Material glassLit = Surface(shader, colour, 0f, 0.5f, 1f);
+        if (lod)
+            foreach (Material m in new[] { plain, own50, own10, lit, glassLit })
+                m.EnableKeyword("MULTI_INSTANCE");
+        if (who.Length == 0)
+            o.AppendLine("gates " + S(GatesOn.x) + " " + S(GatesOn.y) + " " + S(GatesOn.z) + " " + S(GatesOn.w));
+
+        // 2. The default gates on the plain sine wall (no own tilt, no light): the same pixels as with none.
+        foreach (float distance in new[] { 45f, 90f })
+        foreach (float relief in new[] { 2.5f, 7.5f })
+        {
+            Look(cam, centre, distance);
+            Color[] off = Row(cam, target, read, wallMesh, plain, block, centre, relief, Vector4.zero, 0f);
+            Color[] on = Row(cam, target, read, wallMesh, plain, block, centre, relief, GatesOn, 0f);
+            for (int i = 0; i < off.Length; i++)
+                o.AppendLine(who + "gate plain " + S(distance) + " " + S(relief) + " " + S(i) + " " + S(off[i].g) + " " + S(on[i].g));
+        }
+
+        // 3. and 4. An own tilt of 0.5 and a lit ACI: ours gone (relief 7.5 with the gates = relief 0); tilt 0.1: unchanged.
+        // Each line: the relief 0 pixel, relief 7.5 without the gates, relief 7.5 with them.
+        Look(cam, centre, 45f);
+        var walls = new[] { "own0.5", "own0.1", "lit1" };
+        var mats = new[] { own50, own10, lit };
+        for (int w = 0; w < walls.Length; w++)
+        {
+            Color[] flat = Row(cam, target, read, wallMesh, mats[w], block, centre, 0f, GatesOn, 0f);
+            Color[] off = Row(cam, target, read, wallMesh, mats[w], block, centre, 7.5f, Vector4.zero, 0f);
+            Color[] on = Row(cam, target, read, wallMesh, mats[w], block, centre, 7.5f, GatesOn, 0f);
+            for (int i = 0; i < flat.Length; i++)
+                o.AppendLine(who + "gate " + walls[w] + " " + S(i) + " " + S(flat[i].g) + " " + S(off[i].g) + " " + S(on[i].g));
+        }
+
+        // 5. The debug tint (the final pass): the same relief and gates with the switch off and on. Where the gates
+        // took the whole share (own0.5, lit1) the albedo goes 80% of the way to magenta: green x0.2, red and blue up.
+        // Where they took nothing (plain), where there was no share (lit glass), or with the relief off: no change.
+        var cases = new[] { "plain", "own0.5", "lit1", "glasslit", "own0.5-relief0" };
+        var caseMats = new[] { plain, own50, lit, glassLit, own50 };
+        for (int c = 0; c < cases.Length; c++)
+        {
+            float relief = c == 4 ? 0f : 7.5f;
+            Color[] off = Row(cam, target, read, wallMesh, caseMats[c], block, centre, relief, GatesOn, 0f);
+            Color[] on = Row(cam, target, read, wallMesh, caseMats[c], block, centre, relief, GatesOn, 1f);
+            for (int i = 0; i < off.Length; i++)
+                o.AppendLine(who + "debug " + cases[c] + " " + S(i) + " " + S(off[i].r) + " " + S(off[i].g) + " " + S(off[i].b) + " " +
+                             S(on[i].r) + " " + S(on[i].g) + " " + S(on[i].b));
+        }
+        Shader.SetGlobalVector("_RLReliefGates", Vector4.zero);
+        Shader.SetGlobalFloat("_RLReliefDebug", 0f);
+    }
+
+    // The wall as a LOD batch's copy 0: colour w 0 picks copy 0, TEXCOORD2 / 3 the atlas rect (origin, size).
+    private static Mesh LodWall(float x0)
+    {
+        Mesh mesh = Wall(x0);
+        mesh.colors = new[] { new Color(1f, 1f, 1f, 0f), new Color(1f, 1f, 1f, 0f), new Color(1f, 1f, 1f, 0f), new Color(1f, 1f, 1f, 0f) };
+        var origin = new System.Collections.Generic.List<Vector2> { Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero };
+        var size = new System.Collections.Generic.List<Vector2> { Vector2.one, Vector2.one, Vector2.one, Vector2.one };
+        mesh.SetUVs(2, origin);
+        mesh.SetUVs(3, size);
+        return mesh;
+    }
+
+    // The batch's arrays: every copy at the identity, built (state as the single path's block), the same object colour.
+    private static MaterialPropertyBlock LodBlock()
+    {
+        var block = new MaterialPropertyBlock();
+        var states = new Vector4[8];
+        var places = new Matrix4x4[8];
+        var indices = new Vector4[8];
+        for (int i = 0; i < 8; i++)
+        {
+            states[i] = new Vector4(0f, 100f, 0f, 1f);
+            places[i] = Matrix4x4.identity;
+            indices[i] = new Vector4(0.5f, 0.5f, 0f, 0f);
+        }
+        block.SetVectorArray("_BuildingStates", states);
+        block.SetMatrixArray("_BuildingLocations", places);
+        block.SetVectorArray("_ObjectIndices", indices);
+        return block;
+    }
+
+    private static void Look(Camera cam, Vector3 centre, float distance)
+    {
+        cam.transform.position = centre + new Vector3(4f, 3f, -distance);
+        cam.transform.LookAt(centre);
+    }
+
+    // The wall at x -10..10 drawn once with these globals; its 16 points along the middle, as the cases above.
+    private static Color[] Row(Camera cam, RenderTexture target, Texture2D read, Mesh mesh, Material material,
+                               MaterialPropertyBlock block, Vector3 centre, float relief, Vector4 gates, float debug)
+    {
+        Shader.SetGlobalFloat("_RLBuildingRelief", relief);
+        Shader.SetGlobalVector("_RLReliefGates", gates);
+        Shader.SetGlobalFloat("_RLReliefDebug", debug);
+        Graphics.DrawMesh(mesh, Matrix4x4.identity, material, 0, cam, 0, block);
+        cam.Render();
+        RenderTexture.active = target;
+        read.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0, false);
+        RenderTexture.active = null;
+        var c = new Color[16];
+        for (int k = 3, i = 0; k < 64; k += 4, i++)
+        {
+            Vector3 s = cam.WorldToScreenPoint(new Vector3(-10f + (k + 0.5f) / 64f * WallWidth, centre.y, 0f));
+            c[i] = read.GetPixel(Mathf.RoundToInt(s.x - 0.5f), Mathf.RoundToInt(s.y - 0.5f));
+        }
+        return c;
     }
 
     private static string S(float v) { return v.ToString("R", CultureInfo.InvariantCulture); }

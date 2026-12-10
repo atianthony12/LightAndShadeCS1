@@ -37,6 +37,9 @@ namespace RealLight.Lighting
         private static readonly int IdChannel = Shader.PropertyToID("_RLMatChannel");
         private static readonly int IdGrid = Shader.PropertyToID("_RLMatGrid");
         private static readonly int IdSunWhole = Shader.PropertyToID("_RLMatSunWhole");
+        private static readonly int IdCookie = Shader.PropertyToID("_RLMatCookie");
+        private static readonly int IdCookieMatrix = Shader.PropertyToID("_RLMatCookieMatrix");
+        private static readonly int IdCookieOn = Shader.PropertyToID("_RLMatCookieOn");
         private static readonly int IdGround = Shader.PropertyToID("_RLMatGround");
         private static readonly int IdPicture = Shader.PropertyToID("_RLMatPicture");
         private static readonly int IdTrace = Shader.PropertyToID("_RLMatTrace");
@@ -71,6 +74,8 @@ namespace RealLight.Lighting
             Shader.SetGlobalVector(IdSunWhole, Vector4.zero);
             Shader.SetGlobalVector(IdGround, Vector4.zero);
             Shader.SetGlobalVector(IdTrace, Vector4.zero);
+            Shader.SetGlobalTexture(IdCookie, Texture2D.whiteTexture);
+            Shader.SetGlobalFloat(IdCookieOn, 0f);
             Shader.SetGlobalFloat(IndirectLight.LightKept, 0f);
             Shader.SetGlobalFloat(IdDebug, 0f);
         }
@@ -236,6 +241,35 @@ namespace RealLight.Lighting
                                                       (float)Materials.Alpha(roughness)));
             if (!pixelShade)
                 Shader.SetGlobalTexture(IdIndirectRaw, Texture2D.whiteTexture);
+            SetCookie();
+        }
+
+        /// <summary>
+        /// The sun's cookie for this layer's glints (2026-12-09, the author: "the sun glints should be blocked by the
+        /// Volumetric clouds, right now they're not"). Volumetric Weather's cloud shadows ARE the sun's cookie (its
+        /// Sky/CloudLighting sets light.cookie and cookieSize: its map centred on the light, one tile cookieSize metres:
+        /// CloudShadowMapPass.cginc's local = (uv - 0.5) x size along the light's right and up), and Unity applies a cookie
+        /// only in the lighting pass, before this layer adds the material and ground glints. So the same mapping is handed
+        /// over: uv = the light's local xy / size + 0.5, the alpha read as Unity reads a directional cookie. No cookie (VW
+        /// off, its shadows off, no sun): white, the glints as before. A texture read a pixel in each pass.
+        /// </summary>
+        private void SetCookie()
+        {
+            Light sun = _sun;
+            Texture cookie = sun != null && sun.type == LightType.Directional ? sun.cookie : null;
+            if (cookie == null)
+            {
+                Shader.SetGlobalTexture(IdCookie, Texture2D.whiteTexture);
+                Shader.SetGlobalFloat(IdCookieOn, 0f);
+                return;
+            }
+
+            float size = Mathf.Max(sun.cookieSize, 1e-3f);
+            Matrix4x4 toUv = Matrix4x4.TRS(new Vector3(0.5f, 0.5f, 0f), Quaternion.identity, new Vector3(1f / size, 1f / size, 1f)) *
+                             sun.transform.worldToLocalMatrix;
+            Shader.SetGlobalTexture(IdCookie, cookie);
+            Shader.SetGlobalMatrix(IdCookieMatrix, toUv);
+            Shader.SetGlobalFloat(IdCookieOn, 1f);
         }
 
         /// <summary>The material by pixel: read the normals' alpha (BuildingSurface.shader), at this strength.</summary>

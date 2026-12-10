@@ -6,41 +6,43 @@ namespace RealLight.UI
 {
     /// <summary>
     /// The Look row's presets (Presets tab, beside Quality; the player's own are <see cref="MyPresets"/>):
-    /// Natural is the author's look, the defaults; Cinematic moves the same rows -- the sun's strength,
-    /// the light in the shade and its blue, the air and its haze -- and its own (the sunset, the sky, the lights).
+    /// Natural is the author's look, the defaults; Cinematic is Natural with its own rows moved -- the sun's strength,
+    /// the light in the shade and its blue, the air and its haze, the tone -- and its own (the sunset, the sky, the lights).
     /// (2026-11-22, the author kept two looks, Natural and this one -- named Cinematic 2026-11-23 -- and retired Vivid, Soft, the old
     /// Cinematic (3) and Real, their numbers kept and never reused; a file holding one reads as the look its rows match, else
     /// Custom, its values kept: <see cref="FromRetired"/>.)
     /// (The sky's colour and brightness rows went on 2026-11-14: the sky is the model's own in every look.)
     /// Picking one sets them; changing any of them by hand shows Custom (<see cref="Sync"/>, after every
-    /// change in either UI). (<see cref="Presets"/>'s pattern, for sliders.)
+    /// change in either UI). (<see cref="Presets"/>'s pattern.)
     /// </summary>
     /// <remarks>
-    /// Only rows that change how the light LOOKS, never what it costs or which features run (that is
-    /// Quality's), and never the picture's own curve (step 9's picture is fitted, its sliders held).
-    ///   Natural   -- the author's (their LightAndShade.xml of 2026-11-15, the defaults): the real shade, no
-    ///                haze, clear air, a light tone and definition.
-    ///   Cinematic     -- (2026-11-19) a reference city's screenshots as measured (docs\cinematic\reference.md):
+    /// A LOOK IS EVERY LIGHT ROW (0.1.2, 2026-12-08, the author: "a lot of options like Specular BRDF are not tied to the Preset,
+    /// but we need to make that the case. Preset = everything, so RL 1 would be Natural+High. Low preset can adjust those values
+    /// as needed"): a look owns every row a player's preset holds (MyPresets.Covers: the Lighting, Atmosphere and
+    /// Post-FX tabs and the Quick settings tab's picture rows since 12-09, but the master switch and held rows) that the quality tier does not (<see cref="Presets.Covers"/>: each
+    /// row has ONE owner, so Natural + High is every default and Low never shows the look as Custom), and the look's rows with
+    /// no UI (<see cref="HiddenRows"/>). Natural's value for each is the row's own default; Cinematic's is Natural's but for
+    /// <see cref="CinematicRows"/>. (Before 0.1.2 a look held 24 rows and Cinematic kept the visibility and the low sun as
+    /// they were: both now Natural's.) The Camera, Performance and Unlock tabs are no look's.
+    ///   Natural   -- the author's (their LightAndShade.xml of 2026-11-15, the defaults; 0.1.2 their preset "RL 1": the
+    ///                ground's glint 15% at roughness 50%, the stars 175%; its back-scatter lobe 50% went back to off 12-09).
+    ///   Cinematic -- (2026-11-19) a reference city's screenshots as measured (docs\cinematic\reference.md):
     ///                a high-key day with a neutral, light shade and blue far air; the city a silhouette
     ///                at sunset (Dusk and dawn brightness); Cinematic's way with lights (LightStyle, no row) and
     ///                a blue hour after sunset (BlueHour, no row: the violet sky, light and tone from sunset
     ///                to 6 degrees down, gone by 12); its night a dark sky with the city's light neutral
     ///                (2026-11-20: Cinematic's sky, SkyStyle, no row: the twilight sky through a contrast curve,
     ///                the purple light after sunset, a navy night sky; the blue hour's violet floor no longer drawn)
-    ///                (Night light colour 50%: the night reference picture, 2026-11-19). LowSun and the visibility left as
-    ///                they are (NaN).
-    /// Values in each setting's stored units (a percent row as a fraction, km as km); NaN: not that
-    /// look's row. The sun's disc, the moon, sharpening and materials are no look's; of the night, every
-    /// look puts back the defaults of the violet rows (Night light colour, the night air, Dusk and night tone,
-    /// NightSky), which no look sets now.
+    ///                (Night light colour 50%: the night reference picture, 2026-11-19).
+    /// Values in each setting's stored units (a percent row as a fraction, km as km; a switch 0 or 1, a choice its number).
     /// </remarks>
     public static class LookPresets
     {
         private sealed class Entry
         {
-            public FloatSetting Float;
+            public Row Row;
 
-            // Natural, Cinematic; NaN: left as it is.
+            // Natural, Cinematic (the order of Looks).
             public float[] Values;
         }
 
@@ -49,56 +51,143 @@ namespace RealLight.UI
             Settings.LookNatural, Settings.LookCinematic,
         };
 
-        private const float Keep = float.NaN;
-
         private static Entry[] _entries;
 
+        /// <summary>The look's rows with no UI (no panel page, no options control): they are the looks' alone.</summary>
+        private static IEnumerable<FloatSetting> HiddenRows
+        {
+            get
+            {
+                yield return Settings.NightSky;
+                yield return Settings.BlueHour;
+                yield return Settings.SkyStyle;
+                yield return Settings.SunShafts;
+                yield return Settings.LightStyle;
+            }
+        }
+
+        /// <summary>
+        /// Cinematic's own values (<see cref="Cine"/>); every other row a look owns is Natural's, the default, in Cinematic too:
+        /// its night is Natural's but for the night light's colour, and every street lamp's shadow is the default's in both.
+        /// </summary>
+        private static IEnumerable<KeyValuePair<FloatSetting, float>> CinematicRows
+        {
+            get
+            {
+                yield return Cinematic(Settings.ClearSun,      Cine.ClearSun);
+                yield return Cinematic(Settings.ShadeFill,     Cine.ShadeFill);
+                yield return Cinematic(Settings.ShadeBlue,     Cine.ShadeBlue);
+                yield return Cinematic(Settings.AirHaze,       Cine.AirHaze);
+                yield return Cinematic(Settings.AirStart,      Cine.AirStart);
+                yield return Cinematic(Settings.HazeColour,    0f);
+                yield return Cinematic(Settings.ToneStrength,  Cine.ToneStrength);
+                yield return Cinematic(Settings.ToneColour,    Cine.ToneColour);
+                yield return Cinematic(Settings.Definition,    Cine.Definition);
+                yield return Cinematic(Settings.GlareStrength, Cine.GlareStrength);
+                // the reference's own rows (2026-11-19)
+                yield return Cinematic(Settings.DuskLight,     Cine.DuskLight);
+                yield return Cinematic(Settings.LightStyle,    Cine.LightStyle);
+                yield return Cinematic(Settings.BlueHour,      Cine.BlueHour);
+                yield return Cinematic(Settings.SkyStyle,      Cine.SkyStyle);
+                yield return Cinematic(Settings.SunShafts,     Cine.SunShafts);
+                yield return Cinematic(Settings.NightColour,   Cine.NightColour);
+            }
+        }
+
+        private static KeyValuePair<FloatSetting, float> Cinematic(FloatSetting setting, float value)
+        {
+            return new KeyValuePair<FloatSetting, float>(setting, value);
+        }
+
+        /// <summary>Whether the looks set this row (see the class): one owner per row, the quality tier's rows never a look's.</summary>
+        public static bool Owns(Row row)
+        {
+            if (row == null || row.Held || row.Master || Presets.Covers(row))
+                return false;
+
+            if (MyPresets.Covers(row))
+                return true;
+
+            if (row.Float == null || row.Panel != PanelPage.None || row.Options != OptionsPage.None)
+                return false;
+
+            foreach (FloatSetting hidden in HiddenRows)
+            {
+                if (hidden != null && hidden == row.Float)
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>Every row a look owns, each setting once, in the catalog's order; built at the first ask (the catalog built).</summary>
         private static Entry[] Entries
         {
             get
             {
                 if (_entries == null)
                 {
-                    _entries = new[]
+                    var cinematic = new Dictionary<FloatSetting, float>();
+                    foreach (KeyValuePair<FloatSetting, float> c in CinematicRows)
                     {
-                        //                                    Natural (the defaults)               Cinematic
-                        Slider(Settings.ClearSun,      Settings.Defaults.ClearSun,      Cine.ClearSun),
-                        Slider(Settings.LowSun,        Settings.Defaults.LowSun,        Keep),
-                        Slider(Settings.ShadeFill,     Settings.Defaults.ShadeFill,     Cine.ShadeFill),
-                        Slider(Settings.ShadeBlue,     Settings.Defaults.ShadeBlue,     Cine.ShadeBlue),
-                        Slider(Settings.Visibility,    Settings.Defaults.Visibility,    Keep),
-                        Slider(Settings.AirHaze,       Settings.Defaults.AirHaze,       Cine.AirHaze),
-                        Slider(Settings.AirStart,      Settings.Defaults.AirStart,      Cine.AirStart),
-                        Slider(Settings.HazeColour,    Settings.Defaults.HazeColour,    0f),
-                        Slider(Settings.ToneStrength,  Settings.Defaults.ToneStrength,  Cine.ToneStrength),
-                        Slider(Settings.ToneColour,    Settings.Defaults.ToneColour,    Cine.ToneColour),
-                        Slider(Settings.Definition,    Settings.Defaults.Definition,    Cine.Definition),
-                        Slider(Settings.GlareStrength, Settings.Defaults.GlareStrength, Cine.GlareStrength),
-                        // The ground's light and the low sun's shadows: a city's ground (15%), the full
-                        // shadow at any height, in every look (Real's, the path tracer's, since 2026-10-29).
-                        Same(Settings.GroundBounce,    Settings.Defaults.GroundBounce),
-                        Same(Settings.LowSunShadows,   Settings.Defaults.LowSunShadows),
-                        // the reference's own rows (2026-11-19): every other look puts back the default, so none
-                        // leaves Cinematic's sunset and lights behind it.
-                        CinematicOnly(Settings.DuskLight,    Settings.Defaults.DuskLight,    Cine.DuskLight),
-                        CinematicOnly(Settings.LightStyle,   Settings.Defaults.LightStyle,   Cine.LightStyle),
-                        CinematicOnly(Settings.BlueHour,     Settings.Defaults.BlueHour,     Cine.BlueHour),
-                        CinematicOnly(Settings.SkyStyle,     Settings.Defaults.SkyStyle,     Cine.SkyStyle),
-                        CinematicOnly(Settings.SunShafts,    Settings.Defaults.SunShafts,    Cine.SunShafts),
-                        CinematicOnly(Settings.NightColour,  Settings.Defaults.NightColour,  Cine.NightColour),
-                        // The rest of the night, every look at the default -- Cinematic too (see Cine): picking any look
-                        // still puts back a violet left by hand or by an older Cinematic.
-                        Same(Settings.NightAir,        Settings.Defaults.NightAir),
-                        Same(Settings.DuskTone,        Settings.Defaults.DuskTone),
-                        Same(Settings.NightSky,        Settings.Defaults.NightSky),
-                        // Every street lamp's shadow: every look at the default -- 100% since 2026-11-23 (the author: "it's made a huge
-                        // difference at night"; the walk made cheaper and softer that day), so no look turns it off.
-                        Same(Settings.StreetLampShadows, Settings.Defaults.StreetLampShadows),
-                    };
+                        if (c.Key != null)
+                            cinematic[c.Key] = c.Value;
+                    }
+
+                    var seen = new HashSet<object>();
+                    var list = new List<Entry>();
+                    foreach (Row row in SettingsCatalog.Rows)
+                    {
+                        object setting = (object)row.Float ?? (object)row.Bool ?? row.Int;
+                        if (setting == null || !Owns(row) || !seen.Add(setting))
+                            continue;
+
+                        float natural = DefaultOf(row), cine;
+                        if (row.Float == null || !cinematic.TryGetValue(row.Float, out cine))
+                            cine = natural;
+                        list.Add(new Entry { Row = row, Values = new[] { natural, cine } });
+                    }
+
+                    _entries = list.ToArray();
                 }
 
                 return _entries;
             }
+        }
+
+        /// <summary>How many rows a look sets (the log).</summary>
+        public static int Count
+        {
+            get { return Entries.Length; }
+        }
+
+        private static float ValueOf(Row row)
+        {
+            if (row.Float != null) return row.Float.value;
+            if (row.Bool != null) return row.Bool.value ? 1f : 0f;
+            return row.Int != null ? row.Int.value : 0f;
+        }
+
+        private static float DefaultOf(Row row)
+        {
+            if (row.Float != null) return row.DefaultFloat;
+            if (row.Bool != null) return row.DefaultBool ? 1f : 0f;
+            return row.DefaultInt;
+        }
+
+        /// <summary>The row holds the look's value: a slider within a hair (<see cref="Same(float, float)"/>), a switch or a choice exactly.</summary>
+        private static bool Holds(Row row, float want)
+        {
+            if (row.Float != null)
+                return Same(row.Float.value, want);
+            return ValueOf(row) == want;
+        }
+
+        private static void Set(Row row, float want)
+        {
+            if (row.Float != null) row.Float.value = want;
+            else if (row.Bool != null) row.Bool.value = want != 0f;
+            else if (row.Int != null) row.Int.value = (int)want;
         }
 
         /// <summary>
@@ -165,23 +254,6 @@ namespace RealLight.UI
             public const float LightStyle = 1f;
         }
 
-        private static Entry Slider(FloatSetting setting, float natural, float cine)
-        {
-            return new Entry { Float = setting, Values = new[] { natural, cine } };
-        }
-
-        /// <summary>A row every look sets alike.</summary>
-        private static Entry Same(FloatSetting setting, float value)
-        {
-            return Slider(setting, value, value);
-        }
-
-        /// <summary>A row Cinematic alone moves: Natural its default.</summary>
-        private static Entry CinematicOnly(FloatSetting setting, float natural, float cine)
-        {
-            return Slider(setting, natural, cine);
-        }
-
         /// <summary>Whether a stored Look is one this version retired (Vivid, Soft, Cinematic, Real: 2026-11-22; Reference, Signature: 2026-10-29).</summary>
         public static bool IsRetired(int look)
         {
@@ -215,6 +287,56 @@ namespace RealLight.UI
             return -1;
         }
 
+        /// <summary>A look this version has (Natural, Cinematic): not Custom, not a retired one.</summary>
+        public static bool IsLook(int look)
+        {
+            return IndexOf(look) >= 0;
+        }
+
+        /// <summary>
+        /// What <paramref name="look"/> puts in, row by row (every row a look owns): what the profiles compare a built-in
+        /// profile against (UI/Profiles.cs). Empty for Custom.
+        /// </summary>
+        public static Dictionary<Row, float> ValuesOf(int look)
+        {
+            var values = new Dictionary<Row, float>();
+            int index = IndexOf(look);
+            if (index < 0)
+                return values;
+
+            foreach (Entry e in Entries)
+                values[e.Row] = e.Values[index];
+            return values;
+        }
+
+        /// <summary>Every row a look owns, each setting once, in the catalog's order.</summary>
+        public static IEnumerable<Row> OwnedRows
+        {
+            get
+            {
+                foreach (Entry e in Entries)
+                    yield return e.Row;
+            }
+        }
+
+        /// <summary>A row's value as the looks hold it: a slider's own value, a switch 0 or 1, a choice its number.</summary>
+        public static float RawValue(Row row)
+        {
+            return ValueOf(row);
+        }
+
+        /// <summary>The row holds <paramref name="want"/> (a slider within a hair of it), as a look's match counts it.</summary>
+        public static bool RowHolds(Row row, float want)
+        {
+            return Holds(row, want);
+        }
+
+        /// <summary>Sets a row to <paramref name="want"/> as a look does, its hook not run.</summary>
+        public static void SetRaw(Row row, float want)
+        {
+            Set(row, want);
+        }
+
         /// <summary>A slider's value as the preset's: within a hair of it (a percent row is stored as display / 100).</summary>
         private static bool Same(float value, float want)
         {
@@ -234,7 +356,7 @@ namespace RealLight.UI
                 int count = 0;
                 foreach (Entry e in Entries)
                 {
-                    if (!float.IsNaN(e.Values[i]) && e.Float != null && Same(e.Float.value, e.Values[i]))
+                    if (Holds(e.Row, e.Values[i]))
                         count++;
                 }
 
@@ -256,10 +378,7 @@ namespace RealLight.UI
                 bool all = true;
                 foreach (Entry e in Entries)
                 {
-                    if (float.IsNaN(e.Values[i]))
-                        continue;
-
-                    if (e.Float == null || !Same(e.Float.value, e.Values[i]))
+                    if (!Holds(e.Row, e.Values[i]))
                     {
                         all = false;
                         break;
@@ -316,18 +435,9 @@ namespace RealLight.UI
             var rows = new List<Row>();
             foreach (Entry e in Entries)
             {
-                Row row = null;
-                foreach (Row r in SettingsCatalog.Rows)
-                {
-                    if (r.Float != null && r.Float == e.Float)
-                    {
-                        row = r;
-                        break;
-                    }
-                }
-
-                names.Add(row != null ? row.Name : null);
-                hidden.Add(row != null && !row.Held && row.Panel == PanelPage.None && row.Options == OptionsPage.None);
+                Row row = e.Row;
+                names.Add(row.Name);
+                hidden.Add(row.Float != null && !row.Held && row.Panel == PanelPage.None && row.Options == OptionsPage.None);
                 values.Add(e.Values);
                 rows.Add(row);
             }
@@ -370,30 +480,129 @@ namespace RealLight.UI
         }
 
         /// <summary>
-        /// The value a row's reset icon puts back for <paramref name="setting"/>: the remembered look's
-        /// (Settings.LookBase; Natural when it holds none this version knows), when that look covers the row.
+        /// The value a row's reset icon puts back for <paramref name="row"/>: the remembered look's (Settings.LookBase;
+        /// Natural when it holds none this version knows), when the looks own the row (a switch 0 or 1, a choice its number).
         /// </summary>
-        public static bool ResetTarget(FloatSetting setting, out float value)
+        public static bool ResetTarget(Row row, out float value)
         {
             value = 0f;
+            if (row == null)
+                return false;
+
+            // The picked profile's value first (0.1.2, Volumetric Weather's rule: a row resets to how the profile holds it).
+            if (Profiles.KeptValueOf(row, out value))
+                return true;
+
             int index = IndexOf(Settings.LookBase != null ? Settings.LookBase.value : Settings.LookNatural);
             if (index < 0)
                 index = IndexOf(Settings.LookNatural);
 
             foreach (Entry e in Entries)
             {
-                if (e.Float != setting)
-                    continue;
-                if (float.IsNaN(e.Values[index]))
-                    return false;
-                value = e.Values[index];
-                return true;
+                if ((row.Float != null && e.Row.Float == row.Float) || (row.Bool != null && e.Row.Bool == row.Bool) ||
+                    (row.Int != null && e.Row.Int == row.Int))
+                {
+                    value = e.Values[index];
+                    return true;
+                }
             }
 
             return false;
         }
 
-        /// <summary>The Look row's hook: the look's values into its rows, each row's own hook after.</summary>
+        /// <summary>
+        /// Natural before 0.1.2, where it differs from today's (the defaults): the rows "RL 1" moved (2026-12-08).
+        /// </summary>
+        private static IEnumerable<KeyValuePair<FloatSetting, float>> OldNatural
+        {
+            get
+            {
+                yield return new KeyValuePair<FloatSetting, float>(Settings.MaterialGroundGlint, 1f);
+                yield return new KeyValuePair<FloatSetting, float>(Settings.MaterialGroundRoughness, 0.6f);
+                yield return new KeyValuePair<FloatSetting, float>(Settings.StarBrightness, 1f);
+                yield return new KeyValuePair<FloatSetting, float>(Settings.MaterialScreenReflections, 0f);
+                yield return new KeyValuePair<FloatSetting, float>(Settings.HeadlightShadows, 0f);
+            }
+        }
+
+        /// <summary>
+        /// The switches <see cref="OldNatural"/> cannot hold: off in Natural before 0.1.2, on since (the author, 2026-12-09).
+        /// </summary>
+        private static IEnumerable<KeyValuePair<BoolSetting, bool>> OldNaturalSwitches
+        {
+            get
+            {
+                yield return new KeyValuePair<BoolSetting, bool>(Settings.CascadeTransition, false);
+                yield return new KeyValuePair<BoolSetting, bool>(Settings.ShadeByPixelFast, false);
+            }
+        }
+
+        /// <summary>A look row's value in Natural before 0.1.2, when it differs from today's.</summary>
+        private static bool OldNaturalOf(Row row, Dictionary<FloatSetting, float> old, Dictionary<BoolSetting, bool> oldSwitches, out float was)
+        {
+            bool on;
+            if (row.Float != null && old.TryGetValue(row.Float, out was))
+                return true;
+            if (row.Bool != null && oldSwitches.TryGetValue(row.Bool, out on))
+            {
+                was = on ? 1f : 0f;
+                return true;
+            }
+
+            was = 0f;
+            return false;
+        }
+
+        /// <summary>
+        /// A file from before 0.1.2 (SettingsXml's load): when it reads Natural and every row a look owns holds the OLD
+        /// Natural's value (today's default, but <see cref="OldNatural"/>'s rows at theirs), those rows take today's
+        /// Natural. Returns the rows changed (none: the player had changed something, or was on another look).
+        /// </summary>
+        public static List<Row> MoveToNewNatural()
+        {
+            var changed = new List<Row>();
+            if (Settings.Look == null || Settings.Look.value != Settings.LookNatural)
+                return changed;
+
+            var old = new Dictionary<FloatSetting, float>();
+            foreach (KeyValuePair<FloatSetting, float> o in OldNatural)
+            {
+                if (o.Key != null)
+                    old[o.Key] = o.Value;
+            }
+
+            var oldSwitches = new Dictionary<BoolSetting, bool>();
+            foreach (KeyValuePair<BoolSetting, bool> o in OldNaturalSwitches)
+            {
+                if (o.Key != null)
+                    oldSwitches[o.Key] = o.Value;
+            }
+
+            int natural = IndexOf(Settings.LookNatural);
+            foreach (Entry e in Entries)
+            {
+                float was;
+                float want = OldNaturalOf(e.Row, old, oldSwitches, out was) ? was : e.Values[natural];
+                if (!Holds(e.Row, want))
+                    return changed;
+            }
+
+            foreach (Entry e in Entries)
+            {
+                float was;
+                if (!OldNaturalOf(e.Row, old, oldSwitches, out was) || Holds(e.Row, e.Values[natural]))
+                    continue;
+
+                Set(e.Row, e.Values[natural]);
+                changed.Add(e.Row);
+            }
+
+            if (changed.Count > 0)
+                Log.Msg("setting: the old Natural, untouched: moved to 0.1.2's (" + changed.Count + " rows)");
+            return changed;
+        }
+
+        /// <summary>The Look row's hook: the look's values into every row it owns, each changed row's own hook after.</summary>
         public static void Apply()
         {
             int look = Settings.Look == null ? Settings.LookCustom : Settings.Look.value;
@@ -405,26 +614,20 @@ namespace RealLight.UI
                 return;
             }
 
+            int changed = 0;
             foreach (Entry e in Entries)
             {
                 float want = e.Values[index];
-                if (float.IsNaN(want) || e.Float == null || Same(e.Float.value, want))
+                if (Holds(e.Row, want))
                     continue;
 
-                e.Float.value = want;
-
-                foreach (Row row in SettingsCatalog.Rows)
-                {
-                    if (row.Float == e.Float)
-                    {
-                        if (row.AfterChange != null)
-                            row.AfterChange();
-                        break;
-                    }
-                }
+                Set(e.Row, want);
+                changed++;
+                if (e.Row.AfterChange != null)
+                    e.Row.AfterChange();
             }
 
-            Log.Msg("setting: look preset = " + Name(look));
+            Log.Msg("setting: look preset = " + Name(look) + " (" + changed + " of its " + Entries.Length + " rows changed)");
             KeepBase(look);
             LightController.SettingsChanged();
         }

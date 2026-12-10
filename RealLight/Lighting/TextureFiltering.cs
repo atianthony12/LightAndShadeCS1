@@ -20,7 +20,14 @@ namespace RealLight.Lighting
     /// segments and nodes m_material (+ m_lodMaterial by theirs), props, vehicles and trees m_material
     /// (+ LOD by theirs), citizens m_lodMaterial only (by theirs). Its tables: aniso index i -> i + 1,
     /// mip bias index i -> -0.5 + 0.1 i. The game itself sets neither (only
-    /// QualitySettings.anisotropicFiltering, from its options, which this leaves alone).
+    /// QualitySettings.anisotropicFiltering, from its options, which this leaves alone: its
+    /// OptionsGraphicsPanel.UpdateTextureAniso sets Disable for off and Enable for on, never ForceEnable, so the levels
+    /// here act only while the game's own anisotropic filtering option is on).
+    /// 2026-12-09 (a player asked for a more negative mip bias): the Post-FX tab's "Anisotropic filtering" and "Mip bias"
+    /// rows (Settings.TextureAniso, TextureMipBias) set the levels: each category the lower of its own level below and the
+    /// row's; the buildings', networks', props' and trees' bias the row's, citizens' and vehicles' 0.5 above it, every other
+    /// texture's +0.2 always. At the defaults (16, -0.5) the values are the ones above, as before. A change is applied
+    /// again live, at most once every half second (<see cref="Hold"/>).
     /// </remarks>
     public sealed class TextureFiltering
     {
@@ -38,14 +45,31 @@ namespace RealLight.Lighting
             }
         }
 
-        // The author's 'REAL Light' rows (aniso index + 1, -0.5 + 0.1 x mip bias index, LODs too).
-        private static readonly Filter General = new Filter(16, 0.2f, true);
-        private static readonly Filter Buildings = new Filter(16, -0.5f, true); // LODs by the general row's flag
-        private static readonly Filter Networks = new Filter(16, -0.5f, false);
-        private static readonly Filter Props = new Filter(8, -0.5f, true);
-        private static readonly Filter Citizens = new Filter(4, 0f, false);
-        private static readonly Filter Vehicles = new Filter(4, 0f, false);
-        private static readonly Filter Trees = new Filter(16, -0.5f, true);
+        // The author's 'REAL Light' rows (aniso index + 1, -0.5 + 0.1 x mip bias index, LODs too): each category's highest
+        // anisotropic level, and whether its LOD materials are set too.
+        private const int GeneralAniso = 16, BuildingsAniso = 16, NetworksAniso = 16, PropsAniso = 8, CitizensAniso = 4,
+            VehiclesAniso = 4, TreesAniso = 16;
+
+        /// <summary>Every texture's bias before the categories set theirs, whatever the row (the profile's general row).</summary>
+        private const float GeneralBias = 0.2f;
+
+        /// <summary>Citizens' and vehicles' bias above the row's (0 at the default -0.5, as the profile had them).</summary>
+        private const float SmallThingsAbove = 0.5f;
+
+        private const float ApplyEvery = 0.5f;
+
+        private Filter General = new Filter(GeneralAniso, GeneralBias, true);
+        private Filter Buildings = new Filter(BuildingsAniso, -0.5f, true); // LODs by the general row's flag
+        private Filter Networks = new Filter(NetworksAniso, -0.5f, false);
+        private Filter Props = new Filter(PropsAniso, -0.5f, true);
+        private Filter Citizens = new Filter(CitizensAniso, 0f, false);
+        private Filter Vehicles = new Filter(VehiclesAniso, 0f, false);
+        private Filter Trees = new Filter(TreesAniso, -0.5f, true);
+
+        // The rows' values the filters above hold, and when they were last applied (a change waits for ApplyEvery).
+        private int _aniso = 16;
+        private float _bias = -0.5f;
+        private float _nextApply;
 
         private static readonly string[] TextureNames = { "_MainTex", "_XYSMap", "_ACIMap", "_APRMap", "_XYCAMap" };
 
@@ -73,10 +97,35 @@ namespace RealLight.Lighting
             get { return _found.Count; }
         }
 
-        /// <summary>Every quarter second while Light and Shade's own are wanted: set once, set again if someone else changed them.</summary>
-        public void Hold()
+        /// <summary>
+        /// Every quarter second while Light and Shade's own are wanted: set once, set again if someone else changed them, or
+        /// when the rows changed (<paramref name="aniso"/>: Settings.TextureAniso, 1..16; <paramref name="bias"/>:
+        /// Settings.TextureMipBias), at most once every half second (each pass walks every texture loaded).
+        /// </summary>
+        public void Hold(int aniso, float bias)
         {
+            aniso = Mathf.Clamp(aniso, 1, 16);
+            bias = Tenths(Mathf.Clamp(bias, -1.5f, 0.5f));
+            bool rowsMoved = aniso != _aniso || bias != _bias;
+
             float now = Time.realtimeSinceStartup;
+            if (_held && rowsMoved)
+            {
+                if (now < _nextApply)
+                    return; // a slider still moving: the last value is taken at the next pass
+
+                Take(aniso, bias);
+                _nextApply = now + ApplyEvery;
+                // The sentinels are this pass's own values (Apply records them after setting): nothing to mistake for Render It!.
+                _nextCheck = now + 2f;
+                float began = Time.realtimeSinceStartup;
+                Apply();
+                Log.Msg("textures: the panel's sharpness applied again (anisotropic filtering " + (_aniso <= 1 ? "off" : _aniso + "x") +
+                        ", mip bias " + Bias(_bias) + ") on " + _found.Count + " textures -- " + Describe() + " (" +
+                        ((Time.realtimeSinceStartup - began) * 1000f).ToString("F0") + " ms)");
+                return;
+            }
+
             if (_held)
             {
                 if (now < _nextCheck)
@@ -97,13 +146,41 @@ namespace RealLight.Lighting
             }
 
             _held = true;
+            Take(aniso, bias);
             _nextCheck = now + 2f;
+            _nextApply = now + ApplyEvery;
             float started = Time.realtimeSinceStartup;
             Apply();
-            Log.Msg("textures: Light and Shade's sharpness in Render It!'s place on " + _found.Count + " textures -- everything " + General.Aniso +
-                    "x / mip bias " + Bias(General) + ", buildings, networks and trees " + Buildings.Aniso + "x / " + Bias(Buildings) +
-                    ", props " + Props.Aniso + "x / " + Bias(Props) + ", vehicles " + Vehicles.Aniso + "x / " + Bias(Vehicles) + " (" +
+            Log.Msg("textures: Light and Shade's sharpness in Render It!'s place on " + _found.Count + " textures -- " + Describe() + " (" +
                     ((Time.realtimeSinceStartup - started) * 1000f).ToString("F0") + " ms)");
+        }
+
+        /// <summary>The categories' levels and biases from the rows' values (see the class's remarks).</summary>
+        private void Take(int aniso, float bias)
+        {
+            _aniso = aniso;
+            _bias = bias;
+            float small = Tenths(bias + SmallThingsAbove);
+            General = new Filter(Math.Min(GeneralAniso, aniso), GeneralBias, true);
+            Buildings = new Filter(Math.Min(BuildingsAniso, aniso), bias, true);
+            Networks = new Filter(Math.Min(NetworksAniso, aniso), bias, false);
+            Props = new Filter(Math.Min(PropsAniso, aniso), bias, true);
+            Citizens = new Filter(Math.Min(CitizensAniso, aniso), small, false);
+            Vehicles = new Filter(Math.Min(VehiclesAniso, aniso), small, false);
+            Trees = new Filter(Math.Min(TreesAniso, aniso), bias, true);
+        }
+
+        /// <summary>The levels and biases now set, for the log.</summary>
+        private string Describe()
+        {
+            return "everything " + General.Aniso + "x / mip bias " + Bias(General) + ", buildings, networks and trees " + Buildings.Aniso + "x / " +
+                   Bias(Buildings) + ", props " + Props.Aniso + "x / " + Bias(Props) + ", vehicles " + Vehicles.Aniso + "x / " + Bias(Vehicles);
+        }
+
+        /// <summary>To one decimal, so a slider's float noise (-0.70000005) is never a change and -0.5 is -0.5 exactly.</summary>
+        private static float Tenths(float value)
+        {
+            return (float)Math.Round(value * 10.0) / 10f;
         }
 
         public void GiveBack()
@@ -265,7 +342,12 @@ namespace RealLight.Lighting
 
         private static string Bias(Filter f)
         {
-            return f.Bias.ToString("+0.0;-0.0;0");
+            return Bias(f.Bias);
+        }
+
+        private static string Bias(float bias)
+        {
+            return bias.ToString("+0.0;-0.0;0", System.Globalization.CultureInfo.InvariantCulture);
         }
     }
 }

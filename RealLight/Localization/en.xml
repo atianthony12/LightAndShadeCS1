@@ -16,15 +16,17 @@
   THIRD-PARTY-NOTICES.md), never one it does not. No tooltips at all. A panel label fits 30 characters.
   EXCEPT the game's options page (the author's call, 2026-12-04): plain words, as Real Glass,
   Volumetric Weather and RealFlag word theirs.
+  AND the first tab's Quick settings (the author's call, 2026-12-09: "the user has to dig through the
+  tabs and see very technical names ... a very simple UI"): plain words there too.
 -->
 <Language code="en" name="English">
 
   <!-- ==================== The mod ==================== -->
 
   <!-- One line in the game's mods list: about 30 characters fit before it wraps. -->
-  <String key="Mod.Description">PBR lighting pipeline (ALPHA)</String>
+  <String key="Mod.Description">All-in-one graphics mod</String>
 
-  <String key="Tab.Presets">Presets</String>
+  <String key="Tab.Presets">Quick settings</String>
   <String key="Tab.Light">Lighting</String>
   <String key="Tab.Sky">Atmosphere</String>
   <String key="Tab.Picture">Post-FX</String>
@@ -68,22 +70,63 @@
 
   <String key="Performance.Label">Quality tier</String>
   <String key="Performance.Low">Low</String>
+  <String key="Performance.Medium">Medium</String>
   <String key="Performance.High">High</String>
+  <!-- Ultra: hidden from the panel since 2026-12-10 (a settings file may still hold it; its name is for the file's comment and the log). -->
+  <String key="Performance.Ultra">Ultra</String>
   <String key="Performance.Custom">Custom</String>
 
-  <String key="MyPresets.Label">User presets</String>
-  <String key="MyPresets.None">(no preset files)</String>
-  <String key="MyPresets.Load">Load</String>
-  <String key="MyPresets.Delete">Delete</String>
-  <String key="MyPresets.DeleteConfirm">Delete preset file '{0}'?</String>
-  <String key="MyPresets.NotLoaded">Preset '{0}': parse failed:\n{1}</String>
+  <!-- Quick settings (2026-12-09): the player's own picture, in plain words; held by the profiles. No heading:
+       a new group starts folded (PanelOpenGroups), and rows above a tab's first heading never fold. -->
+  <String key="SunIntensity.Label">Sun intensity</String>
+  <String key="PictureGamma.Label">Brightness (gamma)</String>
+  <String key="PictureContrast.Label">Contrast</String>
+  <String key="PictureSaturation.Label">Color intensity</String>
+  <String key="PictureWarmth.Label">Warmth (- cold, + warm)</String>
+  <String key="AntialiasingMode.Label">Anti-aliasing</String>
+  <String key="AntialiasingMode.Temporal">Temporal (best)</String>
+  <String key="AntialiasingMode.Game">Game's own</String>
+  <String key="AntialiasingMode.Off">Off</String>
+  <String key="AntialiasingMotion.Label">Clearer in motion</String>
+  <!-- Moved here from Post-FX 2026-12-09 (AMD's contrast adaptive sharpening of the anti-aliased picture). -->
+  <String key="Sharpening.Label">Sharpen the picture</String>
+  <String key="SharpeningStrength.Label">Sharpness</String>
 
-  <String key="SavePreset.Label">Save preset as</String>
-  <String key="MyPresets.Save">Save</String>
-  <!-- {0}: a number. An empty name saves under the first free one. -->
-  <String key="MyPresets.NewName">Preset {0}</String>
-  <String key="MyPresets.Replace">Overwrite preset '{0}' with the current values?</String>
-  <String key="MyPresets.NotSaved">Preset '{0}': write failed:\n{1}</String>
+  <!-- The profile bar (UI/ProfileBar.cs, 0.1.2): Volumetric Weather's, word for word where it can be. -->
+  <String key="Profiles.Label">Profile</String>
+  <!-- The picked profile, kept in the settings file (no row). -->
+  <String key="Profile.Label">Picked profile</String>
+  <String key="Profiles.UnsavedProfile">(unsaved profile)</String>
+  <String key="Profiles.Save">Save</String>
+  <String key="Profiles.Revert">Revert</String>
+  <String key="Profiles.Reverted">Reverted!</String>
+  <!-- {0}: a number. -->
+  <String key="Profiles.NewName">Profile {0}</String>
+  <String key="Profiles.Naming">Type a name. Enter saves, Esc cancels.</String>
+  <String key="Profiles.Added">Saved as a new profile.</String>
+  <String key="Profiles.Saved">Saved.</String>
+  <String key="Profiles.Unsaved">Unsaved changes</String>
+  <String key="Profiles.Unreadable">Its file cannot be read. See the log.</String>
+  <String key="Profiles.Failed">That did not work. See the log.</String>
+  <String key="Profiles.Confirm.Discard">
+    Your changes to '{0}' are not saved.\n\n
+    Pick '{1}' anyway? The changes will be lost. To keep them, click No and press Save first.
+  </String>
+  <String key="Profiles.Confirm.Replace">
+    Your current settings are not saved in a profile.\n\n
+    Pick '{0}' anyway? Your settings will be replaced. To keep them, click No and save them first.
+  </String>
+  <String key="Profiles.Confirm.Remove">
+    Delete the profile '{0}'?\n\n
+    Only its file is removed: the settings stay as they are now.
+  </String>
+  <String key="Profiles.Invalid.Empty">Type a name first.</String>
+  <String key="Profiles.Invalid.Long">A name can have 40 characters at most.</String>
+  <String key="Profiles.Invalid.Character">A name cannot have &lt; &gt; : " / \ | ? * in it.</String>
+  <String key="Profiles.Invalid.Dot">A name cannot start or end with a dot.</String>
+  <String key="Profiles.Invalid.Reserved">Windows keeps that name for itself.</String>
+  <String key="Profiles.Invalid.Parentheses">Names in parentheses are kept for the list's own entries.</String>
+  <String key="Profiles.Invalid.Exists">There is already a profile of that name.</String>
 
   <String key="Group.Sun">Directional light (sun)</String>
 
@@ -258,9 +301,15 @@
   <String key="DefinitionTrees.Label">Local contrast on foliage</String>
   <String key="ColouredLights.Label">Emissive chroma preservation</String>
 
-  <String key="Group.Sharpness">Sharpening</String>
-  <String key="Sharpening.Label">AMD CAS</String>
-  <String key="SharpeningStrength.Label">CAS sharpness</String>
+  <String key="Group.Sharpness">Texture sharpness</String>
+  <!-- The textures' filtering (2026-12-09): the quality tier sets the first, the look the second. -->
+  <String key="TextureAniso.Label">Anisotropic filtering</String>
+  <String key="TextureAniso.Off">Off</String>
+  <String key="TextureAniso.X2">2x</String>
+  <String key="TextureAniso.X4">4x</String>
+  <String key="TextureAniso.X8">8x</String>
+  <String key="TextureAniso.X16">16x</String>
+  <String key="TextureMipBias.Label">Mip bias</String>
   <!-- Also the Camera tab's heading over the starburst and the lens dirt. -->
   <String key="Group.Glare">Bloom</String>
   <String key="Glare.Label">PSF bloom (no threshold)</String>
@@ -394,6 +443,11 @@
   <String key="CameraFieldOfView.Label">Camera vertical FOV, degrees (C popup; game default 33.7)</String>
   <String key="CameraZoom.Label">Camera zoom factor (C popup; applied only while it is open)</String>
   <String key="LookCapture.Label">DLSS 5 comparison capture, Ctrl+F10 (the author's tool; read at a city's load)</String>
+  <String key="ReliefOwnGate.Label">Relief gate: how much an asset's own normal map turns the relief off (0 to 1; the author's A/B)</String>
+  <String key="ReliefOwnFrom.Label">Relief gate: own normal tilt where that starts (0 to 1)</String>
+  <String key="ReliefOwnTo.Label">Relief gate: own normal tilt where that is complete (0 to 1)</String>
+  <String key="ReliefLitGate.Label">Relief gate: how much a lit area (illumination map) turns the relief off (0 to 1)</String>
+  <String key="ReliefDebug.Label">Relief gate debug: magenta where the gates took the relief away</String>
   <String key="NightSky.Label">Violet night sky level (no row, no look sets it; 1 = Cinematic's, 0 = off)</String>
   <String key="LightStyle.Label">Cinematic: spot wall wash + Light Maker style (no row: set by the look; 1 = Cinematic's, 0 = off)</String>
   <String key="BlueHour.Label">Cinematic: blue-hour grade from 0 to -6 deg sun elevation, gone by -12 (no row: set by the look; 1 = Cinematic's, 0 = off)</String>
@@ -402,7 +456,8 @@
   <String key="PanelOpenGroups.Label">Expanded panel groups, comma-separated</String>
   <String key="RealGlassProfileSet.Label">RG profile applied</String>
   <String key="WeatherProfileSet.Label">VW profile applied</String>
-  <String key="WeatherProfileLean.Label">VW profile is the lean one</String>
+  <String key="WeatherProfileOf012.Label">VW profile of 0.1.2 applied</String>
+  <String key="NaturalOf012.Label">Natural of 0.1.2 applied</String>
   <!-- What the reset icons put back: the look / quality tier last picked or matched. -->
   <String key="LookBase.Label">Reset target: look</String>
   <String key="PerformanceBase.Label">Reset target: quality tier</String>
@@ -445,7 +500,7 @@
   <String key="File.PresetHeader">
     Light and Shade preset: the panel's lighting rows, stored by name.\n
     \n
-    Loaded from the Presets tab (User presets). To share it, copy this file into another
+    Picked on the Quick settings tab (Profile). To share it, copy this file into another
     player's "LightAndShade presets" folder, next to their LightAndShade.xml.\n
     \n
     - Decimal separator: a dot; percentages stored as the slider shows them.\n

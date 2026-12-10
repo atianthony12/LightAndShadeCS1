@@ -54,6 +54,19 @@ for ($s = 0; $s -lt $groundSets.Count; $s++) {
 $groundColours = @(@(0.011049, 0.011049, 0.011049), @(0.088388, 0.088388, 0.088388), @(0.5, 0.5, 0.5),
     @(0.05, 0.04, 0.03), @(0.1646, 0.1086, 0.0735), @(0.27, 0.06, 0.015), @(0.0335, 0.0255, 0.0752))
 foreach ($c in $groundColours) { $lines.Add("groundcolour " + (N $c[0]) + " " + (N $c[1]) + " " + (N $c[2])) }
+# The Quick settings' grade (2026-12-09, Lighting\Grade.cs): (contrast, gamma, saturation, warmth) sets as TonePass.SetGrade
+# writes them; the first neutral (not drawn: the colour back to the bit), then each slider alone at both ends, then all at once.
+$gradeType = $asm.GetType('RealLight.Lighting.Grade', $true)
+$gradeSets = @(@(1, 1, 1, 0), @(1.5, 1, 1, 0), @(0.5, 1, 1, 0), @(1, 2, 1, 0), @(1, 0.5, 1, 0), @(1, 1, 2, 0), @(1, 1, 0, 0),
+    @(1, 1, 1, 1), @(1, 1, 1, -1), @(1.25, 1.3, 1.4, 0.35), @(0.8, 0.85, 0.6, -0.5))
+foreach ($s in $gradeSets) {
+    $warm = $gradeType::WarmthGains([double]$s[3])
+    $on = if ($gradeType::IsNeutral([double]$s[0], [double]$s[1], [double]$s[2], [double]$s[3])) { 0 } else { 1 }
+    $lines.Add("grade " + (N ([float]$s[0])) + " " + (N ([float](1.0 / $s[1]))) + " " + (N ([float]$s[2])) + " $on " + (N ([float]$warm.R)) + " " + (N ([float]$warm.G)) + " " + (N ([float]$warm.B)))
+}
+$gradeColours = @(@(0, 0, 0), @(0.002, 0.002, 0.002), @(0.0331, 0.0331, 0.0331), @(0.2140, 0.2140, 0.2140), @(0.5, 0.4, 0.3), @(0.25, 0.35, 0.6),
+    @(0.9, 0.2, 0.05), @(1, 1, 1), @(1.6, 1.2, 0.7))
+foreach ($c in $gradeColours) { $lines.Add("gradecolour " + (N $c[0]) + " " + (N $c[1]) + " " + (N $c[2])) }
 [System.IO.File]::WriteAllLines((Join-Path $project "tone-test-input.txt"), $lines)
 
 $out = Join-Path $project "tone-test-output.txt"
@@ -253,6 +266,46 @@ foreach ($line in ($got | Where-Object { $_ -like "groundkeep *" })) {
     $i++
 }
 if ($i -ne $groundColours.Count) { Write-Host "FAIL  $i of $($groundColours.Count) night pass-through colours came back"; $failed++ }
+
+# (7) The Quick settings' grade: set 0 (neutral, not drawn) gives the colour back to the bit; every other set within 0.3%
+# (+2e-5: the power's floor near black) of Grade.Apply; and, from the model, the ends do what their names say (a grey's
+# luminance kept by the warmth, black and white kept by gamma and contrast).
+$i = 0
+foreach ($line in ($got | Where-Object { $_ -like "grade *" })) {
+    $q = $line.Split(' ')
+    $set = [int]$q[1]; $inText = ($q[2..4] -join ' '); $outText = ($q[6..8] -join ' '); $in = Parse $q 2; $g = Parse $q 6
+    $s = $gradeSets[$set]
+    if ($set -eq 0) {
+        $ok = $outText -eq $inText
+        $note = "neutral: the same to the bit: $ok"
+    } else {
+        $e = $gradeType::Apply((Rgb $in[0] $in[1] $in[2]), [double]$s[0], [double]$s[1], [double]$s[2], [double]$s[3])
+        $worst = 0.0; foreach ($c in 0..2) { $want = @($e.R, $e.G, $e.B)[$c]; $worst = [Math]::Max($worst, [Math]::Abs($g[$c] - $want) / ([Math]::Abs($want) + 2e-5 / 0.003)) }
+        $ok = $worst -lt 0.003 -and -not ($g | Where-Object { [double]::IsNaN($_) -or [double]::IsInfinity($_) })
+        $note = "({0:F4} {1:F4} {2:F4}) model off {3:P3}" -f $g[0], $g[1], $g[2], $worst
+    }
+    if (-not $ok) { $failed++ }
+    Write-Host ("{0}  grade {1} (contrast {2}, gamma {3}, saturation {4}, warmth {5}), ({6}) -> {7}" -f $(if ($ok) { "ok  " } else { "FAIL" }), $set, $s[0], $s[1], $s[2], $s[3], $inText, $note)
+    $i++
+}
+if ($i -ne $gradeSets.Count * $gradeColours.Count) { Write-Host "FAIL  $i of $($gradeSets.Count * $gradeColours.Count) graded colours came back"; $failed++ }
+$mid = 0.2140
+foreach ($w in @(-1.0, 1.0)) {
+    $e = $gradeType::Apply((Rgb $mid $mid $mid), 1.0, 1.0, 1.0, $w)
+    $y = 0.2126 * $e.R + 0.7152 * $e.G + 0.0722 * $e.B
+    $ok = [Math]::Abs($y / $mid - 1) -lt 1e-6 -and $(if ($w -gt 0) { $e.R -gt $e.B } else { $e.B -gt $e.R })
+    if (-not $ok) { $failed++ }
+    Write-Host ("{0}  model: warmth {1:+0;-0} turns a grey {2} with its luminance kept (x{3:F6})" -f $(if ($ok) { "ok  " } else { "FAIL" }), $w, $(if ($w -gt 0) { "orange" } else { "blue" }), ($y / $mid))
+}
+foreach ($k in @(@(1.5, 1.0), @(0.5, 1.0), @(1.0, 2.0), @(1.0, 0.5))) {
+    $black = $gradeType::Apply((Rgb 0 0 0), $k[0], $k[1], 1.0, 0.0); $white = $gradeType::Apply((Rgb 1 1 1), $k[0], $k[1], 1.0, 0.0)
+    $grey = $gradeType::Apply((Rgb $mid $mid $mid), $k[0], $k[1], 1.0, 0.0); $dark = $gradeType::Apply((Rgb 0.05 0.05 0.05), $k[0], $k[1], 1.0, 0.0)
+    $want = if ($k[1] -gt 1) { $grey.G -gt $mid } elseif ($k[1] -lt 1) { $grey.G -lt $mid } elseif ($k[0] -gt 1) { $dark.G -lt 0.05 } else { $dark.G -gt 0.05 }
+    # Within 5e-5 (a hundredth of an 8-bit code): the powers' floor (Grade.Tiny) under a contrast of 0.5 leaves white 0.999989.
+    $ok = $black.G -lt 5e-5 -and [Math]::Abs($white.G - 1) -lt 5e-5 -and $want
+    if (-not $ok) { $failed++ }
+    Write-Host ("{0}  model: contrast {1}, gamma {2}: black {3:E1}, white {4:F6}, display mid-grey {5:F4} -> {6:F4}, a dark grey 0.05 -> {7:F4}" -f $(if ($ok) { "ok  " } else { "FAIL" }), $k[0], $k[1], $black.G, $white.G, $mid, $grey.G, $dark.G)
+}
 
 Write-Host ""
 if ($failed -eq 0) { Write-Host "all passed" } else { Write-Host "$failed FAILED"; exit 1 }

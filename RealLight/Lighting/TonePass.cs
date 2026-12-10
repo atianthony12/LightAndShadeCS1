@@ -22,6 +22,8 @@ namespace RealLight.Lighting
         private static readonly int IdGroundTable = Shader.PropertyToID("_RLGroundTable");
         private static readonly int IdGroundTone = Shader.PropertyToID("_RLGroundTone");
         private static readonly int IdToneKeep = Shader.PropertyToID("_RLToneKeep");
+        private static readonly int IdGrade = Shader.PropertyToID("_RLGrade");
+        private static readonly int IdGradeWarm = Shader.PropertyToID("_RLGradeWarm");
 
         // Before the final pass, for the definition: there the normals' alpha is known good (the shade by pixel reads it).
         private const CameraEvent ThinEvent = CameraEvent.BeforeFinalPass;
@@ -45,6 +47,8 @@ namespace RealLight.Lighting
             _material.SetVector(IdDefinition, Vector4.zero);
             _material.SetVectorArray(IdGroundTable, _ground);
             _material.SetFloat(IdGroundTone, 0f);
+            _material.SetVector(IdGrade, new Vector4(1f, 1f, 1f, 0f));
+            _material.SetVector(IdGradeWarm, new Vector4(1f, 1f, 1f, 0f));
             _preCull = PreCull;
             Camera.onPreCull += _preCull;
         }
@@ -226,6 +230,18 @@ namespace RealLight.Lighting
                                                           (float)(Definition.Lift * strength), _defined ? 1f : 0f));
             if (_effect != null)
                 _effect.Defined = _defined;
+        }
+
+        /// <summary>
+        /// The Quick settings' grade (<see cref="Grade"/>), the last step of pass 0: _RLGrade = (contrast, 1 / gamma, saturation,
+        /// 1 while drawn), _RLGradeWarm = the white balance's gains. Neutral: not drawn (the flag 0), the picture to the bit.
+        /// </summary>
+        public void SetGrade(double contrast, double gamma, double saturation, double warmth)
+        {
+            bool on = !Grade.IsNeutral(contrast, gamma, saturation, warmth);
+            Rgb warm = Grade.WarmthGains(warmth);
+            _material.SetVector(IdGrade, new Vector4((float)contrast, (float)(1.0 / gamma), (float)saturation, on ? 1f : 0f));
+            _material.SetVector(IdGradeWarm, new Vector4((float)warm.R, (float)warm.G, (float)warm.B, 0f));
         }
 
         public void Destroy()

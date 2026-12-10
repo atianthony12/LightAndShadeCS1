@@ -36,6 +36,8 @@ namespace RealLight.Performance
         Other = 12,
         /// <summary>On the graphics card: every near prop of its kind in one draw (PropInstancer).</summary>
         Instanced = 13,
+        /// <summary>A decal at a scale other than 1 (Prop Control's resize): the decal shader's batched copies ignore the scale.</summary>
+        ScaledDecal = 14,
     }
 
     /// <summary>Who asked for the draw: the render system whose EndRendering was running (RenderProbe).</summary>
@@ -72,7 +74,7 @@ namespace RealLight.Performance
     /// </summary>
     public sealed class PropStats
     {
-        public const int WayCount = 14;
+        public const int WayCount = 15;
         public const int DrawerCount = 4;
 
         public bool BatchingOn;
@@ -150,6 +152,7 @@ namespace RealLight.Performance
                 case PropWay.MeshData: return "mesh not readable";
                 case PropWay.Other: return "other mesh/material";
                 case PropWay.Instanced: return "on the graphics card";
+                case PropWay.ScaledDecal: return "resized decal";
             }
 
             return way.ToString();

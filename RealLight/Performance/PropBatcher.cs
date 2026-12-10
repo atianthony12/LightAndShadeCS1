@@ -42,6 +42,16 @@ namespace RealLight.Performance
     /// material is ours, a copy of m_material taken when first batched, so Visibility Control's
     /// _FadeDistanceFactor comes along. Visibility Control sets a decal's lod distance to its max
     /// distance, which sends every decal down the one-by-one path (its PropInfo postfix).
+    ///
+    /// Only decals at scale 1 are batched (2026-12-09: resized decals vanished with batching on).
+    /// The decal shader's multi-instance vertex program (88) grows each copy's box by
+    /// _PropObjectIndex[i].w, but its pixel program (121) gets only the copy's centre and angle and
+    /// clips the depth's position at _DecalSize / 2: the scale never reaches it, so a resized decal
+    /// is cut at its unscaled size (a smaller one shows only its texture's centre, often nothing).
+    /// The single program (44) projects through unity_WorldToObject, which carries the scale. So a
+    /// decal at another scale (Prop Control's resize) is drawn one by one, as the game draws it
+    /// (PropWay.ScaledDecal).
+    ///
     /// Batches are flushed when full, when the next prop of the kind lies beyond BatchRadius, and
     /// at the render loop's end (RenderProbe's postfix); a batch of one is drawn as the game would.
     /// Main thread only.
@@ -104,7 +114,7 @@ namespace RealLight.Performance
             public int Stamp, FrameCould, LastCould, LastStamp;
 
             // The window's counts.
-            public int WinNear, WinBatched, WinTilted, WinLod, WinOther, WinVc, WinInstanced;
+            public int WinNear, WinBatched, WinTilted, WinLod, WinOther, WinScaled, WinVc, WinInstanced;
 
             /// <summary>PropInstancer can draw it: the game's prop shader, no roll, billboard, height or water map (any mesh, readable or not).</summary>
             public bool Instanceable;
@@ -460,6 +470,8 @@ namespace RealLight.Performance
                 way = PropWay.Tilted;
             else if (scale > k.ScaleLimit && !k.Decal)
                 way = PropWay.Other;
+            else if (k.Decal && Math.Abs(scale - 1f) > 1e-4f)
+                way = PropWay.ScaledDecal; // the batched decal program ignores the scale (remarks)
             else
                 way = PropWay.Batchable;
 
@@ -483,6 +495,8 @@ namespace RealLight.Performance
                     k.WinLod++;
                 else if (way == PropWay.Other)
                     k.WinOther++;
+                else if (way == PropWay.ScaledDecal)
+                    k.WinScaled++;
                 return false;
             }
 
@@ -1109,7 +1123,7 @@ namespace RealLight.Performance
             }
 
             foreach (Kind k in seen)
-                k.WinNear = k.WinBatched = k.WinTilted = k.WinLod = k.WinOther = k.WinVc = k.WinInstanced = 0;
+                k.WinNear = k.WinBatched = k.WinTilted = k.WinLod = k.WinOther = k.WinScaled = k.WinVc = k.WinInstanced = 0;
             ResetWindow();
             return s;
         }
@@ -1128,6 +1142,8 @@ namespace RealLight.Performance
                 return PropWay.LodMesh;
             if (k.WinOther * 2 > k.WinNear)
                 return PropWay.Other;
+            if (k.WinScaled * 2 > k.WinNear)
+                return PropWay.ScaledDecal;
             return PropWay.Batchable;
         }
 

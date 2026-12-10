@@ -487,6 +487,15 @@ public static class LampBench
                 }
             }
 
+            // 2026-12-08 (the author: the shadow behind a street lamp's pole "ghosting ... constantly emitting blobs", a dotted
+            // blob in a near, steep view): what the TAA SHOWS, not the frames' plain mean (the 11-23 and 12-06 rounds judged by
+            // that). The mod's row (n100) through TaaStudy's copy of RealLight/Taa's solver.
+            if (w[1] == "n100")
+            {
+                TaaStudy(output, w[1], "top", cam, new Vector3(-82f, 15f, -5f), new Vector3(-85f, 0f, -3f), buffer, mesh, material, block, lamps, target, read, mark, wide);
+                TaaStudy(output, w[1], "point", cam, views[0].From, views[0].To, buffer, mesh, material, block, lamps, target, read, mark, wide);
+            }
+
             // The tree under its street light (11-15): its canopy's pixels as without the row.
             Aim(cam, new Vector3(-60f, 7f, 12f), new Vector3(-60f, 3f, 0f));
             Shader.SetGlobalVector("_RLLampWide", Vector4.zero);
@@ -574,6 +583,185 @@ public static class LampBench
         Shader.SetGlobalVector("_RLLampWideMore", Vector4.zero);
         foreach (GameObject g in made)
             UnityEngine.Object.DestroyImmediate(g);
+    }
+
+    /// <summary>
+    /// 2026-12-08: the walk as the TAA shows it. 704 frames (_RLFrame = f &amp; 63, as LightController sets it) of the lamps on the
+    /// ground, each made a picture (the light x k / (1 + light x k), the lit ground about 0.6), through a copy of RealLight/Taa's
+    /// FragSolver for a still camera (no jitter, no sharpening): the two bilinear taps half a pixel off, the box from them nudged
+    /// by 4 x |the 7-tap average - the pixel| in FastToneMap's space, the history clipped to it, blended at 0.99 (Independence's
+    /// TaaStillBlend). Over the ground within 7 m of the lamp's foot (seen, lit by it), frames 640..703 (one whole turn of the
+    /// frame), against each pixel's mean over those frames (what an ideal average shows):
+    ///   raw     |a frame - the mean|                      taa    |the TAA's picture - the mean|
+    ///   flick   the TAA's picture's change frame to frame  blobs  |the TAA's error| averaged over 8 x 8-pixel tiles first
+    ///           (what reads as blotches; raw's the same of the frames)
+    ///   clip    the share of pixels a frame whose history the box clipped        mean   the mean's mean (the shadow's depth)
+    /// Also writes UnityProject/lamp-taa-VIEW.png: the TAA's last picture.
+    /// </summary>
+    private static void TaaStudy(StringBuilder output, string name, string viewName, Camera cam, Vector3 from, Vector3 to, CommandBuffer buffer, Mesh mesh,
+                                 Material material, MaterialPropertyBlock block, Lamp[] lamps, RenderTexture target, Texture2D read, float mark, Vector4 wide)
+    {
+        Aim(cam, from, to);
+        Shader.SetGlobalFloat("_RLFrame", 0f);
+        Shader.SetGlobalVector("_RLLampWide", Vector4.zero);
+        Color[] off = Draw(cam, buffer, mesh, material, block, lamps, true, target, read, 1f, mark);
+        Shader.SetGlobalVector("_RLLampWide", wide);
+        Vector3 foot = new Vector3(lamps[0].Position.x, 0f, lamps[0].Position.z);
+        var receivers = new List<int>();
+        var lit = new List<float>();
+        for (int y = 1; y < Height - 1; y++)
+            for (int x = 1; x < Width - 1; x++)
+            {
+                Ray r = cam.ScreenPointToRay(new Vector3(x + 0.5f, y + 0.5f, 0f));
+                if (r.direction.y > -1e-4f) continue;
+                Vector3 p = r.origin + r.direction * (-r.origin.y / r.direction.y);
+                if ((p - foot).magnitude > 7f) continue;
+                Vector3 toCam = cam.transform.position - p;
+                if (Blocked(new Ray(p + Vector3.up * 0.01f, toCam.normalized), toCam.magnitude, WideSeen)) continue;
+                if (off[y * Width + x].g < 1e-3f) continue;
+                receivers.Add(y * Width + x);
+                lit.Add(off[y * Width + x].g);
+            }
+        if (receivers.Count == 0) { output.AppendLine("widetaa " + name + " " + viewName + " none"); return; }
+        lit.Sort();
+        float k = 1.5f / Mathf.Max(lit[lit.Count / 2], 1e-6f);
+
+        const int Frames = 704, From = 640;
+        // The variant's gamma (LAMP_TAA_GAMMA, 1 unset; a large one: no clip at all, the plain running average).
+        string gammaText = System.Environment.GetEnvironmentVariable("LAMP_TAA_GAMMA");
+        float gamma = string.IsNullOrEmpty(gammaText) ? 1f : F(gammaText);
+        var pics = new float[Frames - From][];
+        var outs = new float[Frames - From][];
+        var outsVar = new float[Frames - From][];
+        float[] pic = new float[Width * Height], history = null, result = new float[Width * Height];
+        float[] historyVar = null, resultVar = new float[Width * Height];
+        long clipped = 0, counted = 0, clippedVar = 0;
+        var isReceiver = new bool[Width * Height];
+        foreach (int i in receivers) isReceiver[i] = true;
+        for (int f = 0; f < Frames; f++)
+        {
+            Shader.SetGlobalFloat("_RLFrame", f & 63);
+            Color[] one = Draw(cam, buffer, mesh, material, block, lamps, true, target, read, 1f, mark);
+            for (int i = 0; i < pic.Length; i++) { float g = Mathf.Max(one[i].g, 0f) * k; pic[i] = g / (1f + g); }
+            if (history == null) { history = (float[])pic.Clone(); historyVar = (float[])pic.Clone(); }
+            for (int y = 0; y < Height; y++)
+                for (int x = 0; x < Width; x++)
+                {
+                    int x0 = Mathf.Max(x - 1, 0), x1 = Mathf.Min(x + 1, Width - 1), y0 = Mathf.Max(y - 1, 0), y1 = Mathf.Min(y + 1, Height - 1);
+                    float c = pic[y * Width + x];
+                    float tl = 0.25f * (pic[y0 * Width + x0] + pic[y0 * Width + x] + pic[y * Width + x0] + c);
+                    float br = 0.25f * (c + pic[y * Width + x1] + pic[y1 * Width + x] + pic[y1 * Width + x1]);
+                    float avg = (4f * (tl + br) - c) / 7f;
+                    float tA = avg / (avg + 1f), tC = c / (c + 1f), tTl = tl / (tl + 1f), tBr = br / (br + 1f);
+                    float nudge = 4f * Mathf.Abs(tA - tC);
+                    float lo = Mathf.Min(tTl, tBr) - nudge, hi = Mathf.Max(tTl, tBr) + nudge;
+                    float h = history[y * Width + x];
+                    float tH = h / (h + 1f);
+                    float tHc = Mathf.Clamp(tH, lo, hi);
+                    if (f >= From && isReceiver[y * Width + x]) { counted++; if (tHc != tH) clipped++; }
+                    float t = Mathf.Lerp(tC, tHc, 0.99f);
+                    result[y * Width + x] = t / (1f - t);
+                    // The variant: a 3 x 3 neighbourhood's mean +- its spread (variance clipping, Salvi 2016), gamma 1.
+                    float s1 = 0f, s2 = 0f;
+                    for (int dy = -1; dy <= 1; dy++)
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            float v = pic[Mathf.Clamp(y + dy, 0, Height - 1) * Width + Mathf.Clamp(x + dx, 0, Width - 1)];
+                            v = v / (v + 1f);
+                            s1 += v; s2 += v * v;
+                        }
+                    float mu = s1 / 9f, sigma = Mathf.Sqrt(Mathf.Max(s2 / 9f - mu * mu, 0f));
+                    float hv = historyVar[y * Width + x];
+                    float tHv = hv / (hv + 1f);
+                    float tHvc = Mathf.Clamp(tHv, mu - gamma * sigma, mu + gamma * sigma);
+                    if (f >= From && isReceiver[y * Width + x] && tHvc != tHv) clippedVar++;
+                    float tv = Mathf.Lerp(tC, tHvc, 0.99f);
+                    resultVar[y * Width + x] = tv / (1f - tv);
+                }
+            float[] swap = history; history = result; result = swap;
+            swap = historyVar; historyVar = resultVar; resultVar = swap;
+            if (f >= From)
+            {
+                pics[f - From] = (float[])pic.Clone();
+                outs[f - From] = (float[])history.Clone();
+                outsVar[f - From] = (float[])historyVar.Clone();
+            }
+        }
+        Shader.SetGlobalFloat("_RLFrame", 0f);
+
+        int n = Frames - From;
+        Report(output, name, viewName, "widetaa", receivers, isReceiver, pics, outs, n, clipped, counted);
+        Report(output, name, viewName, "widetaavar", receivers, isReceiver, pics, outsVar, n, clippedVar, counted);
+
+        var png = new Texture2D(Width, Height, TextureFormat.RGB24, false);
+        var pixels = new Color[Width * Height];
+        foreach (var shot in new[] { new { Tag = "", Out = outs }, new { Tag = "-var", Out = outsVar } })
+        {
+            float[] last = shot.Out[n - 1];
+            for (int i = 0; i < pixels.Length; i++) { float v = Mathf.Clamp01(last[i]); pixels[i] = new Color(v, v, v); }
+            png.SetPixels(pixels);
+            png.Apply(false);
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(System.IO.Directory.GetCurrentDirectory(), "lamp-taa-" + viewName + shot.Tag + ".png"), png.EncodeToPNG());
+        }
+        UnityEngine.Object.DestroyImmediate(png);
+    }
+
+    private static void Report(StringBuilder output, string name, string viewName, string tag, List<int> receivers, bool[] isReceiver,
+                               float[][] pics, float[][] outs, int n, long clipped, long counted)
+    {
+        double raw = 0, taa = 0, flick = 0, meanAll = 0;
+        var mean = new float[Width * Height];
+        foreach (int i in receivers)
+        {
+            float m = 0f;
+            for (int f = 0; f < n; f++) m += pics[f][i];
+            mean[i] = m / n;
+            meanAll += mean[i];
+            for (int f = 0; f < n; f++)
+            {
+                raw += Mathf.Abs(pics[f][i] - mean[i]);
+                taa += Mathf.Abs(outs[f][i] - mean[i]);
+                if (f > 0) flick += Mathf.Abs(outs[f][i] - outs[f - 1][i]);
+            }
+        }
+        int cnt = receivers.Count;
+        // The grain of a still picture: each receiver against its four neighbours' mean (receivers all), of the frames' mean
+        // (what a perfect average shows: a dotted shadow here is in the walk's sampling, not the TAA's) and of the TAA's last.
+        double grainMean = 0, grainShown = 0;
+        int grainCount = 0;
+        float[] lastOut = outs[n - 1];
+        foreach (int i in receivers)
+        {
+            if (i - Width < 0 || i + Width >= isReceiver.Length || !isReceiver[i - 1] || !isReceiver[i + 1] || !isReceiver[i - Width] || !isReceiver[i + Width]) continue;
+            grainMean += Mathf.Abs(mean[i] - 0.25f * (mean[i - 1] + mean[i + 1] + mean[i - Width] + mean[i + Width]));
+            grainShown += Mathf.Abs(lastOut[i] - 0.25f * (lastOut[i - 1] + lastOut[i + 1] + lastOut[i - Width] + lastOut[i + Width]));
+            grainCount++;
+        }
+        // 8 x 8 tiles: each frame's error averaged over a tile's receivers (16 at least), then |that| averaged.
+        double blobsRaw = 0, blobsTaa = 0;
+        int tiles = 0;
+        for (int ty = 0; ty < Height / 8; ty++)
+            for (int tx = 0; tx < Width / 8; tx++)
+            {
+                var inTile = new List<int>();
+                for (int y = ty * 8; y < ty * 8 + 8; y++)
+                    for (int x = tx * 8; x < tx * 8 + 8; x++)
+                        if (isReceiver[y * Width + x]) inTile.Add(y * Width + x);
+                if (inTile.Count < 16) continue;
+                tiles++;
+                for (int f = 0; f < n; f++)
+                {
+                    float er = 0f, et = 0f;
+                    foreach (int i in inTile) { er += pics[f][i] - mean[i]; et += outs[f][i] - mean[i]; }
+                    blobsRaw += Mathf.Abs(er / inTile.Count) / n;
+                    blobsTaa += Mathf.Abs(et / inTile.Count) / n;
+                }
+            }
+        output.AppendLine(tag + " " + name + " " + viewName + " receivers " + cnt + " mean " + S((float)(meanAll / cnt)) +
+                          " raw " + S((float)(raw / cnt / n)) + " taa " + S((float)(taa / cnt / n)) + " flick " + S((float)(flick / cnt / (n - 1))) +
+                          " blobs " + S((float)(blobsRaw / Mathf.Max(tiles, 1))) + " " + S((float)(blobsTaa / Mathf.Max(tiles, 1))) +
+                          " clip " + S((float)clipped / Mathf.Max(counted, 1)) +
+                          " grain " + S((float)(grainMean / Mathf.Max(grainCount, 1))) + " " + S((float)(grainShown / Mathf.Max(grainCount, 1))));
     }
 
     // ---- Shadows from headlights (2026-12-02, the row HeadlightShadows) ------------------------------------------

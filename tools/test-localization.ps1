@@ -41,6 +41,7 @@ Check "en.xml: no key twice" ($en.Duplicates -join ", ") ""
 # ---- what the code needs ------------------------------------------------------------------
 
 $needed = New-Object 'System.Collections.Generic.HashSet[string]'
+$warned = New-Object 'System.Collections.Generic.HashSet[string]'
 
 # Setting property -> its name, from Settings.cs.
 $settingsSrc = Get-Content (Join-Path $root "Settings.cs") -Raw
@@ -71,6 +72,12 @@ foreach ($b in $blocks) {
     if ($b -match 'ChoiceKeys = new\[\]\s*\{([^}]*)\}') {
         foreach ($k in [regex]::Matches($Matches[1], '"([^"]+)"')) { [void]$needed.Add($k.Groups[1].Value) }
     }
+    if ($b -match 'HiddenChoiceKeys = new\[\]\s*\{([^}]*)\}') {
+        foreach ($k in [regex]::Matches($Matches[1], '"([^"]+)"')) { [void]$needed.Add($k.Groups[1].Value) }
+    }
+    if ($b -match 'ChoiceWarningKeys = new\[\]\s*\{([^}]*)\}') {
+        foreach ($k in [regex]::Matches($Matches[1], '"([^"]+)"')) { [void]$needed.Add($k.Groups[1].Value); [void]$warned.Add($k.Groups[1].Value) }
+    }
 }
 Write-Host "      ($rows rows in the catalog)"
 
@@ -80,7 +87,7 @@ if ($catalog -match "public enum PanelPage \{([^}]*)\}") {
 }
 
 # Key-shaped literals anywhere in the code ("Unit.Stops", "Status.Day"...).
-$prefixes = 'Alpha|Mod|Tab|Key|Status|Unit|File|Language|Group|ResetAll|Reset|Camera|Benchmark|Unlock|PanelSkin|MyPresets'
+$prefixes = 'Alpha|Mod|Tab|Key|Status|Unit|File|Language|Group|ResetAll|Reset|Camera|Benchmark|Unlock|PanelSkin|MyPresets|Profiles'
 foreach ($file in Get-ChildItem $root -Recurse -Filter *.cs | Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' }) {
     foreach ($m in [regex]::Matches((Get-Content $file.FullName -Raw), "`"((?:$prefixes)\.[A-Z][A-Za-z.]*[A-Za-z])`"")) {
         [void]$needed.Add($m.Groups[1].Value)
@@ -105,11 +112,13 @@ foreach ($key in $en.Table.Keys) {
 }
 Check "every English text is non-empty with well-formed {n}" ($bad -join "; ") ""
 
-$tips = @($en.Table.Keys | Where-Object { $_ -match '\.Tooltip$' } | Sort-Object)
-Check "no tooltip text (the alpha has none)" ($tips -join ", ") ""
+# No tooltips in the alpha (2026-12-02), but a choice's warning (2026-12-09, the author: the Ultra tier's).
+$tips = @($en.Table.Keys | Where-Object { $_ -match '\.Tooltip$' -and -not $warned.Contains($_) } | Sort-Object)
+Check "no tooltip text but the choices' warnings ($($warned.Count))" ($tips -join ", ") ""
+Check "no choice is warned since the Ultra tier was hidden (2026-12-10)" ($warned.Count) "0"
 
-# The panel's labels sit in 196 pixels at 0.8 scale: about 30 characters.
-$wide = @($en.Table.Keys | Where-Object { $_ -match '\.Label$' -and $_ -notmatch '^(HudButton|CameraFieldOfView|CameraZoom|LookCapture|NightSky|LightStyle|BlueHour|SkyStyle|SunShafts|PanelOpenGroups|ResetAll|Language)' -and $en.Table[$_].Length -gt 30 } | Sort-Object |
+# The panel's labels sit in 196 pixels at 0.8 scale: about 30 characters. (Rows with no UI, whose labels only comment the file, are left out.)
+$wide = @($en.Table.Keys | Where-Object { $_ -match '\.Label$' -and $_ -notmatch '^(HudButton|CameraFieldOfView|CameraZoom|LookCapture|Relief(OwnGate|OwnFrom|OwnTo|LitGate|Debug)\.|NightSky|LightStyle|BlueHour|SkyStyle|SunShafts|PanelOpenGroups|ResetAll|Language)' -and $en.Table[$_].Length -gt 30 } | Sort-Object |
     ForEach-Object { "$_ ($($en.Table[$_].Length))" })
 Check "every panel label fits its column (30 characters)" ($wide -join ", ") ""
 

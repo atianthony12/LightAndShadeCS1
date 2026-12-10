@@ -8,6 +8,13 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\release.ps1 -DryRun     # every check, nothing staged
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\release.ps1             # the real thing
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\release.ps1 -AfterRun   # after the in-game run: the logs
+#   ... -CompilersPassedAt <commit>   # skips Apple's and AMD's compilers (~5 h), see below
+#
+# -CompilersPassedAt <commit> (2026-12-10, the author: "Add the switch"): a run whose Metal and AMD steps passed at that
+# commit (a dry run's log says so: the author's word, not checked here) lets this run skip both, ONLY when every bundle
+# file is byte for byte what it was at that commit (git: the commit is HEAD's ancestor, no RealLight\Resources\*.bundle
+# differs or is new). Those steps compile the bundles' own bytes: the same bytes give the same result. Anything else
+# stops the release at the start.
 #
 # What it does, in order (about 2 hours, most of it test-amd):
 #   1. Ready: the game closed; the tree committed; ModsLibCS1 pinned and pushed; Mod.Version not yet a tag;
@@ -43,7 +50,8 @@
 
 param(
     [switch]$DryRun,
-    [switch]$AfterRun
+    [switch]$AfterRun,
+    [string]$CompilersPassedAt = ""
 )
 
 # Not "Stop": under it, PowerShell 5.1 turns anything git or dotnet write to stderr into an exception. Every step
@@ -68,11 +76,11 @@ $builtDll = Join-Path $root "RealLight\bin\Debug\LightAndShade.dll"
 $deployedDll = Join-Path $deployed "LightAndShade.dll"
 
 # Offline tests (no Unity editor).
-$offlineTests = @("light", "settings", "localization", "capture", "game-light", "stars", "performance-probe", "performance-verdict", "sister-profiles")
+$offlineTests = @("light", "settings", "localization", "capture", "game-light", "stars", "performance-probe", "performance-verdict", "sister-profiles", "profiles")
 # Every test that draws in the Unity 5.6 editor: run on Direct3D 11, then on OpenGL Core.
 $unityTests = @("dr-camera", "depth-binds", "motion-vectors",
     "tone-shader", "glare-shader", "sun-glare", "lens", "picture-shader", "lut-shader", "horizon-shader", "sky-shader", "stars-shader",
-    "reflection-shader", "surface-shader", "material-shader", "ground-glint", "relief", "taa-shader", "depth-unjitter", "cascade-edges",
+    "reflection-shader", "surface-shader", "material-shader", "ground-glint", "relief", "taa-shader", "taa-jitter-timing", "depth-unjitter", "cascade-edges",
     "prop-instance-shader", "performance-instancing", "atmosphere",
     "light-passes", "shade-probe", "shade-pixel", "shade-halo", "bounce", "shine", "city-height", "contact-shadows", "lamp-bench")
 $apis = @("D3D11", "GLCore")
@@ -233,6 +241,30 @@ Step "The git tree is committed"
 $dirty = @(git -C $root status --porcelain)
 if ($dirty.Count -gt 0) { Stop-Release "$($dirty.Count) uncommitted change(s). Commit first, so the tag can point at what was uploaded." }
 else { Ok ("clean, at " + (git -C $root rev-parse --short HEAD)) }
+
+# -CompilersPassedAt: checked here, at the start, so a run that cannot skip them stops before hours of tests.
+$skipCompilers = $false
+if ($CompilersPassedAt) {
+    Step "The bundles are byte for byte what they were at $CompilersPassedAt (-CompilersPassedAt: Metal and AMD passed there)"
+    $passedAt = ("" + (git -C $root rev-parse --verify --quiet "$CompilersPassedAt^{commit}")).Trim()
+    if (-not $passedAt) { Stop-Release "-CompilersPassedAt $CompilersPassedAt is not a commit here" }
+    else {
+        git -C $root merge-base --is-ancestor $passedAt HEAD
+        if ($LASTEXITCODE -ne 0) { Stop-Release "-CompilersPassedAt $CompilersPassedAt is not an ancestor of HEAD" }
+        else {
+            $changedBundles = @(git -C $root diff --name-only $passedAt HEAD -- "RealLight/Resources/*.bundle")
+            $shippedThen = @(git -C $root ls-tree --name-only $passedAt -- "RealLight/Resources/" | Where-Object { $_ -match '\.bundle$' })
+            $shippedNow = @(Get-ChildItem (Join-Path $root "RealLight\Resources") -Filter *.bundle | ForEach-Object { "RealLight/Resources/" + $_.Name })
+            $added = @($shippedNow | Where-Object { $shippedThen -notcontains $_ })
+            if ($changedBundles.Count -gt 0 -or $added.Count -gt 0) {
+                Stop-Release ("bundles changed since ${CompilersPassedAt}: " + (@($changedBundles + $added) -join ", ") + " -- run without -CompilersPassedAt")
+            } else {
+                $skipCompilers = $true
+                Ok ("$($shippedNow.Count) bundles unchanged since " + $passedAt.Substring(0, 12) + ": Apple's and AMD's compiler steps will be skipped")
+            }
+        }
+    }
+}
 
 Step "The ModsLibCS1 submodule is committed, pinned and pushed"
 $sub = Join-Path $root "ModsLibCS1"
@@ -430,8 +462,9 @@ foreach ($e in $embedded) {
     if ($length -ne $onDisk) { $badRes += "$($e[0]) $length bytes in the DLL, $onDisk on disk" }
 }
 foreach ($b in $present) { if ($resourceNames -notcontains "RealLight.Resources.$($b.File).bundle") { $badRes += "$($b.File).bundle not embedded" } }
-# Guard against a regex that reads nothing from the csproj: icon, 2 profiles, the localization files, 4 ModsLibCS1.
-if ($embedded.Count -lt 8 + @($present).Count) { $badRes += "only $($embedded.Count) resources read from RealLight.csproj + ModsLibCS1 (is the regex still right?)" }
+# Guard against a regex that reads nothing from the csproj: icon, the Real Glass profile (Volumetric Weather's is made from
+# its own defaults since 2026-12-09: no file), the localization files, 4 ModsLibCS1.
+if ($embedded.Count -lt 7 + @($present).Count) { $badRes += "only $($embedded.Count) resources read from RealLight.csproj + ModsLibCS1 (is the regex still right?)" }
 if ($badRes.Count -gt 0) { Stop-Release ($badRes -join "; ") } else { Ok "$($embedded.Count) resources, as on disk ($(($present | ForEach-Object { $_.File }) -join ', ') among them)" }
 
 Step "Every bundle holds every shader of its list, with real code for every API of its platform"
@@ -470,7 +503,7 @@ if (Test-Path (Join-Path $oldFolder "*.dll")) { Stop-Release "Addons\Mods\RealLi
 # counted (among them: the source changed while v<version> is already a public tag: raise the version), 2 = stopped
 # before its checks finished. Never prints a personal name or address (file names only).
 Step "The public source: tools\publish-source.ps1, a dry run on HEAD (never -Push), its copy built"
-$out = Run (Join-Path $PSScriptRoot "publish-source.ps1") @("-Ref", "HEAD")
+$out = Run (Join-Path $PSScriptRoot "publish-source.ps1") @("-Ref", "HEAD", "-BeforeUpload")
 $summary = (@($out | Where-Object { $_ -match '^Files published:' }) | Select-Object -First 1) -join ""
 if ($script:lastExit -ne 0) {
     $out | Where-Object { $_ -match '^\s*(PROBLEM|STOP)\b' } | Select-Object -First 10 | ForEach-Object { Write-Host "   $_" }
@@ -518,7 +551,8 @@ $out = Run (Join-Path $PSScriptRoot "test-stack-sampler.ps1") @()
 if (-not (Passed $out)) { Stop-Release "test-stack-sampler failed ($(Last $out))" } else { Ok "test-stack-sampler : $(Last $out)" }
 
 Step "Apple's Metal compiler on both mac bundles (every program and kernel, Metal 1.1 and the newest)"
-foreach ($perf in @($false, $true)) {
+if ($skipCompilers) { Ok "SKIPPED (-CompilersPassedAt $CompilersPassedAt): the bundles are the bytes that passed there" }
+foreach ($perf in $(if ($skipCompilers) { @() } else { @($false, $true) })) {
     $name = if ($perf) { "reallight-performance-mac" } else { "reallight-mac" }
     if (-not ($present | Where-Object { $_.File -eq $name })) { Note "$name.bundle not shipped: not compiled"; continue }
     $out = Run (Join-Path $PSScriptRoot "test-metal.ps1") $(if ($perf) { @("-Performance") } else { @() })
@@ -527,7 +561,8 @@ foreach ($perf in @($false, $true)) {
 }
 
 Step "AMD's compiler on both win bundles (every Direct3D 11 program and compute, RDNA4..Vega, no spills; about an hour)"
-foreach ($perf in @($false, $true)) {
+if ($skipCompilers) { Ok "SKIPPED (-CompilersPassedAt $CompilersPassedAt): the bundles are the bytes that passed there" }
+foreach ($perf in $(if ($skipCompilers) { @() } else { @($false, $true) })) {
     $name = if ($perf) { "reallight-performance-win" } else { "reallight-win" }
     $out = Run (Join-Path $PSScriptRoot "test-amd.ps1") $(if ($perf) { @("-Performance") } else { @() })
     if (-not (Passed $out)) { $out | Where-Object { $_ -match '^FAIL' } | Select-Object -First 8 | ForEach-Object { Write-Host "   $_" }; Stop-Release "test-amd on $name failed ($(Last $out))" }

@@ -3,7 +3,6 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -24,28 +23,34 @@ namespace RealLight
     ///   2. Volumetric Weather: its built-in "(new defaults)" is picked: the profile is made from it, and the pick lets go
     ///      of any file before step 3 touches the folder. Like any profile pick in VW, it puts the volumetric fog to the
     ///      defaults' (off).
-    ///   3. a "Light and Shade.xml" already in the folder: Light and Shade's own from a try that did not finish is written over; any
-    ///      other (a player's) is renamed "Light and Shade old".
+    ///   3. a "Light and Shade.xml" already in the folder: Real Glass: Light and Shade's own from a try that did not finish
+    ///      is written over; any other (a player's) is renamed "Light and Shade old". Volumetric Weather: WRITTEN OVER,
+    ///      whatever it holds (the author, 2026-12-09: "do override the VW profile regardless, it's fine, as long as
+    ///      performance isn't impacted"; on 12-08 it had been "don't override existing users' LS profiles").
     ///   4. Real Glass: Resources/Profiles/RealGlass-RealLight.xml (the author's Default, byte for byte) written and picked.
     ///      Volumetric Weather (<see cref="MakeWeather"/>): "(new defaults)" saved as "Light and Shade" (Add: every row the
-    ///      installed version's own default, in its own format), then ONLY the brightness rows (<see cref="WeatherBrightness"/>)
-    ///      written in, then picked again. The author, 2026-12-07: "We'll do a profile instead based on the new defaults, with
-    ///      just the brightness adjusted" -- 0.1.0's profile (the author's whole Default: volumetric fog, dynamic fog, dynamic
-    ///      distant clouds, more and denser clouds) cost players too much.
+    ///      installed version's own default, in its own format), then ONLY the look rows (<see cref="WeatherLook"/>) written
+    ///      in, then picked again. The author, 2026-12-07: "We'll do a profile instead based on the new defaults, with just
+    ///      the brightness adjusted" -- 0.1.0's profile (the author's whole Default: volumetric fog, dynamic fog, dynamic
+    ///      distant clouds, more and denser clouds) cost players too much. 0.1.2's development builds wrote the whole Default
+    ///      again (12-08); the author, 2026-12-09: "revert to the 0.1.1 profile because my default is too heavy on
+    ///      performance. But try to match the colors to my default profile, especially rain curtain, cloud brightness, etc":
+    ///      0.1.1's rows plus the Default's look rows that cost nothing (<see cref="WeatherLook"/>).
     ///   5. picked: the flag is set, never again, whatever the player picks after. Not picked: tried again at the next load.
     ///      "Reset all" keeps the flags (SettingsCatalog.ResetAll); only deleting LightAndShade.xml (or the line) brings it back.
     /// Nothing is put back when Light and Shade goes: the player picks "Before Light and Shade" (README says so).
     ///
-    /// THE 0.1.0 MIGRATION (Volumetric Weather; <see cref="MigrateWeather"/>): 0.1.0 wrote the author's whole Default as
-    /// "Light and Shade" and set WeatherProfileSet. While WeatherProfileLean is not set, a "Light and Shade.xml" that is
-    /// STILL 0.1.0's file byte for byte (<see cref="Profile010Sha256"/>; a player who saved over it keeps theirs) is renamed
-    /// "Light and Shade 0.1.0" (kept for whoever liked it) and the lean profile is made in its place:
-    ///   - picked (the usual case): unsaved changes kept as "Before Light and Shade" first; the player ends on the lean one.
-    ///   - another profile picked, with no unsaved changes: the lean one is made, then the player's own pick is picked
+    /// THE 0.1.2 UPDATE (Volumetric Weather; <see cref="UpdateWeather"/>): a player whose WeatherProfileSet is set (0.1.0's
+    /// whole Default, 0.1.1's lean profile, or their own changes since) and whose WeatherProfileOf012 is not gets
+    /// "Light and Shade" made again ONCE, as above, whatever it holds: "(new defaults)" + <see cref="WeatherLook"/>, never
+    /// heavier than VW's own defaults.
+    ///   - picked (the usual case): unsaved changes kept as "Before Light and Shade" first; the player ends on the new one.
+    ///   - another profile picked, with no unsaved changes: the new one is made, then the player's own pick is picked
     ///     again, so their sky is as it was.
     ///   - no profile picked, or unsaved changes on another: nothing now (their sky could not be put back); tried again
     ///     at the next load.
-    /// No such file (renamed, removed, saved over): nothing to do, the flag is set.
+    /// No "Light and Shade.xml" (the player removed it): nothing is made, the flag is set. 0.1.1's flag WeatherProfileLean
+    /// (its move off 0.1.0's profile) is retired: this update covers it.
     /// Every step logged ("profiles: ..."); any failure leaves the other mod as it is and Light and Shade running.
     /// </remarks>
     internal static class SisterProfiles
@@ -53,22 +58,25 @@ namespace RealLight
         public const string Profile = "Light and Shade";
         private const string Before = "Before Light and Shade";
         private const string Old = "Light and Shade old";
-        private const string Profile010 = "Light and Shade 0.1.0";
 
-        /// <summary>
-        /// SHA-256 of the Volumetric Weather profile 0.1.0 wrote (its embedded RealLight.Resources.VolumetricClouds-RealLight.xml,
-        /// 22526 bytes: the author's Default of 2026-11-30, CRLF; read from the released DLL C46544CB on 2026-12-07).
-        /// </summary>
-        private const string Profile010Sha256 = "1B88756653C8F72B4F4F36685079804FF9C481BCA40451DA7CFF9A31E88EDB49";
+        /// <summary>The old "Light and Shade.xml" while the new one is made (not .xml: never listed as a profile).</summary>
+        private const string Aside = ".before-0.1.2";
 
         /// <summary>
         /// Volumetric Weather: the ONLY rows Light and Shade's profile changes from "(new defaults)", at the values of the
-        /// author's Default profile (2026-11-30, as that file writes them): the clouds' brightness, the light inside them, the
-        /// sunset light, the glow under them at night, the rain curtains' brightness and the fog's brightness (the fog itself
-        /// stays the defaults': off). No switch, amount, density, shape, colour or tint. A row the installed version does not
-        /// write is skipped (logged).
+        /// author's Default profile (2026-11-30, as that file writes them; tools\sister-profiles\vw-profile-0.1.0.xml). 0.1.1's
+        /// 23: the clouds' brightness, the light inside them, the sunset light, the glow under them at night, the rain
+        /// curtains' brightness and the fog's brightness. 0.1.2 (the author, 12-09: "match the colors to my default profile,
+        /// especially rain curtain, cloud brightness"): how far the clouds hide the sky behind them (opacity: a blend), the
+        /// brightness difference between soft clouds and heaps, the shadows' fullness under thin cloud, the rain curtains'
+        /// density and the streaks' brightness (multipliers), the lightning's brightness and the fog's tint (the fog itself
+        /// stays the defaults': off). Every one a number the shaders take as it is: none adds work to a frame.
+        /// LEFT AT "(new defaults)" (where the cost is, or not a colour): every switch (volumetric fog, dynamic fog, dynamic
+        /// distant clouds), the cloud amount, density, size, thickness, altitude and shapes, the rain streaks' count, the fog's
+        /// own rows, the wind and the wet ground. A row the installed version does not write is skipped
+        /// (logged).
         /// </summary>
-        internal static readonly string[,] WeatherBrightness =
+        internal static readonly string[,] WeatherLook =
         {
             { "CloudLight", "200" }, { "CloudLightSunset", "185" }, { "CloudLightNight", "65" },
             { "CloudLightOvercast", "60" }, { "CloudLightSunsetOvercast", "40" }, { "CloudLightNightOvercast", "40" },
@@ -76,9 +84,23 @@ namespace RealLight
             { "LightInsideCloudsOvercast", "100" }, { "LightInsideCloudsSunsetOvercast", "165" }, { "LightInsideCloudsNightOvercast", "115" },
             { "SunsetLight", "120" },
             { "NightGlow", "80" },
-            { "RainCurtainLight", "30" }, { "RainCurtainLightSunset", "30" }, { "RainCurtainLightNight", "30" },
+            { "RainCurtainLight", "30" }, { "RainCurtainLightSunset", "30" }, { "RainCurtainLightNight", "10" },
             { "FogBrightness", "80" }, { "FogBrightnessSunset", "55" }, { "FogBrightnessNight", "20" },
             { "FogBrightnessOvercast", "65" }, { "FogBrightnessSunsetOvercast", "60" }, { "FogBrightnessNightOvercast", "20" },
+            // 0.1.2: the Default's look rows that cost nothing.
+            { "CloudDayOpacity", "100" }, { "CloudSunsetOpacity", "0" }, { "CloudNightOpacity", "100" },
+            { "CloudDayOpacityOvercast", "100" }, { "CloudSunsetOpacityOvercast", "0" }, { "CloudNightOpacityOvercast", "100" },
+            { "CloudLightGap", "0" },
+            { "CloudShadowFullness", "8" },
+            { "RainCurtains", "285" },
+            { "RainStreakOpacity", "40" },
+            { "LightningBrightness", "100" },
+            { "FogTint", "-0.25" }, { "FogTintSunset", "-0.25" }, { "FogTintNight", "-0.1" },
+            { "FogTintOvercast", "-0.25" }, { "FogTintSunsetOvercast", "-0.25" }, { "FogTintNightOvercast", "-0.7" },
+            // 2026-12-09 22:51, the author's own "Light and Shade" profile ("update the profile on the mod level please so
+            // subscribers get my exact settings"): rain curtains 285 (was 215), their night light 10 (was 30), and the lamps'
+            // halos (smaller: no cost). With these the made profile = theirs, every row (test-sister-profiles).
+            { "HaloRadius", "40" }, { "HaloFlareFar", "60" }, { "HaloFlareVehicles", "30" },
         };
 
         /// <summary>
@@ -125,10 +147,10 @@ namespace RealLight
         private static void Run(string mod, string assembly, string typeName, bool weather)
         {
             BoolSetting done = weather ? Settings.WeatherProfileSet : Settings.RealGlassProfileSet;
-            BoolSetting lean = Settings.WeatherProfileLean;
-            if (done == null || (weather && lean == null))
+            BoolSetting update = Settings.WeatherProfileOf012;
+            if (done == null || (weather && update == null))
                 return;
-            if (done.value && (!weather || lean.value))
+            if (done.value && (!weather || update.value))
                 return;
 
             Assembly found = OtherMods.Find(assembly);
@@ -154,10 +176,10 @@ namespace RealLight
 
             Directory.CreateDirectory(folder);
 
-            // 0.1.0 made its whole-Default profile already: moved over to the lean one (once).
+            // Made by 0.1.0 / 0.1.1 already: made again once (0.1.2).
             if (done.value)
             {
-                MigrateWeather(api, folder, lean);
+                UpdateWeather(api, folder, update);
                 return;
             }
 
@@ -178,15 +200,17 @@ namespace RealLight
             if (weather && !PickNewDefaults(api))
                 return;
 
-            // 3. A "Light and Shade.xml" already there: one of Light and Shade's own (an earlier try that did not finish) is
-            //    written over; any other (a player's) is kept under another name.
+            // 3. A "Light and Shade.xml" already there: Volumetric Weather's written over, whatever it holds; Real Glass's
+            //    written over when it is Light and Shade's own (an earlier try that did not finish), else kept under another name.
             string path = Path.Combine(folder, Profile + ".xml");
             string renamed = null;
+            bool replaced = false;
             if (File.Exists(path))
             {
-                if (IsOurs(path, weather))
+                if (weather || IsOurs(path))
                 {
                     File.Delete(path);
+                    replaced = weather;
                 }
                 else
                 {
@@ -206,13 +230,12 @@ namespace RealLight
                 File.WriteAllBytes(path, Resource(RealGlassResource));
                 picked = api.Select(Profile);
             }
-
             // 5. Once picked, never again (whatever the player picks after); a failure is tried again at the next load.
             if (picked)
             {
                 done.value = true;
                 if (weather)
-                    lean.value = true;
+                    update.value = true;
                 SettingsXml.SaveNow();
             }
 
@@ -220,21 +243,19 @@ namespace RealLight
                     " -- was " + (previous.Length > 0 ? "'" + previous + "'" : "no profile") +
                     (kept != null ? "; the look before kept as '" + kept + "'" : "; the look before is in its profile already") +
                     (renamed != null ? "; an older " + Profile + ".xml renamed '" + renamed + "'" : "") +
+                    (replaced ? "; the '" + Profile + "' profile there was written over" : "") +
                     (picked ? ". Done once: never again." : "."));
         }
 
-        /// <summary>The 0.1.0 migration (see the class). <paramref name="lean"/> is set once it is done or has nothing to do.</summary>
-        private static void MigrateWeather(Api api, string folder, BoolSetting lean)
+        /// <summary>The 0.1.2 update (see the class). <paramref name="update"/> is set once it is done or has nothing to do.</summary>
+        private static void UpdateWeather(Api api, string folder, BoolSetting update)
         {
             string path = Path.Combine(folder, Profile + ".xml");
-            if (!File.Exists(path) || !Is010(path))
+            if (!File.Exists(path))
             {
-                lean.value = true;
+                update.value = true;
                 SettingsXml.SaveNow();
-                Log.Msg("profiles: Volumetric Weather: " + (File.Exists(path)
-                            ? "'" + Profile + "' is not 0.1.0's file any more (saved over): left as the player has it"
-                            : "no '" + Profile + "' profile from 0.1.0 is left") +
-                        "; nothing to move over. Done once: never again.");
+                Log.Msg("profiles: Volumetric Weather: no '" + Profile + "' profile (the player removed it): none made. Done once: never again.");
                 return;
             }
 
@@ -245,7 +266,7 @@ namespace RealLight
             // Another pick that could not be put back exactly: nothing now.
             if (!ours && (previous.Length == 0 || unsaved))
             {
-                Log.Msg("profiles: Volumetric Weather: 0.1.0's '" + Profile + "' is to be replaced by the lighter one, but the sky now is " +
+                Log.Msg("profiles: Volumetric Weather: '" + Profile + "' is to be made again (0.1.2), but the sky now is " +
                         (previous.Length == 0 ? "in no profile" : "'" + previous + "' with unsaved changes") +
                         " and could not be put back after: tried again at the next load");
                 return;
@@ -258,41 +279,42 @@ namespace RealLight
             if (!PickNewDefaults(api))
                 return;
 
-            string renamed = Unique(api, Profile010);
-            string renamedPath = Path.Combine(folder, renamed + ".xml");
-            File.Move(path, renamedPath);
+            string aside = path + Aside;
+            if (File.Exists(aside))
+                File.Delete(aside);
+            File.Move(path, aside);
 
             if (!MakeWeather(api, path))
             {
-                // Put back as it was (0.1.0's file under its name, the player's pick), so the next load tries again.
+                // Put back as it was (the old file under its name, the player's pick), so the next load tries again.
                 bool restored = PickNewDefaults(api);
                 if (restored)
                 {
                     if (File.Exists(path))
                         File.Delete(path);
-                    File.Move(renamedPath, path);
+                    File.Move(aside, path);
                     restored = api.Select(kept ?? previous);
                 }
 
-                Log.Warn("profiles: Volumetric Weather: the lighter '" + Profile + "' could NOT be made (see its log); " +
-                         (restored ? "0.1.0's put back and '" + (kept ?? previous) + "' picked again" : "0.1.0's left as '" + renamed + "'") +
+                Log.Warn("profiles: Volumetric Weather: the new '" + Profile + "' could NOT be made (see its log); " +
+                         (restored ? "the old one put back and '" + (kept ?? previous) + "' picked again" : "the old one left as " + aside) +
                          "; tried again at the next load");
                 return;
             }
 
+            File.Delete(aside);
             bool back = ours || api.Select(previous);
-            lean.value = true;
+            update.value = true;
             SettingsXml.SaveNow();
 
-            Log.Msg("profiles: Volumetric Weather: 0.1.0's '" + Profile + "' renamed '" + renamed + "'; '" + Profile +
-                    "' made again from \"(new defaults)\" with only the brightness rows" +
+            Log.Msg("profiles: Volumetric Weather: '" + Profile + "' made again (0.1.2) from \"(new defaults)\" with the look rows, " +
+                    "written over the one there" +
                     (kept != null ? "; the unsaved look kept as '" + kept + "'" : "") +
                     (ours ? "; it is the pick now"
                         : back ? "; '" + previous + "' picked again, as the player had it"
                         : "; '" + previous + "' could NOT be picked again (see its log): the sky is on '" + Profile + "'") +
                     ". Done once: never again.");
         }
-
         /// <summary>Step 1: the sky as it is saved as "Before Light and Shade" (a number after it if taken). False: nothing changed.</summary>
         private static bool Keep(Api api, string mod, out string kept)
         {
@@ -321,56 +343,23 @@ namespace RealLight
 
         private const string RealGlassResource = "RealLight.Resources.RealGlass-RealLight.xml";
 
-        /// <summary>
-        /// A "Light and Shade.xml" Light and Shade wrote (an earlier try whose pick failed): Real Glass's byte for byte; Volumetric
-        /// Weather's with every brightness row at Light and Shade's value, or 0.1.0's file.
-        /// </summary>
-        private static bool IsOurs(string path, bool weather)
+        /// <summary>A Real Glass "Light and Shade.xml" Light and Shade wrote (an earlier try whose pick failed): byte for byte.</summary>
+        private static bool IsOurs(string path)
         {
-            if (!weather)
+            byte[] ours = Resource(RealGlassResource), there = File.ReadAllBytes(path);
+            if (ours.Length != there.Length)
+                return false;
+            for (int i = 0; i < ours.Length; i++)
             {
-                byte[] ours = Resource(RealGlassResource), there = File.ReadAllBytes(path);
-                if (ours.Length != there.Length)
-                    return false;
-                for (int i = 0; i < ours.Length; i++)
-                {
-                    if (ours[i] != there[i])
-                        return false;
-                }
-
-                return true;
-            }
-
-            if (Is010(path))
-                return true;
-
-            string text = File.ReadAllText(path);
-            for (int i = 0; i < WeatherBrightness.GetLength(0); i++)
-            {
-                string name = WeatherBrightness[i, 0];
-                if (text.IndexOf("<" + name + ">" + WeatherBrightness[i, 1] + "</" + name + ">", StringComparison.Ordinal) < 0)
+                if (ours[i] != there[i])
                     return false;
             }
 
             return true;
         }
-
-        /// <summary>The file is 0.1.0's Volumetric Weather profile, byte for byte.</summary>
-        private static bool Is010(string path)
-        {
-            byte[] bytes = File.ReadAllBytes(path);
-            if (bytes.Length != 22526)
-                return false;
-
-            byte[] hash;
-            using (SHA256 sha = SHA256.Create())
-                hash = sha.ComputeHash(bytes);
-            return string.Equals(BitConverter.ToString(hash).Replace("-", ""), Profile010Sha256, StringComparison.OrdinalIgnoreCase);
-        }
-
         /// <summary>
         /// "(new defaults)" is the pick already: saved as "Light and Shade" (VW's own Add, so every row is the installed
-        /// version's default in its own format), the brightness rows written in, picked again (Select reads the file anew).
+        /// version's default in its own format), the look rows written in, picked again (Select reads the file anew).
         /// </summary>
         private static bool MakeWeather(Api api, string path)
         {
@@ -387,18 +376,18 @@ namespace RealLight
             text = SetRows(text, missing, ref set);
 
             File.WriteAllText(path, text, new UTF8Encoding(false));
-            Log.Msg("profiles: Volumetric Weather: '" + Profile + "' = \"(new defaults)\" + " + set + " brightness rows" +
+            Log.Msg("profiles: Volumetric Weather: '" + Profile + "' = \"(new defaults)\" + " + set + " look rows" +
                     (missing.Count > 0 ? " (not in this version: " + string.Join(", ", missing.ToArray()) + ")" : ""));
 
             return api.Select(Profile);
         }
 
-        /// <summary>Each brightness row's element in a VW profile's text set to Light and Shade's value (pure).</summary>
+        /// <summary>Each look row's element in a VW profile's text set to Light and Shade's value (pure).</summary>
         internal static string SetRows(string text, List<string> missing, ref int set)
         {
-            for (int i = 0; i < WeatherBrightness.GetLength(0); i++)
+            for (int i = 0; i < WeatherLook.GetLength(0); i++)
             {
-                string name = WeatherBrightness[i, 0];
+                string name = WeatherLook[i, 0];
                 var element = new Regex("<" + name + ">[^<]*</" + name + ">");
                 if (!element.IsMatch(text))
                 {
@@ -406,7 +395,7 @@ namespace RealLight
                     continue;
                 }
 
-                text = element.Replace(text, "<" + name + ">" + WeatherBrightness[i, 1] + "</" + name + ">", 1);
+                text = element.Replace(text, "<" + name + ">" + WeatherLook[i, 1] + "</" + name + ">", 1);
                 set++;
             }
 

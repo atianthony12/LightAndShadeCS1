@@ -380,7 +380,10 @@ foreach ($v in 'point', 'spot', 'pointfar') {
     $far = $v -eq 'pointfar'
     # 2026-12-06: a fourth caster, a palm's trunk drawn as the game draws trees, adds its own thickness halo from 75 m (a solid caster now):
     # without it 4.6%, with it 6.4% (10.3% before it was a caster: its pixels then darkened the ground behind them).
-    $litMost = if ($far) { 0.94 } else { 0.97 }; $falseMost = if ($far) { 0.07 } else { 0.05 }; $inMost = if ($far) { 0.8 } else { 0.5 }
+    # 2026-12-09: the wide walk's start and disc are white noise (Lamps.shader LampNoise, picked in game over R1 / R2: the
+    # anti-aliasing smooths it far better there). One frame's false share from 75 m 6.4% -> 7.1%; averaged over 8 frames
+    # 10.0% -> 9.7%: the one-frame limit 8%.
+    $litMost = if ($far) { 0.94 } else { 0.97 }; $falseMost = if ($far) { 0.08 } else { 0.05 }; $inMost = if ($far) { 0.8 } else { 0.5 }
     Check ("street lamps at 100%, $v view: the lit ground kept (mean {0:P0}+, under {1:P0} of it darkened over 10%), the casters' shadows found (inside under {2:P0}), under the head lit (90%+)" -f $litMost, $falseMost, $inMost) `
         ($f.Lit -ge $litMost -and $f.False -lt $falseMost -and $f.In -lt $inMost -and $f.Under -ge 0.9 -and -not $f.Stale) ("lit {0:F3} false {1:P1} inside {2:F3} under {3:F3}" -f $f.Lit, $f.False, $f.In, $f.Under)
 }

@@ -39,6 +39,19 @@ CGINCLUDE
 	sampler2D_float _CameraDepthTexture;
 	sampler2D _CameraNormalsTexture;
 	sampler2D _RLSunMask;      // the sun's screen-space shadow mask (white: none drawn)
+	// The sun's cookie (2026-12-09, the author: "the sun glints should be blocked by the Volumetric clouds"): Volumetric
+	// Weather's cloud shadows are the sun's cookie, which Unity applies only in the lighting pass; this layer's glints are
+	// added after it, so they read it here (MaterialLayer.SetCookie): world -> its uv, its alpha as Unity reads a directional
+	// cookie; _RLMatCookieOn 0 (no cookie): white, today's values.
+	sampler2D _RLMatCookie;
+	float4x4 _RLMatCookieMatrix;
+	float _RLMatCookieOn;
+
+	float SunCookie(float3 wpos)
+	{
+		float c = tex2Dlod(_RLMatCookie, float4(mul(_RLMatCookieMatrix, float4(wpos, 1.0)).xy, 0.0, 0.0)).a;
+		return lerp(1.0, saturate(c), saturate(_RLMatCookieOn));
+	}
 	sampler2D _RLIndirectRaw;  // the shade by pixel's result, a: the open share (white: none drawn)
 	sampler2D _RLBentRaw;      // the shade by pixel's bent normal (world; zero where none is drawn)
 	float4 _RLBent;            // x: the bent normal's share (0: the specular occlusion is Lagarde's)
@@ -466,6 +479,7 @@ CGINCLUDE
 		float mask = tex2Dlod(_RLSunMask, float4(uv, 0.0, 0.0)).r;
 		float leak = saturate(_RLMatSun.w);
 		float lit = leak < 0.999 ? saturate((mask - leak) / max(1.0 - leak, 0.001)) : saturate(mask);
+		lit *= SunCookie(wpos);
 		// Leaves keep a small share of it (Materials.GlintKeep): the whole one washed the trees' green out.
 		float treeKeep = IsTree(uv) ? saturate(_RLMatGround.w) : 1.0;
 		// The back-scatter lobe at its own reflectance and roughness, the metal's too (not x its F0 of 1).
@@ -540,6 +554,7 @@ CGINCLUDE
 		float mask = tex2Dlod(_RLSunMask, float4(uv, 0.0, 0.0)).r;
 		float leak = saturate(_RLMatSun.w);
 		float lit = leak < 0.999 ? saturate((mask - leak) / max(1.0 - leak, 0.001)) : saturate(mask);
+		lit *= SunCookie(wpos);
 
 		float3 c = tex2Dlod(_RLMatPicture, float4(uv, 0.0, 0.0)).rgb;
 		float t = saturate(((c.g - max(c.r, c.b)) / max(c.g, 1e-5) - GRASS_FROM) / (GRASS_FULL - GRASS_FROM));

@@ -262,6 +262,15 @@ namespace RealLight.Lighting
         private TonePass _tone;
         private bool _toneOn, _wantTone;
         private double _toneStrength = 1.0, _toneColour = 1.0, _definition = 1.0, _definitionNow, _definitionTrees, _duskTone;
+
+        // The Quick settings' grade (Lighting/Grade.cs), drawn at the end of the tone pass: it keeps the pass on (by night too,
+        // the tone switched off too) while not neutral. And their anti-aliasing switch.
+        private double _gradeContrast = 1.0, _gradeGamma = 1.0, _gradeSaturation = 1.0, _gradeWarmth;
+        private int _aaMode = Settings.AaTemporal;
+        private double _aaMotion;
+
+        // The Quick settings' sun (Settings.SunIntensity): x the drawn sun's light, with ClearSun's share.
+        private double _sunIntensity = 1.0;
         private bool _sharpen = true;
         private double _sharpenStrength = Settings.Defaults.SharpeningStrength;
         private GlarePass _glare;
@@ -317,6 +326,9 @@ namespace RealLight.Lighting
         private bool _byPixelOn;
         private double _byPixelStrength = Settings.Defaults.MaterialPixelStrength;
         private double _relief = Settings.Defaults.MaterialRelief;
+        // The relief's gates (2026-12-09, hidden settings for the author's A/B): what PortedMaterials was last given by this
+        // city's controller; null until the first read, so each city pushes them once.
+        private string _reliefGates;
         // Screen-space reflections (2026-12-02): the row, what the layer was given, and whether the log said it lacks the history.
         private double _screenReflections = Settings.Defaults.MaterialScreenReflections, _traceGiven;
         private bool _traceNoHistory;
@@ -935,7 +947,10 @@ namespace RealLight.Lighting
                 _inputs.GiveBack();
                 _lumina.GiveBack();
                 if (_taa != null)
+                {
                     _taa.Detach();
+                    _taa.GiveBackGame();
+                }
                 _stack.GiveBack();
                 _textures.GiveBack();
             }
@@ -1069,13 +1084,14 @@ namespace RealLight.Lighting
                 _gameNoonSun = SunCurve.GameNoon(Of(game.m_LightColor.Evaluate(0.5f)), game.m_Exposure, game.m_SunIntensity,
                                                  game.m_Latitude, _linearIntensity).Luminance;
                 _sunFactor = SunCurve.Factor(_table, game.sunDir.y, _gameSun.Luminance, SunCurve.NoonDirY(game.m_Latitude), _gameNoonSun, _lowSun);
-                _drawnSun = SunCurve.Sun(_table, game.sunDir.y, _gameSun, _sunFactor, true) * _clearShare;
+                _drawnSun = SunCurve.Sun(_table, game.sunDir.y, _gameSun, _sunFactor, true) * (_clearShare * _sunIntensity);
                 SetLight(sun, _drawnSun, moon);
                 LogNoonSun(game);
             }
-            else if (!_takeSun && _gameSun.Luminance > 1e-6 && Math.Abs(_clearShare - 1.0) > 1e-4)
+            else if (!_takeSun && _gameSun.Luminance > 1e-6 && Math.Abs(_clearShare * _sunIntensity - 1.0) > 1e-4)
             {
-                _drawnSun = _gameSun * _clearShare;
+                // The Quick settings' sun intensity counts here too, so it acts with the sun's curve switched off.
+                _drawnSun = _gameSun * (_clearShare * _sunIntensity);
                 SetLight(sun, _drawnSun, moon);
             }
 
@@ -1750,6 +1766,29 @@ namespace RealLight.Lighting
 
         private bool _loggedSnow;
 
+        /// <summary>
+        /// The relief's gates from their hidden settings (no row: the author edits LightAndShade.xml while playing) into
+        /// PortedMaterials, at this city's first read and whenever one moved; one log line each time.
+        /// </summary>
+        private void TakeReliefGates()
+        {
+            float ownGate = (float)Value(Settings.ReliefOwnGate, Settings.Defaults.ReliefOwnGate);
+            float ownFrom = (float)Value(Settings.ReliefOwnFrom, Settings.Defaults.ReliefOwnFrom);
+            float ownTo = (float)Value(Settings.ReliefOwnTo, Settings.Defaults.ReliefOwnTo);
+            float litGate = (float)Value(Settings.ReliefLitGate, Settings.Defaults.ReliefLitGate);
+            bool debug = Settings.ReliefDebug != null ? Settings.ReliefDebug.value : Settings.Defaults.ReliefDebug;
+
+            System.Globalization.CultureInfo ic = System.Globalization.CultureInfo.InvariantCulture;
+            string line = "own normal map " + ownGate.ToString("0.00", ic) + " from tilt " + ownFrom.ToString("0.00", ic) + " to " +
+                          ownTo.ToString("0.00", ic) + ", lit areas " + litGate.ToString("0.00", ic) + ", debug tint " + (debug ? "ON" : "off");
+            if (line == _reliefGates)
+                return;
+
+            _reliefGates = line;
+            PortedMaterials.SetReliefGates(ownGate, ownFrom, ownTo, litGate, debug);
+            Log.Msg("materials: the relief's gates: " + line);
+        }
+
         private void ReadSettings()
         {
             _dirty = false;
@@ -1807,6 +1846,13 @@ namespace RealLight.Lighting
             _toneOn = Settings.Tone == null || Settings.Tone.value;
             _toneStrength = Value(Settings.ToneStrength, Settings.Defaults.ToneStrength);
             _toneColour = Value(Settings.ToneColour, Settings.Defaults.ToneColour);
+            _gradeContrast = Math.Max(0.5, Math.Min(1.5, Value(Settings.PictureContrast, Settings.Defaults.PictureContrast)));
+            _gradeGamma = Math.Max(0.5, Math.Min(2.0, Value(Settings.PictureGamma, Settings.Defaults.PictureGamma)));
+            _gradeSaturation = Math.Max(0.0, Math.Min(2.0, Value(Settings.PictureSaturation, Settings.Defaults.PictureSaturation)));
+            _gradeWarmth = Math.Max(-1.0, Math.Min(1.0, Value(Settings.PictureWarmth, Settings.Defaults.PictureWarmth)));
+            _aaMode = Settings.AntialiasingMode != null ? Settings.AntialiasingMode.value : Settings.AaTemporal;
+            _aaMotion = Value(Settings.AntialiasingMotion, Settings.Defaults.AntialiasingMotion);
+            _sunIntensity = Math.Max(0.25, Math.Min(2.0, Value(Settings.SunIntensity, Settings.Defaults.SunIntensity)));
             _duskToneRow = Value(Settings.DuskTone, Settings.Defaults.DuskTone);
             _duskTone = BlueHour.DuskTone(_duskToneRow, _blueHour, _blueWeight);
             // The violet sky: the NightSky row's (the night's colours, all night) or, with that row at 0, the blue hour's
@@ -1851,6 +1897,7 @@ namespace RealLight.Lighting
             _byPixelOn = Settings.MaterialsByPixel != null && Settings.MaterialsByPixel.value;
             _byPixelStrength = Value(Settings.MaterialPixelStrength, Settings.Defaults.MaterialPixelStrength);
             _relief = Value(Settings.MaterialRelief, Settings.Defaults.MaterialRelief);
+            TakeReliefGates();
             _screenReflections = Value(Settings.MaterialScreenReflections, Settings.Defaults.MaterialScreenReflections);
             _takeSky =Settings.TakeSky == null || Settings.TakeSky.value;
             _skyAtSunset = Settings.SkyAtSunset == null || Settings.SkyAtSunset.value;
@@ -2141,8 +2188,10 @@ namespace RealLight.Lighting
                 bool lightOn = (Settings.LightEnabled == null || Settings.LightEnabled.value) && !_failed;
                 _stack.Hold(main, _ownAa && lightOn, _ownEffects && lightOn);
 
+                // The Post-FX tab's two rows (2026-12-09): read on every tick, applied again when they move (at most twice a second).
                 if (_ownTextures && lightOn)
-                    _textures.Hold();
+                    _textures.Hold(Settings.TextureAniso != null ? Settings.TextureAniso.value : Settings.Defaults.TextureAniso,
+                                   Settings.TextureMipBias != null ? Settings.TextureMipBias.value : Settings.Defaults.TextureMipBias);
                 else
                     _textures.GiveBack();
 
@@ -2156,13 +2205,23 @@ namespace RealLight.Lighting
 
                 if (_taa != null)
                 {
-                    if (_ownAa && lightOn)
+                    // The Quick settings' anti-aliasing: ours (the game's SMAA held off by it), the game's own, or none (the
+                    // SMAA held off with ours detached). One holder of the SMAA at a time: the other lets go first.
+                    if (_ownAa && lightOn && _aaMode == Settings.AaTemporal)
                     {
+                        _taa.GiveBackGame();
                         _taa.Sharpen(_sharpen, _sharpenStrength);
+                        _taa.Motion(_aaMotion);
                         _taa.Attach(main);
                     }
                     else
+                    {
                         _taa.Detach();
+                        if (_ownAa && lightOn && _aaMode == Settings.AaOff)
+                            _taa.HoldGameOnly(main);
+                        else
+                            _taa.GiveBackGame();
+                    }
                 }
 
                 // The camera work (2026-11-06): the lens's image pass after the anti-aliasing, before the tone
@@ -2489,7 +2548,7 @@ namespace RealLight.Lighting
                    ", shadows " + (_shadows.Taken ? "held" : "not held") +
                    ", fog " + (_gameFog.OwnRows ? "held" : "not held") +
                    ", textures " + (_textures.Held ? _textures.Count + " held" : "not held") +
-                   ", anti-aliasing " + (_taa == null ? "no shader" : _taa.Attached ? "Light and Shade's on " + _taa.Where + ", " + _taa.SharpenLine : "not Light and Shade's") +
+                   ", anti-aliasing " + (_taa == null ? "no shader" : _taa.Attached ? "Light and Shade's on " + _taa.Where + ", " + _taa.SharpenLine : _aaMode == Settings.AaOff ? "none (Quick settings)" : _aaMode == Settings.AaGame ? "the game's (Quick settings)" : "not Light and Shade's") +
                    ", camera work " + (_lens != null && _lens.Attached ? _lens.Line : "none") +
                    (_lensHost != null && _lensHost.Attached ? ", lens " + _lensShape.Describe() : "") +
                    (_starsShare > 0.0 || _dirtShare > 0.0 ? ", glare stars " + (_starsShare * 100.0).ToString("F0") + "% (" + _blades + " blades), dirt " + (_dirtShare * 100.0).ToString("F0") + "%" : "") +
@@ -2592,7 +2651,10 @@ namespace RealLight.Lighting
                 _duskTone = duskTone;
                 _toneElevation = double.NaN;
             }
-            if (_tone == null || (!_toneOn && _definitionNow <= 0.0))
+            bool graded = !Grade.IsNeutral(_gradeContrast, _gradeGamma, _gradeSaturation, _gradeWarmth);
+            if (_tone != null)
+                _tone.SetGrade(_gradeContrast, _gradeGamma, _gradeSaturation, _gradeWarmth);
+            if (_tone == null || (!_toneOn && _definitionNow <= 0.0 && !graded))
             {
                 _wantTone = false;
                 return;
@@ -2610,7 +2672,7 @@ namespace RealLight.Lighting
             }
 
             _tone.SetDefinition(_definitionNow, _definitionTrees);
-            _wantTone = !Tone.IsIdentity(_toneTable) || _definitionNow > 0.0 || _groundTable != null;
+            _wantTone = !Tone.IsIdentity(_toneTable) || _definitionNow > 0.0 || _groundTable != null || graded;
         }
 
         /// <summary>The tone as it stands: its contrasts round code 130 at this height and its grade.</summary>
@@ -2618,7 +2680,8 @@ namespace RealLight.Lighting
         {
             if (_tone == null)
                 return "tone: no shader";
-            string definition = "; definition " + (_definitionNow * 100).ToString("F0") + "% (set " + (_definition * 100).ToString("F0") + "%, on trees " + (_definitionTrees * 100).ToString("F0") + "%)";
+            string definition = "; definition " + (_definitionNow * 100).ToString("F0") + "% (set " + (_definition * 100).ToString("F0") + "%, on trees " + (_definitionTrees * 100).ToString("F0") + "%)" +
+                                "; Quick settings' grade " + Grade.Line(_gradeContrast, _gradeGamma, _gradeSaturation, _gradeWarmth);
             if (!_toneOn)
                 return "tone: switch off" + definition;
             if (double.IsNaN(_toneElevation))
@@ -3151,7 +3214,7 @@ namespace RealLight.Lighting
 
             return "sun's curve: x" + _sunFactor.ToString("F2") + " the game's (at least " + (_lowSun * 100).ToString("F0") + "%; its noon lum " +
                    _gameNoonSun.ToString("F2") + "), x" + _clearShare.ToString("F2") + " under this sky (clear " + (_clearSun * 100).ToString("F0") +
-                   "%) = lum " + _drawnSun.Luminance.ToString("F2") + ", R/G B/G " + Chroma(_drawnSun) +
+                   "%), x" + _sunIntensity.ToString("F2") + " Quick settings' sun intensity = lum " + _drawnSun.Luminance.ToString("F2") + ", R/G B/G " + Chroma(_drawnSun) +
                    " (game " + Chroma(_gameSun) + ")";
         }
 

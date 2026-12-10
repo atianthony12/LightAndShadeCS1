@@ -414,9 +414,12 @@ UnrealBench/Binaries/
 UnrealBench/Config/DefaultInput.ini
 UnityProject/lamp-input.txt
 UnityProject/lamp-output.txt
+UnityProject/lamp-taa-*.png
 UnityProject/cube-test-input.txt
 UnityProject/motion-output.txt
 UnityProject/glare-test-input.txt
 UnityProject/material-test-output.txt
 UnityProject/ground-glint-test-output.txt
 UnityProject/prop-instance-test-output.txt
+UnityProject/shadow-jitter-output.txt
+UnityProject/jitter-timing-output.txt

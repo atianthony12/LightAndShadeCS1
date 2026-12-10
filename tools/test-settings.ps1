@@ -242,68 +242,154 @@ foreach ($b in $blocks) {
 Check "every slider default is inside its slider ($checked rows)" ($bad -join "; ") ""
 
 # ---- the looks (UI\LookPresets.cs) -----------------------------------------------------------
-# LookPresets.Current() needs the game's settings files, so it is read from the source: every entry's
-# Natural value is that row's own default (so a fresh install -- every row at its default -- matches
-# Natural, the first look Current() tries), every look's value inside the row's slider, and Cinematic
-# (2026-11-19) listed after Real and before Custom.
+# A LOOK IS EVERY LIGHT ROW (0.1.2): LookPresets.Owns = a row a player's preset holds (the Lighting, Atmosphere and Post-FX
+# tabs, not held, not the master switch, not Look/Performance) that the quality tier does not set (UI\Presets.cs), plus the
+# look's rows with no UI (HiddenRows). Natural's value = the row's default (built from the catalog: a fresh install is
+# Natural); Cinematic's = Natural's but for CinematicRows. Owns runs on the catalog in game; here the same rule is read
+# from the sources, so the counts and the one-owner rule are checked without the game.
 $looks = Get-Content (Join-Path $root "UI\LookPresets.cs") -Raw
+$presetsSource = Get-Content (Join-Path $root "UI\Presets.cs") -Raw
+$scopeType = $asm.GetType('RealLight.Scope', $true)
+$tierRows = @([regex]::Matches($presetsSource, '(?:Switch\(Settings\.|Int = Settings\.)(\w+)') | ForEach-Object { $_.Groups[1].Value })
+$hiddenRows = @([regex]::Matches(([regex]::Match($looks, 'IEnumerable<FloatSetting> HiddenRows[\s\S]*?\n        \}').Value), 'yield return Settings\.(\w+);') | ForEach-Object { $_.Groups[1].Value })
 $ranges = @{}
+$lookRows = @(); $tierShown = @(); $blockNames = @{}
 foreach ($b in $blocks) {
     $b = $b.Substring(0, $b.IndexOf('});'))
-    if ($b -match 'Float = Settings\.(\w+),' -and $b -match 'Min = (-?[\d.]+)f, Max = (-?[\d.]+)f') {
-        $n = ([regex]::Match($b, 'Float = Settings\.(\w+),')).Groups[1].Value
-        $m = [regex]::Match($b, 'Min = (-?[\d.]+)f, Max = (-?[\d.]+)f')
-        $ranges[$n] = @([double]$m.Groups[1].Value, [double]$m.Groups[2].Value, ($b -match 'Kind = RowKind\.Percent'))
+    $m = [regex]::Match($b, '(Float|Bool|Int) = Settings\.(\w+),')
+    if (-not $m.Success) { continue }
+    $n = $m.Groups[2].Value
+    if ($b -match 'Min = (-?[\d.]+)f, Max = (-?[\d.]+)f') {
+        $r = [regex]::Match($b, 'Min = (-?[\d.]+)f, Max = (-?[\d.]+)f')
+        $ranges[$n] = @([double]$r.Groups[1].Value, [double]$r.Groups[2].Value, ($b -match 'Kind = RowKind\.Percent'))
     }
+    $panel = [regex]::Match($b, 'Panel = PanelPage\.(\w+)').Groups[1].Value
+    $held = $false
+    $h = [regex]::Match($b, 'Held = (!?)Scope\.(\w+)')
+    if ($h.Success) { $v = [bool]$scopeType.GetField($h.Groups[2].Value).GetValue($null); $held = if ($h.Groups[1].Value -eq '!') { -not $v } else { $v } }
+    elseif ($b -match 'Held = true') { $held = $true }
+    $master = $b -match 'Master = true'
+    if ($blockNames.ContainsKey($n)) { continue }
+    $blockNames[$n] = 1
+    # 'Presets' = the Quick settings tab's rows (2026-12-09: the profiles hold them; its Profile bar has no setting, Performance is the tier).
+    $covered = (@('Light', 'Sky', 'Picture', 'Presets') -contains $panel) -and -not $held -and -not $master -and $n -ne 'Look' -and $n -ne 'Performance'
+    $hidden = ($panel -eq '') -and ($hiddenRows -contains $n) -and ($b -notmatch 'Options = OptionsPage\.') -and -not $held
+    if ($tierRows -contains $n) { if ($covered) { $tierShown += $n }; continue }
+    if ($covered -or $hidden) { $lookRows += $n }
 }
+Write-Host "      look rows ($($lookRows.Count)): $($lookRows -join ' ')"
+Check "the quality tier's rows (10: TextureAniso since 2026-12-09) are all shown on the light tabs and none is a look's" ("" + $tierRows.Count + " " + $tierShown.Count + " " + @($tierRows | Where-Object { $lookRows -contains $_ }).Count) "10 10 0"
+Check "the five hidden look rows are the looks' (NightSky, BlueHour, SkyStyle, SunShafts, LightStyle)" (($hiddenRows | Where-Object { $lookRows -contains $_ }) -join ' ') "NightSky BlueHour SkyStyle SunShafts LightStyle"
+Check "Specular BRDF's rows are the look's (the author's example, 0.1.2): MaterialRoughness, MaterialGroundGlint, GlintBack" `
+    ((@('MaterialRoughness', 'MaterialGroundGlint', 'GlintBack', 'Materials') | ForEach-Object { if ($lookRows -contains $_) { 'look' } elseif ($tierRows -contains $_) { 'tier' } else { 'none' } }) -join ' ') "look look look tier"
+Check "the master switch, the Camera / Performance / Unlock tabs and held rows are no look's" `
+    ((@('LightEnabled', 'CamDof', 'RealisticCamera', 'ZoomPopup', 'GpuTrees', 'StutterProbe', 'RenderItLight', 'ShadowStrength', 'Contrast') | Where-Object { $lookRows -contains $_ }) -join ' ') ""
+Check "a look owns over 100 rows (24 before 0.1.2)" ($lookRows.Count -gt 100) $true
+Check "the Quick settings' rows are the looks' (the profiles hold them, 2026-12-09)" `
+    ((@('SunIntensity', 'PictureGamma', 'PictureContrast', 'PictureSaturation', 'PictureWarmth', 'AntialiasingMode', 'AntialiasingMotion', 'Sharpening', 'SharpeningStrength') |
+        ForEach-Object { if ($lookRows -contains $_) { 'look' } else { 'none' } }) -join ' ') "look look look look look look look look look"
+
+# ---- the quality tiers (UI\Presets.cs) -----------------------------------------------------------
+# Four tiers since 2026-12-09 (Low 0, Medium 4, High 2, Ultra 5; 1 the retired Medium, never reused), the table read from the
+# source: High must be every row's default (Natural + High = every default), each tier a step up from the one before it.
+$tierTable = @{}
+foreach ($m in [regex]::Matches($presetsSource, 'Switch\(Settings\.(\w+),\s*(true|false),\s*(true|false),\s*(true|false),\s*(true|false)\)')) {
+    $tierTable[$m.Groups[1].Value] = @(2..5 | ForEach-Object { if ($m.Groups[$_].Value -eq 'true') { 1 } else { 0 } })
+}
+foreach ($m in [regex]::Matches($presetsSource, 'Int = Settings\.(\w+), Values = new\[\] \{([^}]*)\}')) {
+    $tierTable[$m.Groups[1].Value] = @($m.Groups[2].Value.Split(',') | ForEach-Object {
+        $v = $_.Trim(); if ($v -match '^Settings\.(\w+)$') { [int]$settings.GetField($Matches[1]).GetValue($null) } else { [int]$v } })
+}
+$want = [ordered]@{
+    ShadeByPixel = '0 1 1 1'; ShadeByPixelSize = "$($settings::PixelSizeHalf) $($settings::PixelSizeHalf) $($settings::PixelSizeHalf) $($settings::PixelSizeFull)"
+    ContactShadows = '0 1 1 1'; LampShadows = '0 0 1 1'; CityShadows = '0 1 1 1'; CityShafts = '0 0 1 1'; Glare = '0 1 1 1'
+    Materials = '0 1 1 1'; MaterialsByPixel = '0 0 1 1'; TextureAniso = '4 8 16 16'
+}
+Check "the tier table, Low Medium High Ultra, row by row (the brief's 2026-12-09)" `
+    ((@($want.Keys | ForEach-Object { "$_=" + ($tierTable[$_] -join ' ') })) -join '; ') ((@($want.Keys | ForEach-Object { "$_=" + $want[$_] })) -join '; ')
+Check "no other row in a tier (CascadeTransition, HeadlightShadows, MaterialScreenReflections, ShadowQuality, ShadowBudget... are the player's)" `
+    ((@($tierTable.Keys | Where-Object { -not $want.Contains($_) }) | Sort-Object) -join ' ') ""
+$notDefault = @()
+foreach ($n in $tierTable.Keys) {
+    $d = Default $n
+    $dv = if ($d -is [bool]) { if ($d) { 1 } else { 0 } } else { [int]$d }
+    if ($tierTable[$n][2] -ne $dv) { $notDefault += "$n High $($tierTable[$n][2]) default $dv" }
+}
+Check "High is every tier row's default (Natural + High = every default)" ($notDefault -join '; ') ""
+$stepDown = @()
+foreach ($n in $tierTable.Keys) { $v = $tierTable[$n]; if ($n -ne 'ShadeByPixelSize') { for ($i = 1; $i -lt 4; $i++) { if ($v[$i] -lt $v[$i - 1]) { $stepDown += $n } } } }
+Check "every tier has at least what the one below it has (the size row aside: Full = 0 is the larger)" ($stepDown -join ' ') ""
+Check "the tiers' numbers: Low 0, Medium 4, High 2, Custom 3, Ultra 5 (1 retired, never reused)" `
+    ("" + $settings::PresetLow + " " + $settings::PresetMedium + " " + $settings::PresetHigh + " " + $settings::PresetCustom + " " + $settings::PresetUltra + " " + $settings::PresetMediumRetired) "0 4 2 3 5 1"
+$qualityChoice = [regex]::Match($catalog, 'Int = Settings\.Performance,[\s\S]*?ChoiceValues = new\[\] \{([^}]*)\}').Groups[1].Value -replace '\s+', ''
+$baseChoice = [regex]::Match($catalog, 'Int = Settings\.PerformanceBase,[\s\S]*?ChoiceValues = new\[\] \{([^}]*)\}').Groups[1].Value -replace '\s+', ''
+$qualityHidden = [regex]::Match($catalog, 'Int = Settings\.Performance,[\s\S]*?HiddenChoiceValues = new\[\] \{([^}]*)\}').Groups[1].Value -replace '\s+', ''
+Check "the Quality row shows Low, Medium, High, Custom, Ultra hidden (2026-12-10); the hidden PerformanceBase row takes every tier (a number not listed is refused at a load)" `
+    ("$qualityChoice | $qualityHidden | $baseChoice") "Settings.PresetLow,Settings.PresetMedium,Settings.PresetHigh,Settings.PresetCustom | Settings.PresetUltra | Settings.PresetLow,Settings.PresetMedium,Settings.PresetHigh,Settings.PresetUltra"
+$tierType = $asm.GetType('RealLight.UI.Presets', $true)
+function Closest([int[]]$counts) { return $tierType::PickClosest([System.Collections.Generic.List[int]]$counts) }
+Check "the closest tier: the most rows wins (Low, Medium, High, Ultra counts)" ("" + (Closest @(10, 3, 1, 0)) + " " + (Closest @(2, 9, 4, 3)) + " " + (Closest @(0, 3, 8, 9))) "0 4 5"
+Check "a tie goes to High, never Ultra (High = Ultra, all equal); Medium before Low; Low before Ultra" `
+    ("" + (Closest @(0, 0, 9, 9)) + " " + (Closest @(5, 5, 5, 5)) + " " + (Closest @(7, 7, 2, 2)) + " " + (Closest @(7, 2, 2, 7))) "2 2 4 0"
+# A file written before a tier row existed (TextureAniso, 2026-12-09) takes the stored tier's value (Presets.FromTier, called by
+# SettingsXml.Apply through FillMissingFromTier), so a Low player stays Low, not Custom.
+function FromTier([int]$tier, [string[]]$absent) {
+    $names = New-Object 'System.Collections.Generic.List[string]'; $names.Add('ShadeByPixel'); $names.Add('TextureAniso')
+    $vals = New-Object 'System.Collections.Generic.List[int[]]'; $vals.Add([int[]]@(0, 1, 1, 1)); $vals.Add([int[]]@(4, 8, 16, 16))
+    $set = New-Object 'System.Collections.Generic.HashSet[string]'; foreach ($x in $absent) { [void]$set.Add($x) }
+    return (@($tierType::FromTier($tier, $names, $vals, $set) | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ' ')
+}
+Check "a file with Performance Low / Medium / High / Ultra and no TextureAniso: 4 / 8 / 16 / 16" `
+    ((@($settings::PresetLow, $settings::PresetMedium, $settings::PresetHigh, $settings::PresetUltra) | ForEach-Object { FromTier $_ @('TextureAniso') }) -join ', ') "TextureAniso=4, TextureAniso=8, TextureAniso=16, TextureAniso=16"
+Check "Custom, the retired Medium (1) or an unknown number fill nothing; a row the file holds is kept as written" `
+    ("" + (FromTier $settings::PresetCustom @('TextureAniso')) + "|" + (FromTier 1 @('TextureAniso')) + "|" + (FromTier 99 @('TextureAniso')) + "|" + (FromTier $settings::PresetLow @())) "|||"
+$sx = Get-Content (Join-Path $root "SettingsXml.cs") -Raw
+Check "SettingsXml.Apply fills the missing tier rows (never for a profile), after the hidden look rows, before PerformanceBase's closest tier" `
+    ([regex]::IsMatch($sx, 'LookPresets\.FillHiddenFromLook\(result\.Missing\)[\s\S]*which == null \? Presets\.FillMissingFromTier\(result\.Missing\)[\s\S]*Settings\.PerformanceBase\.value = Presets\.Closest\(\)')) $true
+# The textures' rows (2026-12-09): the level a tier row, the bias a look's (Post-FX tab), both at today's values by default.
+Check "TextureAniso is the tier's, TextureMipBias a look's (profiles hold it)" `
+    ((@('TextureAniso', 'TextureMipBias') | ForEach-Object { if ($lookRows -contains $_) { 'look' } elseif ($tierRows -contains $_) { 'tier' } else { 'none' } }) -join ' ') "tier look"
+Check "the textures' defaults are the levels before the rows: 16x, mip bias -0.5" ("" + (Default 'TextureAniso') + " " + ([double][single](Default 'TextureMipBias'))) "16 -0.5"
+$anisoChoice = [regex]::Match($catalog, 'Int = Settings\.TextureAniso,[\s\S]*?ChoiceValues = new\[\] \{([^}]*)\}').Groups[1].Value -replace '\s+', ''
+Check "the anisotropic filtering row offers 1 (off), 2, 4, 8, 16" $anisoChoice "1,2,4,8,16"
+
 $cine = @{}
 foreach ($m in [regex]::Matches($looks, 'public const float (\w+) = (-?[\d.]+)f;')) { $cine[$m.Groups[1].Value] = [double]$m.Groups[2].Value }
-$bad = @(); $entries = 0
-foreach ($m in [regex]::Matches($looks, '(Slider|Same|CinematicOnly)\(Settings\.(\w+),\s*Settings\.Defaults\.(\w+)([^)]*)\)')) {
-    $row = $m.Groups[2].Value; $entries++
-    if ($m.Groups[3].Value -ne $row) { $bad += "$row's Natural is $($m.Groups[3].Value)'s default" }
+$cineRows = @{}
+$bad = @()
+foreach ($m in [regex]::Matches($looks, 'yield return Cinematic\(Settings\.(\w+),\s*([^)]*)\);')) {
+    $row = $m.Groups[1].Value; $v = $m.Groups[2].Value.Trim()
+    $value = if ($v -match '^Cine\.(\w+)$') { $cine[$Matches[1]] } else { [double]($v -replace 'f$', '') }
+    $cineRows[$row] = $value
+    if ($lookRows -notcontains $row) { $bad += "$row is no look's row" }
     $r = $ranges[$row]
-    if ($r -eq $null) { $bad += "$row (no slider)"; continue }
-    $values = @()
-    foreach ($v in ($m.Groups[4].Value -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })) {
-        if ($v -eq 'Keep') { continue }
-        if ($v -match '^Cine\.(\w+)$') { $values += $cine[$Matches[1]] } else { $values += [double]($v -replace 'f$', '') }
-    }
-    foreach ($v in $values) {
-        $shown = if ($r[2]) { $v * 100 } else { $v }
+    if ($r -ne $null) {
+        $shown = if ($r[2]) { $value * 100 } else { $value }
         if ($shown -lt $r[0] - 1e-4 -or $shown -gt $r[1] + 1e-4) { $bad += "$row $shown outside $($r[0])..$($r[1])" }
-    }
+    } elseif ($hiddenRows -notcontains $row) { $bad += "$row (no slider)" }
 }
-Check "every look entry's Natural is its row's default, every value inside its slider ($entries entries)" ($bad -join "; ") ""
+Check "every Cinematic value is a look row's, inside its slider ($($cineRows.Count) rows)" ($bad -join "; ") ""
+Check "Cinematic no longer keeps the visibility and the low sun as they were (both Natural's since 0.1.2)" ("" + $cineRows.ContainsKey('Visibility') + " " + $cineRows.ContainsKey('LowSun') + " " + ($looks -match 'Keep\b')) "False False False"
 Check "a fresh install's look is Natural" ([int](Default 'Look')) ([int]$settings::LookNatural)
 $choice = [regex]::Match($catalog, 'ChoiceValues = new\[\]\s*\{\s*Settings\.LookNatural[^}]*\}').Value -replace '\s+', ' '
 Check "the Look row lists Natural, Cinematic (8) and Custom only (the others retired 2026-11-22)" ("" + ($choice -match "{ Settings.LookNatural, Settings.LookCinematic, Settings.LookCustom }") + " " + $settings::LookCinematic) "True 8"
-# The violet night sky (2026-11-19): a row with no UI (no panel page, no options control: the sky's colour is no
-# setting), 0 by default; since the author's verdict on Cinematic's night (Natural's night, no violet) no look carries it:
-# every look puts its default back (Same).
+Check "Natural = the author's RL 1 (0.1.2): ground glint 15%, ground roughness 50%, stars 175%; back-scatter off (12-09)" `
+    ((@('MaterialGroundGlint', 'MaterialGroundRoughness', 'GlintBack', 'StarBrightness') | ForEach-Object { ([double][single](Default $_)).ToString('0.###', [Globalization.CultureInfo]::InvariantCulture) }) -join ' ') "0.15 0.5 0 1.75"
+# The violet night sky (2026-11-19): a row with no UI, 0 by default; no look carries it (Cinematic's night is Natural's).
 $nightSkyBlock = @($blocks | Where-Object { $_.Substring(0, $_.IndexOf('});')) -match 'Float = Settings\.NightSky,' })
 $nightSkyUi = if ($nightSkyBlock.Count -eq 1) { $nightSkyBlock[0].Substring(0, $nightSkyBlock[0].IndexOf('});')) -match 'Panel =' } else { $true }
-Check "the night sky: one row with no panel page, default 0, every look at its default (Same; 24 look entries)" `
-    ("" + $nightSkyBlock.Count + " " + $nightSkyUi + " " + [double][single](Default 'NightSky') + " " + ($looks -match 'Same\(Settings\.NightSky,') + " " + $entries) "1 False 0 True 24"
-# Cinematic's night is Natural's (2026-11-19) but for the night light's colour (50%, the author's night reference picture, the same
-# evening): every other night row the same in the Cinematic look as in Natural -- a look row at its default in both (Same, or
-# Cinematic's value = the default), or no look's row at all.
-$nightBad = @()
-foreach ($n in 'DuskTone', 'NightSky', 'NightAir', 'NightLevel', 'CityGlow') {
-    $em = [regex]::Match($looks, '(Slider|Same|CinematicOnly)\(Settings\.' + $n + ',\s*Settings\.Defaults\.' + $n + '([^)]*)\)')
-    if (-not $em.Success) { continue }
-    $vs = @($em.Groups[2].Value -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
-    $cineValue = if ($em.Groups[1].Value -eq 'Same') { [double][single](Default $n) } elseif ($vs.Count -gt 0) { $last = $vs[$vs.Count - 1]; if ($last -match '^Cine\.(\w+)$') { $cine[$Matches[1]] } elseif ($last -eq 'Keep') { [double]::NaN } else { [double]($last -replace 'f$', '') } } else { [double]::NaN }
-    if ([double]::IsNaN($cineValue) -or [Math]::Abs($cineValue - [double][single](Default $n)) -gt 1e-6) { $nightBad += "$n Cinematic $cineValue vs Natural $([double][single](Default $n))" }
-}
-Check "the Cinematic look's night rows are Natural's (DuskTone, NightSky, NightAir, NightLevel, CityGlow)" ($nightBad -join "; ") ""
-Check "the Cinematic look's night light colour is 50%, every other look's the default 0" (""+ ($looks -match 'CinematicOnly\(Settings\.NightColour,') + " " + $cine['NightColour'] + " " + [double][single](Default 'NightColour')) "True 0.5 0"
+Check "the night sky: one row with no panel page, default 0, a look row, Natural's in Cinematic too" `
+    ("" + $nightSkyBlock.Count + " " + $nightSkyUi + " " + [double][single](Default 'NightSky') + " " + ($lookRows -contains 'NightSky') + " " + $cineRows.ContainsKey('NightSky')) "1 False 0 True False"
+# Cinematic's night is Natural's (2026-11-19) but for the night light's colour (50%).
+Check "the Cinematic look's night rows are Natural's (DuskTone, NightSky, NightAir, NightLevel, CityGlow)" `
+    ((@('DuskTone', 'NightSky', 'NightAir', 'NightLevel', 'CityGlow') | Where-Object { $cineRows.ContainsKey($_) -or $lookRows -notcontains $_ }) -join ' ') ""
+Check "the Cinematic look's night light colour is 50%, Natural's the default 0" ("" + $cineRows['NightColour'] + " " + [double][single](Default 'NightColour')) "0.5 0"
 # Cinematic's blue hour (2026-11-19, Lighting/BlueHour.cs): a row with no UI, default 0, Cinematic's 1; its weight by the sun and the
 # values it draws.
 $blueBlock = @($blocks | Where-Object { $_.Substring(0, $_.IndexOf('});')) -match 'Float = Settings\.BlueHour,' })
 $blueUi = if ($blueBlock.Count -eq 1) { $blueBlock[0].Substring(0, $blueBlock[0].IndexOf('});')) -match 'Panel =' } else { $true }
 Check "the blue hour is Cinematic's alone: one row with no panel page, default 0, CinematicOnly at 1" `
-    ("" + $blueBlock.Count + " " + $blueUi + " " + [double][single](Default 'BlueHour') + " " + ($looks -match 'CinematicOnly\(Settings\.BlueHour,') + " " + $cine['BlueHour']) "1 False 0 True 1"
+    ("" + $blueBlock.Count + " " + $blueUi + " " + [double][single](Default 'BlueHour') + " " + $cineRows.ContainsKey('BlueHour') + " " + $cine['BlueHour']) "1 False 0 True 1"
 $blue = $asm.GetType('RealLight.Lighting.BlueHour', $true)
 Check "the blue hour's weight: whole at 5, 0 and -6 deg, half at -9, gone at -12 and under, 0 for NaN" ((@(5.0, 0.0, -6.0, -9.0, -12.0, -40.0, [double]::NaN) | ForEach-Object { $blue::Weight($_).ToString('0.###', [Globalization.CultureInfo]::InvariantCulture) }) -join ' ') "1 1 1 0.5 0 0 0"
 Check "Cinematic drawn: night light colour 100% / 75% / 50% at weight 1 / 0.5 / 0; dusk tone 100% / 50% / 0; strength 0 = the rows'" `
@@ -312,7 +398,7 @@ Check "Cinematic drawn: night light colour 100% / 75% / 50% at weight 1 / 0.5 / 
 $skyStyleBlock = @($blocks | Where-Object { $_.Substring(0, $_.IndexOf('});')) -match 'Float = Settings\.SkyStyle,' })
 $skyStyleUi = if ($skyStyleBlock.Count -eq 1) { $skyStyleBlock[0].Substring(0, $skyStyleBlock[0].IndexOf('});')) -match 'Panel =' } else { $true }
 Check "Cinematic's sky is Cinematic's alone: one row with no panel page, default 0, CinematicOnly at 1" `
-    ("" + $skyStyleBlock.Count + " " + $skyStyleUi + " " + [double][single](Default 'SkyStyle') + " " + ($looks -match 'CinematicOnly\(Settings\.SkyStyle,') + " " + $cine['SkyStyle']) "1 False 0 True 1"
+    ("" + $skyStyleBlock.Count + " " + $skyStyleUi + " " + [double][single](Default 'SkyStyle') + " " + $cineRows.ContainsKey('SkyStyle') + " " + $cine['SkyStyle']) "1 False 0 True 1"
 $skyStyleType = $asm.GetType('RealLight.Lighting.SkyStyle', $true)
 $ic = [Globalization.CultureInfo]::InvariantCulture
 Check "Cinematic's sky: the grade none at +2 deg and over, a quarter at 0 (back-loaded), whole from -2 down; the base none from -1 up, half at -2.5, whole from -4; 0 for NaN" `
@@ -327,12 +413,12 @@ Check "Cinematic's sky: off at strength 0, with the sun up, and without one atmo
 $shaftBlock = @($blocks | Where-Object { $_.Substring(0, $_.IndexOf('});')) -match 'Float = Settings\.SunShafts,' })
 $shaftUi = if ($shaftBlock.Count -eq 1) { $shaftBlock[0].Substring(0, $shaftBlock[0].IndexOf('});')) -match 'Panel =' } else { $true }
 Check "Cinematic's light shafts: one row with no panel page, default 0, CinematicOnly held at 0 (not shipped: the overseer decides)" `
-    ("" + $shaftBlock.Count + " " + $shaftUi + " " + [double][single](Default 'SunShafts') + " " + ($looks -match 'CinematicOnly\(Settings\.SunShafts,') + " " + $cine['SunShafts']) "1 False 0 True 0"
+    ("" + $shaftBlock.Count + " " + $shaftUi + " " + [double][single](Default 'SunShafts') + " " + $cineRows.ContainsKey('SunShafts') + " " + $cine['SunShafts']) "1 False 0 True 0"
 # Cinematic's way with lights (2026-11-19): the look's alone, a row with no UI as NightSky, 0 by default, Cinematic's 1.
 $styleBlock = @($blocks | Where-Object { $_.Substring(0, $_.IndexOf('});')) -match 'Float = Settings\.LightStyle,' })
 $styleUi = if ($styleBlock.Count -eq 1) { $styleBlock[0].Substring(0, $styleBlock[0].IndexOf('});')) -match 'Panel =' } else { $true }
 Check "Cinematic's way with lights is Cinematic's alone: one row with no panel page, default 0, CinematicOnly at 1" `
-    ("" + $styleBlock.Count + " " + $styleUi + " " + [double][single](Default 'LightStyle') + " " + ($looks -match 'CinematicOnly\(Settings\.LightStyle,') + " " + $cine['LightStyle']) "1 False 0 True 1"
+    ("" + $styleBlock.Count + " " + $styleUi + " " + [double][single](Default 'LightStyle') + " " + $cineRows.ContainsKey('LightStyle') + " " + $cine['LightStyle']) "1 False 0 True 1"
 
 # A hidden look row the file did not hold takes the stored look's value at a load (LookPresets.HiddenFromLook, called
 # by SettingsXml.Apply through FillHiddenFromLook; 2026-11-19: the author's file said Look 8 before NightSky existed).
@@ -458,6 +544,45 @@ Check "an empty file is refused" ($r.Error -is [System.FormatException]) "True"
 
 $r = Parse "<!DOCTYPE RealLight [<!ENTITY a `"aaaa`">]><RealLight><A>&a;</A></RealLight>"
 Check "a DTD is refused" ($r.Error -is [System.FormatException]) "True"
+
+# 0.1.2's move to the new Natural (LookPresets.MoveToNewNatural, the author 2026-12-08): its OldNatural table must be
+# exactly the defaults that changed since 0.1.1 (867355d, the released source), each at its 0.1.1 value; a default
+# changed later without a line there would leave an untouched old-Natural player reading Custom.
+Write-Host ""
+$lpSource = [IO.File]::ReadAllText((Join-Path $root "UI\LookPresets.cs"))
+$table = @{}
+foreach ($m in [regex]::Matches($lpSource, 'KeyValuePair<FloatSetting, float>\(Settings\.(\w+), ([0-9.]+)f\)')) { $table[$m.Groups[1].Value] = [double]$m.Groups[2].Value }
+$old011 = git -C (Join-Path $PSScriptRoot "..") show "867355d:RealLight/Settings.cs" 2>$null
+if ($LASTEXITCODE -ne 0 -or -not $old011) { Write-Host "skip  the old Natural's table: 0.1.1's source (867355d) not in this clone" }
+else {
+    $was = @{}
+    foreach ($m in [regex]::Matches(($old011 -join "`n"), 'public const float (\w+) = ([-0-9.]+)f?;')) { $was[$m.Groups[1].Value] = [double]$m.Groups[2].Value }
+    $moved = @()
+    foreach ($f in $defaults.GetFields()) {
+        if ($f.FieldType -ne [float] -or -not $was.ContainsKey($f.Name)) { continue }
+        if ([math]::Abs([double]$f.GetValue($null) - $was[$f.Name]) -gt 1e-6) { $moved += ("{0}={1}" -f $f.Name, $was[$f.Name]) }
+    }
+    $listed = @($table.Keys | Sort-Object | ForEach-Object { "{0}={1}" -f $_, $table[$_] })
+    Check "the old Natural's table = the float defaults changed since 0.1.1, at 0.1.1's values" (($listed -join " ")) ((@($moved | Sort-Object)) -join " ")
+
+    # The switches (2026-12-09: CascadeTransition, ShadeByPixelFast on by default): a look row's bool default changed since
+    # 0.1.1 needs its line in OldNaturalSwitches, else MoveToNewNatural finds the old value, reads it as a change and moves
+    # nobody. Bool rows no look owns (ShadowBudget, FastBuildings: Performance tab) are not the old Natural's.
+    $switches = @{}
+    foreach ($m in [regex]::Matches($lpSource, 'KeyValuePair<BoolSetting, bool>\(Settings\.(\w+), (true|false)\)')) { $switches[$m.Groups[1].Value] = $m.Groups[2].Value }
+    $wasBool = @{}
+    foreach ($m in [regex]::Matches(($old011 -join "`n"), 'public const bool (\w+) = (true|false);')) { $wasBool[$m.Groups[1].Value] = $m.Groups[2].Value }
+    $movedBool = @()
+    foreach ($f in $defaults.GetFields()) {
+        if ($f.FieldType -ne [bool] -or -not $wasBool.ContainsKey($f.Name) -or -not ($lookRows -contains $f.Name)) { continue }
+        $now = ([string]$f.GetValue($null)).ToLowerInvariant()
+        if ($now -ne $wasBool[$f.Name]) { $movedBool += ("{0}={1}" -f $f.Name, $wasBool[$f.Name]) }
+    }
+    $listedBool = @($switches.Keys | Sort-Object | ForEach-Object { "{0}={1}" -f $_, $switches[$_] })
+    Check "the old Natural's switches = the look rows' bool defaults changed since 0.1.1, at 0.1.1's values" (($listedBool -join " ")) ((@($movedBool | Sort-Object)) -join " ")
+}
+Check "the rows on by default since 2026-12-09 are the looks' (so the move to the new Natural reaches them)" `
+    ((@('MaterialScreenReflections', 'HeadlightShadows', 'CascadeTransition', 'ShadeByPixelFast') | ForEach-Object { if ($lookRows -contains $_) { 'look' } else { 'none' } }) -join ' ') "look look look look"
 
 Write-Host ""
 if ($failed -eq 0) { Write-Host "all passed" } else { Write-Host "$failed FAILED"; exit 1 }

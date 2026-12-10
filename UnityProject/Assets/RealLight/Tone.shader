@@ -68,6 +68,11 @@ Shader "RealLight/Tone"
     // 1 while the tone's own table is all 0 (TonePass.SetTable): pass 0 leaves the colour as it came.
     float _RLToneKeep;
 
+    // The Quick settings' grade (Lighting/Grade.cs, TonePass.SetGrade), the last step of pass 0: x contrast, y 1 / gamma,
+    // z saturation, w 1 while drawn (unset 0: none, the pass as before); the white balance's gains (rgb).
+    float4 _RLGrade;
+    float4 _RLGradeWarm;
+
     // x: the gain below the surroundings, y: above them (toward them), z: the lift in stops at black
     // (all x the strength and the day), w: 1 while drawn.
     float4 _RLDefinition;
@@ -110,6 +115,26 @@ Shader "RealLight/Tone"
         float have = dot(o, Lum);
         float want = y * dot(exp2(t.rgb), Lum);
         return have > 1e-12 ? o * (want / max(have, 1e-12)) : o;
+    }
+
+    // The Quick settings' grade on display-linear colour (Grade.Apply, number for number): warmth, saturation, then in
+    // display values (a 2.2 power) the gamma and an S-curve round 0.5 that keeps 0 and 1 (on the part 0..1, the rest
+    // passed on). Every power's base held above 0, both sides of the select finite (OpenGL's mix keeps the side not taken).
+    #define GRADE_TINY 1e-10
+    #define GRADE_DISPLAY 2.2
+
+    float3 Graded(float3 c)
+    {
+        c *= _RLGradeWarm.rgb;
+        float y = dot(c, Lum);
+        c = max(y + (c - y) * _RLGrade.z, 0.0);
+        float3 p = pow(max(c, GRADE_TINY), 1.0 / GRADE_DISPLAY);
+        p = pow(max(p, GRADE_TINY), _RLGrade.y);
+        float3 q = saturate(p);
+        float3 low = 0.5 * pow(max(2.0 * q, GRADE_TINY), _RLGrade.x);
+        float3 high = 1.0 - 0.5 * pow(max(2.0 - 2.0 * q, GRADE_TINY), _RLGrade.x);
+        p = lerp(high, low, step(q, 0.4999999)) + (p - q);
+        return pow(max(p, GRADE_TINY), GRADE_DISPLAY);
     }
 
     // The same through the dusk and night tone's table.
@@ -252,6 +277,9 @@ Shader "RealLight/Tone"
             float change = (d < 0.0 ? dark * d : _RLDefinition.y * d) + _RLDefinition.z * (1.0 - saturate(dot(o, Lum)));
             o *= exp2(change * Ground(i.uv));
         }
+        UNITY_BRANCH
+        if (_RLGrade.w > 0.5)
+            o = Graded(o);
         return float4(o, c.a);
     }
 

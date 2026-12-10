@@ -76,7 +76,6 @@ namespace RealLight.UI
         private UIPanel _master;
 
         /// <summary>The alpha's amber icon left of the master switch (UI/Alpha.cs), or null.</summary>
-        private UISprite _badge;
 
         /// <summary>The window the pages scroll in: as tall as the open tab, up to the screen.</summary>
         private ScrollView _scroll;
@@ -129,8 +128,6 @@ namespace RealLight.UI
             // Background, title, close button; dragging the title bar moves the whole panel.
             _frame = _ui.AddFrame(this, Alpha.On ? Mod.DisplayName + " " + Alpha.Tag : Mod.DisplayName, Hide);
             BuildMasterSwitch();
-            if (Alpha.On)
-                _badge = Alpha.AddBadge(this,(_master != null ? _master.relativePosition.x : PanelWidth - CloseRoom) - 8f, TitleBarHeight);
 
             List<string> icons = new List<string>();
             foreach (PanelPage page in SettingsCatalog.PanelTabs())
@@ -219,7 +216,7 @@ namespace RealLight.UI
         }
 
         /// <summary>
-        /// The title and the open tab's name kept clear of the alpha's badge and the master switch: a
+        /// The title and the open tab's name kept clear of the master switch: a
         /// centred title (Frosted) is moved left as far as it needs, never past the margin; what still
         /// does not fit ("LIGHT AND SHADE ALPHA  ·  PERFORMANCE") is drawn smaller until it does, as the tabs
         /// are (<see cref="FitTabs"/>). The library lays the title out again at the theme's size with
@@ -227,7 +224,7 @@ namespace RealLight.UI
         /// </summary>
         private void FitTitle()
         {
-            if (_frame == null || _frame.Title == null || (_master == null && _badge == null))
+            if (_frame == null || _frame.Title == null || _master == null)
                 return;
 
             UILabel title = _frame.Title;
@@ -240,8 +237,7 @@ namespace RealLight.UI
             if (sub != null)
                 sub.textScale = scale;
 
-            UIComponent first = _badge != null ? (UIComponent)_badge : _master;
-            float room = first.relativePosition.x - 8f;
+            float room = _master.relativePosition.x - 8f;
             UILabel last = sub ?? title;
             float right = last.relativePosition.x + last.width;
             if (right <= room)

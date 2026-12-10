@@ -292,5 +292,25 @@ else {
 }
 
 Remove-Item (Join-Path $project "ground-glint-test.log") -ErrorAction SilentlyContinue
+# The sun's cookie (2026-12-09, Volumetric Weather's cloud shadows): the glint left = the sun Unity's lighting pass let
+# through, at every point with a glint; the points span the ramp (not one value); the cookie off = the glint whole.
+$cookieLines = @(Get-Content $out | Where-Object { $_ -like "cookie *" })
+$cookieBad = @(); $cookieShares = @(); $offBad = @()
+function After([string[]]$f, [string]$key) { return [double]::Parse($f[[Array]::IndexOf($f, $key) + 1], $inv) }
+foreach ($line in $cookieLines) {
+    $f = $line -split '\s+'
+    $unity = After $f "unity"; $ours = After $f "ours"; $off = After $f "off"; $glint = After $f "glint"
+    if ($glint -lt 0.001 -or $unity -lt 0) { continue }
+    $cookieShares += $unity
+    if ([math]::Abs($ours - $unity) -gt 0.01) { $cookieBad += "$($f[1]) ours $ours unity $unity" }
+    if ([math]::Abs($off - 1.0) -gt 0.001) { $offBad += "$($f[1]) $off" }
+}
+Check "cookie lines for every point" ($cookieLines.Count -ge 5) "$($cookieLines.Count) lines"
+Check "the ground glint under the sun's cookie = the sun Unity's lighting pass let through, within 0.01" `
+    ((@($cookieShares).Count -ge 3) -and $cookieBad.Count -eq 0) ("$($cookieShares.Count) points with a glint " + ($cookieBad -join "; "))
+$spread = if ($cookieShares.Count -gt 0) { ($cookieShares | Measure-Object -Maximum).Maximum - ($cookieShares | Measure-Object -Minimum).Minimum } else { 0 }
+Check "the points span the cookie's ramp" ($spread -gt 0.05) ("shares " + (($cookieShares | ForEach-Object { [string]::Format($inv, "{0:0.000}", $_) }) -join ", "))
+Check "with _RLMatCookieOn 0 the glint is whole again (a cookie on the sun ignored)" ($offBad.Count -eq 0) ($offBad -join "; ")
+
 if ($failed -gt 0) { Write-Host "$failed check(s) FAILED"; exit 1 }
 Write-Host "all checks passed"

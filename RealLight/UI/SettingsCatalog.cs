@@ -29,11 +29,11 @@ namespace RealLight.UI
         /// </summary>
         Choice,
 
-        /// <summary>The player's saved presets: a list of them, Load and Delete (UI/MyPresets.cs). The panel only.</summary>
-        MyPresets,
-
-        /// <summary>A name and Save: the settings now as one of the player's presets. The panel only.</summary>
-        SavePreset,
+        /// <summary>
+        /// The profile bar (UI/ProfileBar.cs, 0.1.2: Volumetric Weather's): the picked profile, Save, Revert, + and -,
+        /// a message line under it. The panel only.
+        /// </summary>
+        ProfileBar,
     }
 
     /// <summary>
@@ -102,10 +102,64 @@ namespace RealLight.UI
         /// <summary>Choice rows: the language keys of the choices' names, one per value.</summary>
         public string[] ChoiceKeys;
 
+        /// <summary>
+        /// Choice rows: a warning per choice (null = none), one per value: the language key of its text, shown as a tooltip
+        /// on that choice with an amber warning icon (RowList.AddChoiceWarnings). The panel's only tooltips. NONE USED since 2026-12-10 (Ultra, the only one warned, hidden).
+        /// </summary>
+        public string[] ChoiceWarningKeys;
+
         /// <summary>Choice rows whose names are made in code (the languages' own names): value -> name.</summary>
         public Func<int, string> ChoiceText;
 
         public int[] ChoiceValues;
+
+        /// <summary>
+        /// Choice rows: values a settings file may hold that the panel does not list (2026-12-10, the author, of the Ultra
+        /// tier: "Just remove it from the UI -- keep its functionality"), with their language keys, one per value. A load
+        /// takes them like a listed value; the panel shows the row's last choice for them (Custom, for the tier).
+        /// </summary>
+        public int[] HiddenChoiceValues;
+
+        public string[] HiddenChoiceKeys;
+
+        /// <summary>
+        /// The value a file's text names: a listed choice, then a hidden one, by its English-or-current name or its number.
+        /// </summary>
+        public bool TryChoice(string text, out int value)
+        {
+            value = 0;
+            if (ChoiceValues == null || text == null)
+                return false;
+
+            string trimmed = text.Trim();
+            int number;
+            bool isNumber = int.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out number);
+            string[] names = Choices;
+            for (int i = 0; i < ChoiceValues.Length; i++)
+            {
+                bool byName = names != null && i < names.Length && string.Equals(names[i], trimmed, StringComparison.OrdinalIgnoreCase);
+                if (byName || (isNumber && ChoiceValues[i] == number))
+                {
+                    value = ChoiceValues[i];
+                    return true;
+                }
+            }
+
+            if (HiddenChoiceValues != null)
+            {
+                for (int i = 0; i < HiddenChoiceValues.Length; i++)
+                {
+                    string name = HiddenChoiceKeys != null && i < HiddenChoiceKeys.Length ? Localization.Get(HiddenChoiceKeys[i]) : null;
+                    if ((name != null && string.Equals(name, trimmed, StringComparison.OrdinalIgnoreCase)) || (isNumber && HiddenChoiceValues[i] == number))
+                    {
+                        value = HiddenChoiceValues[i];
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
 
         /// <summary>
         /// A row added after release whose default is NOT what an existing player had: the value a
@@ -205,7 +259,7 @@ namespace RealLight.UI
 
             yield return Name + ".Label";
 
-            // No ".Tooltip": the alpha has none (2026-12-02, the author's call).
+            // No ".Tooltip" for a row: the alpha has none (2026-12-02, the author's call). A choice's warning is one (below).
 
             if (HasNote)
                 yield return Name + ".Note";
@@ -220,6 +274,21 @@ namespace RealLight.UI
             {
                 foreach (string key in ChoiceKeys)
                     yield return key;
+            }
+
+            if (HiddenChoiceKeys != null)
+            {
+                foreach (string key in HiddenChoiceKeys)
+                    yield return key;
+            }
+
+            if (ChoiceWarningKeys != null)
+            {
+                foreach (string key in ChoiceWarningKeys)
+                {
+                    if (key != null)
+                        yield return key;
+                }
             }
         }
 
@@ -315,7 +384,7 @@ namespace RealLight.UI
             get
             {
                 float look;
-                return Float != null && LookPresets.ResetTarget(Float, out look) ? look : DefaultFloat;
+                return Float != null && LookPresets.ResetTarget(this, out look) ? look : DefaultFloat;
             }
         }
 
@@ -323,7 +392,10 @@ namespace RealLight.UI
         {
             get
             {
+                float look;
                 int tier;
+                if (Bool != null && LookPresets.ResetTarget(this, out look))
+                    return look != 0f;
                 return Bool != null && Presets.ResetTarget(Bool, null, out tier) ? tier != 0 : DefaultBool;
             }
         }
@@ -332,7 +404,10 @@ namespace RealLight.UI
         {
             get
             {
+                float look;
                 int tier;
+                if (Int != null && LookPresets.ResetTarget(this, out look))
+                    return (int)look;
                 return Int != null && Presets.ResetTarget(null, Int, out tier) ? tier : DefaultInt;
             }
         }
@@ -495,7 +570,7 @@ namespace RealLight.UI
                 // The sister profiles' once-only flags stay: a reset of Light and Shade never switches Real Glass's or
                 // Volumetric Weather's profile again (SisterProfiles).
                 if (row.Bool != null && (row.Bool == Settings.RealGlassProfileSet || row.Bool == Settings.WeatherProfileSet ||
-                                         row.Bool == Settings.WeatherProfileLean))
+                                         row.Bool == Settings.WeatherProfileOf012))
                     continue;
                 row.ResetToDefault();
             }
@@ -568,7 +643,7 @@ namespace RealLight.UI
             if (row == null || !row.CanReset || row.IsAtReset)
                 return;
 
-            Log.Msg("setting: " + row.Name + " reset to the look's / quality tier's value (" + LookPresets.Name(Settings.LookBase.value) +
+            Log.Msg("setting: " + row.Name + " reset to the picked profile's / look's / quality tier's value (" + Profiles.Describe() + "; " + LookPresets.Name(Settings.LookBase.value) +
                     ", " + Presets.Name(Settings.PerformanceBase.value) + "; else the default) by the row's reset icon");
 
             if (row.Kind == RowKind.Toggle && row.Bool != null)
@@ -646,6 +721,19 @@ namespace RealLight.UI
         private static string Signed(float value)
         {
             return Math.Round(value).ToString("+0;-0;0");
+        }
+
+        /// <summary>A number with its sign and one decimal (the mip bias: -0.5, 0.0, +0.3).</summary>
+        private static string SignedTenths(float value)
+        {
+            double tenths = Math.Round(value * 10.0) / 10.0;
+            return tenths.ToString("+0.0;-0.0;0.0", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>A plain number with two decimals (the relief's gates: 0.15).</summary>
+        private static string Hundredths(float value)
+        {
+            return value.ToString("0.00", CultureInfo.InvariantCulture);
         }
 
         private static string Degrees(float value)
@@ -810,10 +898,22 @@ namespace RealLight.UI
             return LightOn() && (Settings.Tone == null || Settings.Tone.value);
         }
 
-        /// <summary>The anti-aliasing is Light and Shade's (not left to Render It!'s profile).</summary>
-        private static bool OwnAntialiasingOn()
+        /// <summary>The anti-aliasing could be Light and Shade's (not left to Render It!'s profile): the Quick settings' switch.</summary>
+        private static bool AntialiasingOurs()
         {
             return LightOn() && !(OtherMods.RenderItOn && Settings.RenderItAntialiasing != null && Settings.RenderItAntialiasing.value);
+        }
+
+        /// <summary>The anti-aliasing is Light and Shade's: not left to Render It!'s profile, and switched on (Quick settings).</summary>
+        private static bool OwnAntialiasingOn()
+        {
+            return AntialiasingOurs() && (Settings.AntialiasingMode == null || Settings.AntialiasingMode.value == Settings.AaTemporal);
+        }
+
+        /// <summary>The textures' sharpness is Light and Shade's (not handed to Render It!'s profile on the Unlock tab).</summary>
+        private static bool OwnTexturesOn()
+        {
+            return LightOn() && !(OtherMods.RenderItOn && Settings.RenderItTextures != null && Settings.RenderItTextures.value);
         }
 
         private static bool SharpeningOn()
@@ -1250,10 +1350,22 @@ namespace RealLight.UI
             // No alpha line here since 2026-12-04 (the author: "In-game, in the panel, remove the ALPHA unvalidated
             // text"): the title bar's ALPHA and its amber badge say it (UI/Alpha.cs).
 
+            // The profiles (0.1.2, UI/Profiles.cs): the looks Natural and Cinematic are its built-in profiles, the
+            // player's saved looks its files. In place of 0.1.1's Look row and its "User presets" / "Save preset as"
+            // rows (the author: "it should behave how profiles behave in VW/RealGlass").
+            Add(new Row
+            {
+                Kind = RowKind.ProfileBar,
+                Panel = PanelPage.Presets,
+                Id = "Profiles",
+            });
+
+            // The look the rows match (Natural, Cinematic, else Custom), kept in the file and in step with the rows
+            // (LookPresets.Sync); no row of its own since the profiles (picking a built-in profile sets it, and its hook
+            // puts the look in).
             Add(new Row
             {
                 Kind = RowKind.Choice,
-                Panel = PanelPage.Presets,
                 Int = Settings.Look,
                 DefaultInt = Settings.Defaults.Look,
                 // Natural and Cinematic only since 2026-11-22 (the others retired: Settings.LookVivid's remarks).
@@ -1269,27 +1381,139 @@ namespace RealLight.UI
                 Panel = PanelPage.Presets,
                 Int = Settings.Performance,
                 DefaultInt = Settings.Defaults.Performance,
-                ChoiceValues = new[] { Settings.PresetLow, Settings.PresetHigh, Settings.PresetCustom },
-                ChoiceKeys = new[] { "Performance.Low", "Performance.High", "Performance.Custom" },
+                // Low, Medium, High (2026-12-09: Medium new, stored 4), Custom. Ultra (5) HIDDEN 2026-12-10 (the author: "Just
+                // remove it from the UI -- keep its functionality"): a file may still hold it, the tier still applies, and the
+                // panel then shows Custom (its warning icon went with it).
+                ChoiceValues = new[] { Settings.PresetLow, Settings.PresetMedium, Settings.PresetHigh, Settings.PresetCustom },
+                ChoiceKeys = new[] { "Performance.Low", "Performance.Medium", "Performance.High", "Performance.Custom" },
+                HiddenChoiceValues = new[] { Settings.PresetUltra },
+                HiddenChoiceKeys = new[] { "Performance.Ultra" },
                 Enabled = LightOn,
                 AfterChange = Presets.Apply,
             });
 
-            // The player's own presets (UI/MyPresets.cs): files in "LightAndShade presets", one per name.
+            BuildQuick();
+        }
+
+        /// <summary>
+        /// The Quick settings (2026-12-09, the author: "the user has to dig through the tabs and see very technical names
+        /// ... a centralized tab, maybe the first tab Presets, could hold a very simple UI"): on the first tab (named
+        /// "Quick settings" since), under the profile and the quality, in PLAIN WORDS (en.xml's one exception in the panel).
+        /// The picture's four (Lighting/Grade.cs: drawn last on the finished picture, whatever the look) and the
+        /// anti-aliasing. The profiles hold them (the author, 12-09: "these quick settings do go in the profiles"): a look's
+        /// rows (MyPresets.Covers), Natural and Cinematic at their defaults (neutral, anti-aliasing on).
+        /// </summary>
+        private static void BuildQuick()
+        {
+            // No heading on any of these: a new group starts folded (Settings.PanelOpenGroups holds the open ones), and rows
+            // above a tab's first heading never fold, so these are always in sight.
+
+            // The sun's light, all in one (2026-12-09, the author: "a quick Sun intensity setting ... a quick all-in-one
+            // slider"): x this on top of every other sun row (LightController); its disc, glare and the shade keep their own.
             Add(new Row
             {
-                Kind = RowKind.MyPresets,
+                Kind = RowKind.Percent,
                 Panel = PanelPage.Presets,
-                Id = "MyPresets",
-                Enabled = LightOn,
+                Float = Settings.SunIntensity,
+                DefaultFloat = Settings.Defaults.SunIntensity,
+                Min = 25f, Max = 200f, Step = 5f,
+                Enabled = GameSunOn,
+                AfterChange = Changed,
             });
 
             Add(new Row
             {
-                Kind = RowKind.SavePreset,
+                Kind = RowKind.Value,
                 Panel = PanelPage.Presets,
-                Id = "SavePreset",
+                Float = Settings.PictureGamma,
+                DefaultFloat = Settings.Defaults.PictureGamma,
+                Min = 0.5f, Max = 2f, Step = 0.05f,
+                Format = v => v.ToString("F2", CultureInfo.InvariantCulture),
                 Enabled = LightOn,
+                AfterChange = Changed,
+            });
+
+            Add(new Row
+            {
+                Kind = RowKind.Percent,
+                Panel = PanelPage.Presets,
+                Float = Settings.PictureContrast,
+                DefaultFloat = Settings.Defaults.PictureContrast,
+                Min = 50f, Max = 150f, Step = 5f,
+                Enabled = LightOn,
+                AfterChange = Changed,
+            });
+
+            Add(new Row
+            {
+                Kind = RowKind.Percent,
+                Panel = PanelPage.Presets,
+                Float = Settings.PictureSaturation,
+                DefaultFloat = Settings.Defaults.PictureSaturation,
+                Min = 0f, Max = 200f, Step = 5f,
+                Enabled = LightOn,
+                AfterChange = Changed,
+            });
+
+            // -100 (cold, blue) .. +100 (warm, orange), stored -1..1.
+            Add(new Row
+            {
+                Kind = RowKind.Percent,
+                Panel = PanelPage.Presets,
+                Float = Settings.PictureWarmth,
+                DefaultFloat = Settings.Defaults.PictureWarmth,
+                Min = -100f, Max = 100f, Step = 5f,
+                Format = Signed,
+                Enabled = LightOn,
+                AfterChange = Changed,
+            });
+
+            // The anti-aliasing (2026-12-09, the author: "more customization for the anti aliasing"): which one, how clear it
+            // keeps the picture in motion, and its sharpening (the two CAS rows MOVED here from Post-FX, their names kept).
+            Add(new Row
+            {
+                Kind = RowKind.Choice,
+                Panel = PanelPage.Presets,
+                Int = Settings.AntialiasingMode,
+                DefaultInt = Settings.Defaults.AntialiasingMode,
+                ChoiceValues = new[] { Settings.AaTemporal, Settings.AaGame, Settings.AaOff },
+                ChoiceKeys = new[] { "AntialiasingMode.Temporal", "AntialiasingMode.Game", "AntialiasingMode.Off" },
+                Enabled = AntialiasingOurs,
+                AfterChange = State("anti-aliasing", () => Settings.AntialiasingMode == null ? "?" :
+                    Settings.AntialiasingMode.value == Settings.AaGame ? "the game's own (its SMAA as its options set it)" :
+                    Settings.AntialiasingMode.value == Settings.AaOff ? "none (the game's SMAA held off too)" : "Light and Shade's temporal"),
+            });
+
+            Add(new Row
+            {
+                Kind = RowKind.Percent,
+                Panel = PanelPage.Presets,
+                Float = Settings.AntialiasingMotion,
+                DefaultFloat = Settings.Defaults.AntialiasingMotion,
+                Min = 0f, Max = 100f, Step = 5f,
+                Enabled = OwnAntialiasingOn,
+                AfterChange = Changed,
+            });
+
+            Add(new Row
+            {
+                Kind = RowKind.Toggle,
+                Panel = PanelPage.Presets,
+                Bool = Settings.Sharpening,
+                DefaultBool = Settings.Defaults.Sharpening,
+                Enabled = OwnAntialiasingOn,
+                AfterChange = State("the sharpening", OnOff(Settings.Sharpening)),
+            });
+
+            Add(new Row
+            {
+                Kind = RowKind.Percent,
+                Panel = PanelPage.Presets,
+                Float = Settings.SharpeningStrength,
+                DefaultFloat = Settings.Defaults.SharpeningStrength,
+                Min = 0f, Max = 100f, Step = 5f,
+                Enabled = SharpeningOn,
+                AfterChange = Changed,
             });
         }
 
@@ -1608,7 +1832,7 @@ namespace RealLight.UI
                 AfterChange = Changed,
             });
 
-            // 2026-12-02, off by default: the smooth surfaces of the materials by pixel trace their mirror ray on the screen.
+            // 2026-12-02 (100% by default since 0.1.2): the smooth surfaces of the materials by pixel trace their mirror ray on the screen.
             Add(new Row
             {
                 Kind = RowKind.Percent,
@@ -2851,25 +3075,35 @@ namespace RealLight.UI
                 AfterChange = Changed,
             });
 
+            // (The anti-aliasing's CAS rows, Sharpening + SharpeningStrength, moved to the Quick settings tab 2026-12-09:
+            // BuildQuick. The heading "Sharpness", shown as "Texture sharpness", passed to the texture rows.)
+
+            // The textures' sharpness (2026-12-09, Lighting/TextureFiltering.cs; a player asked for a more negative mip
+            // bias): set while Light and Shade holds the textures (not handed to Render It! on the Unlock tab), re-applied
+            // live at most twice a second, one log line each time. The anisotropic level is the quality tier's
+            // (UI/Presets.cs); the mip bias a look's, so the profiles hold it.
             Add(new Row
             {
-                Kind = RowKind.Toggle,
+                Kind = RowKind.Choice,
                 Panel = PanelPage.Picture,
                 Group = "Sharpness",
-                Bool = Settings.Sharpening,
-                DefaultBool = Settings.Defaults.Sharpening,
-                Enabled = OwnAntialiasingOn,
-                AfterChange = State("the sharpening", OnOff(Settings.Sharpening)),
+                Int = Settings.TextureAniso,
+                DefaultInt = Settings.Defaults.TextureAniso,
+                ChoiceValues = new[] { 1, 2, 4, 8, 16 },
+                ChoiceKeys = new[] { "TextureAniso.Off", "TextureAniso.X2", "TextureAniso.X4", "TextureAniso.X8", "TextureAniso.X16" },
+                Enabled = OwnTexturesOn,
+                AfterChange = Changed,
             });
 
             Add(new Row
             {
-                Kind = RowKind.Percent,
+                Kind = RowKind.Value,
                 Panel = PanelPage.Picture,
-                Float = Settings.SharpeningStrength,
-                DefaultFloat = Settings.Defaults.SharpeningStrength,
-                Min = 0f, Max = 100f, Step = 5f,
-                Enabled = SharpeningOn,
+                Float = Settings.TextureMipBias,
+                DefaultFloat = Settings.Defaults.TextureMipBias,
+                Min = -1.5f, Max = 0.5f, Step = 0.1f,
+                Format = SignedTenths,
+                Enabled = OwnTexturesOn,
                 AfterChange = Changed,
             });
 
@@ -3117,6 +3351,57 @@ namespace RealLight.UI
                 DefaultBool = Settings.Defaults.LookCapture,
             });
 
+            // The relief's gates (2026-12-09): no row, set in the file for the author's live A/B (re-read within a second;
+            // LightController hands them to PortedMaterials.SetReliefGates when one moves). No panel page, so no look,
+            // profile or tier holds them, and they never make a profile unsaved.
+            Add(new Row
+            {
+                Kind = RowKind.Value,
+                Float = Settings.ReliefOwnGate,
+                DefaultFloat = Settings.Defaults.ReliefOwnGate,
+                Min = 0f, Max = 1f, Step = 0.05f,
+                Format = Hundredths,
+                AfterChange = Changed,
+            });
+
+            Add(new Row
+            {
+                Kind = RowKind.Value,
+                Float = Settings.ReliefOwnFrom,
+                DefaultFloat = Settings.Defaults.ReliefOwnFrom,
+                Min = 0f, Max = 1f, Step = 0.01f,
+                Format = Hundredths,
+                AfterChange = Changed,
+            });
+
+            Add(new Row
+            {
+                Kind = RowKind.Value,
+                Float = Settings.ReliefOwnTo,
+                DefaultFloat = Settings.Defaults.ReliefOwnTo,
+                Min = 0f, Max = 1f, Step = 0.01f,
+                Format = Hundredths,
+                AfterChange = Changed,
+            });
+
+            Add(new Row
+            {
+                Kind = RowKind.Value,
+                Float = Settings.ReliefLitGate,
+                DefaultFloat = Settings.Defaults.ReliefLitGate,
+                Min = 0f, Max = 1f, Step = 0.05f,
+                Format = Hundredths,
+                AfterChange = Changed,
+            });
+
+            Add(new Row
+            {
+                Kind = RowKind.Toggle,
+                Bool = Settings.ReliefDebug,
+                DefaultBool = Settings.Defaults.ReliefDebug,
+                AfterChange = Changed,
+            });
+
             // The violet night sky (2026-11-19): carried by the Cinematic look alone, no row shows it (the sky's
             // colour is never a setting; this look is the author's one exception). 1 = Cinematic's level.
             Add(new Row
@@ -3182,6 +3467,16 @@ namespace RealLight.UI
                 DefaultText = Settings.Defaults.PanelOpenGroups,
             });
 
+            // The picked profile (UI/Profiles.cs): set by the Presets tab's profile bar. A hand edit of the file, or
+            // Reset all (back to "(natural)"), reads the pick again: never applied, only compared with the settings.
+            Add(new Row
+            {
+                Kind = RowKind.Value,
+                Text = Settings.Profile,
+                DefaultText = Settings.Defaults.Profile,
+                AfterChange = Profiles.Startup,
+            });
+
             // Light and Shade's "RealLight" profile picked once in Real Glass / Volumetric Weather (SisterProfiles.cs). No row.
             Add(new Row
             {
@@ -3200,8 +3495,17 @@ namespace RealLight.UI
             Add(new Row
             {
                 Kind = RowKind.Toggle,
-                Bool = Settings.WeatherProfileLean,
+                Bool = Settings.WeatherProfileOf012,
                 DefaultBool = false,
+            });
+
+            // A file from 0.1.2 or later (Natural = the author's "RL 1"): a file without it moves to the new Natural once
+            // if it was on the old one untouched (SettingsXml's load, LookPresets.MoveToNewNatural). No row.
+            Add(new Row
+            {
+                Kind = RowKind.Toggle,
+                Bool = Settings.NaturalOf012,
+                DefaultBool = true,
             });
 
             // What the reset icons put back (2026-12-02): the look and the quality tier last picked or matched,
@@ -3220,8 +3524,10 @@ namespace RealLight.UI
                 Kind = RowKind.Choice,
                 Int = Settings.PerformanceBase,
                 DefaultInt = Settings.Defaults.PerformanceBase,
-                ChoiceValues = new[] { Settings.PresetLow, Settings.PresetHigh },
-                ChoiceKeys = new[] { "Performance.Low", "Performance.High" },
+                // Every tier (a number not listed here is refused at a load, so a remembered Medium or Ultra must be; no UI,
+                // so Ultra stays listed here though the Quality row hides it).
+                ChoiceValues = new[] { Settings.PresetLow, Settings.PresetMedium, Settings.PresetHigh, Settings.PresetUltra },
+                ChoiceKeys = new[] { "Performance.Low", "Performance.Medium", "Performance.High", "Performance.Ultra" },
             });
         }
 

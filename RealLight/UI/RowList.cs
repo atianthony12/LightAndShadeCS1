@@ -9,7 +9,7 @@ namespace RealLight.UI
     /// Catalog rows drawn with ModsLibCS1 in the panel's look, and kept current: every tab of the F10
     /// panel (<see cref="LightPanel"/>) builds its rows here. Every row with a setting ends in a reset
     /// icon, back to the picked look's value, else its default (<see cref="SettingsCatalog.ResetRow"/>). No tooltips
-    /// (the alpha, 2026-12-02). (Real Glass's RowList, its
+    /// (the alpha, 2026-12-02), but a choice's warning (<see cref="AddChoiceWarnings"/>). (Real Glass's RowList, its
     /// building window's parts left out.)
     /// </summary>
     /// <remarks>
@@ -114,13 +114,8 @@ namespace RealLight.UI
             public UILabel Status;
             public UIButton Reset;
 
-            // The player's presets (MyPresets): the list, the folder as it last read, the names in it;
-            // the save row's name field and the preset it last showed.
-            public UIDropDown Presets;
-            public long PresetsStamp = -1;
-            public string[] PresetNames;
-            public UITextField PresetName;
-            public string NameShown;
+            // The Presets tab's profile bar (UI/ProfileBar.cs).
+            public ProfileBar Profile;
             public readonly List<UIComponent> Parts = new List<UIComponent>();
             public bool Enabled = true;
         }
@@ -172,6 +167,10 @@ namespace RealLight.UI
                 Control control = Build(page, row, y);
                 _controls.Add(control);
                 y += _ui.RowHeight;
+
+                // The profile bar's message line under it.
+                if (row.Kind == RowKind.ProfileBar)
+                    y += NoteHeight;
 
                 if (row.Note != null)
                 {
@@ -469,8 +468,7 @@ namespace RealLight.UI
                 case RowKind.Status:
                 case RowKind.Button:
                     return false;
-                case RowKind.MyPresets:
-                case RowKind.SavePreset:
+                case RowKind.ProfileBar:
                     return true;
                 case RowKind.Toggle:
                     return _ui.Theme.Toggle != ToggleShape.TickLeft;
@@ -545,7 +543,8 @@ namespace RealLight.UI
                     if (control.Reset != null)
                         Builder.SetResetEnabled(control.Reset, ResetWanted(row));
 
-                    RefreshPresets(control);
+                    if (control.Profile != null)
+                        control.Profile.Refresh();
                 }
             }
             finally
@@ -556,6 +555,88 @@ namespace RealLight.UI
             RefreshEnabled();
             RefreshShown();
             return touched;
+        }
+
+        /// <summary>
+        /// A choice's warning (2026-12-09, the author: "For the Ultra quality tier, add a warning icon with tooltip: Not
+        /// recommended, too heavy on performance without noticeable improvements"): Lucide's triangle-alert (the alpha badge's
+        /// sprite) in its amber at the right end of that choice's button, the button made wider by it when the row has the
+        /// room (else the icon sits over the button's right edge), the text the BUTTON'S tooltip (an icon inside a button
+        /// takes no hover). In a dropdown (names too long for buttons) the icon stands after it, its tooltip naming the
+        /// choice. Vanilla's slider (no skin draws it since 2026-12-02): the tooltip only, on the row's name.
+        /// </summary>
+        private void AddChoiceWarnings(UIComponent page, Row row, ChoiceRow choice, Control control)
+        {
+            const string Icon = "icon-triangle-alert";
+            // TextGap (12-09, the author: the icon sat "too close" to the name): between the name and the icon.
+            const float Size = 14f, Gap = 4f, TextGap = 6f;
+            UITextureAtlas atlas = ModsLibCS1.UI.Atlas.Ours;
+            bool icon = atlas != null && atlas[Icon] != null;
+            float right = page.width - ResetColumn;
+
+            for (int i = 0; i < row.ChoiceWarningKeys.Length; i++)
+            {
+                string key = row.ChoiceWarningKeys[i];
+                if (key == null)
+                    continue;
+
+                string text = Localization.Get(key);
+                string how;
+
+                if (i < choice.Segments.Count && choice.Strip != null)
+                {
+                    UIButton segment = choice.Segments[i];
+                    segment.tooltip = text;
+                    how = "its button's tooltip";
+
+                    if (icon)
+                    {
+                        float extra = Size + Gap + TextGap;
+                        bool room = choice.Strip.relativePosition.x + choice.Strip.width + extra <= right;
+                        if (room)
+                        {
+                            segment.width += extra;
+                            segment.textPadding = new RectOffset(0, Mathf.RoundToInt(extra), 0, 0);
+                            for (int j = i + 1; j < choice.Segments.Count; j++)
+                                choice.Segments[j].relativePosition += new Vector3(extra, 0f);
+                            choice.Strip.width += extra;
+                        }
+
+                        UISprite sprite = segment.AddUIComponent<UISprite>();
+                        sprite.atlas = atlas;
+                        sprite.spriteName = Icon;
+                        sprite.size = new Vector2(Size, Size);
+                        sprite.color = Alpha.Colour;
+                        sprite.isInteractive = false;
+                        sprite.relativePosition = new Vector3(Mathf.Round(segment.width - Size - Gap),
+                            Mathf.Round((segment.height - Size) * 0.5f));
+                        how += room ? " + icon (the button " + extra.ToString("F0") + " wider)" : " + icon (no room to widen)";
+                    }
+                }
+                else if (choice.Drop != null && icon)
+                {
+                    UISprite sprite = page.AddUIComponent<UISprite>();
+                    sprite.atlas = atlas;
+                    sprite.spriteName = Icon;
+                    sprite.size = new Vector2(Size, Size);
+                    sprite.color = Alpha.Colour;
+                    sprite.tooltip = row.ChoiceName(i) + ": " + text;
+                    sprite.relativePosition = new Vector3(
+                        Mathf.Round(Mathf.Min(choice.Drop.relativePosition.x + choice.Drop.width + Gap, right - Size)),
+                        Mathf.Round(choice.Drop.relativePosition.y + (choice.Drop.height - Size) * 0.5f));
+                    control.Parts.Add(sprite);
+                    how = "an icon after the dropdown";
+                }
+                else
+                {
+                    if (choice.Name != null)
+                        choice.Name.tooltip = row.ChoiceName(i) + ": " + text;
+                    how = "the row name's tooltip";
+                }
+
+                Log.Msg("panel: '" + row.Label + "' choice '" + row.ChoiceName(i) + "' warned -- " + how +
+                        (icon ? "" : " (no '" + Icon + "' in the atlas: no icon)"));
+            }
         }
 
         /// <summary>A row's reset icon is lit while the row is off what it puts back (the look's value, else the default), and not greyed out.</summary>
@@ -642,13 +723,17 @@ namespace RealLight.UI
                     break;
                 }
 
-                case RowKind.MyPresets:
-                    BuildPresetList(page, row, y, control);
+                case RowKind.ProfileBar:
+                {
+                    // Its own short name column (Volumetric Weather's 72): the page's would leave the list too narrow to
+                    // read the pick beside four buttons.
+                    float name = Mathf.Max(72f, _ui.NameWidth(row.Label) + 8f);
+                    control.Parts.Add(_ui.AddName(page, row.Label, new Vector3(0f, y + 8f), name));
+                    _ui.AddRowLine(page, y);
+                    control.Profile = new ProfileBar(_ui, page, name + _ui.Theme.Gap, page.width - ResetColumn, y,
+                        y + _ui.RowHeight, control.Parts);
                     break;
-
-                case RowKind.SavePreset:
-                    BuildPresetSave(page, row, y, control);
-                    break;
+                }
 
                 case RowKind.Toggle:
                 {
@@ -695,6 +780,8 @@ namespace RealLight.UI
                     });
                     control.Choice = choice;
                     control.Parts.AddRange(choice.Parts);
+                    if (row.ChoiceWarningKeys != null)
+                        AddChoiceWarnings(page, row, choice, control);
                     break;
                 }
 
@@ -719,112 +806,6 @@ namespace RealLight.UI
             }
 
             return control;
-        }
-
-        // ---- the player's presets (MyPresets) -------------------------------------------------
-
-        /// <summary>A button ending at <paramref name="right"/>, as wide as its text needs.</summary>
-        private UIButton RowButton(UIComponent page, Control control, string text, float right, float y)
-        {
-            float width = Mathf.Max(64f, Mathf.Ceil(_ui.Measure(_ui.Caps(text), _ui.Theme.TextScale)) + (_ui.Theme.Caps ? text.Length : 0) + 20f);
-            UIButton button = _ui.AddButton(page, text, new Vector2(width, 26f), new Vector3(right - width, y + 4f));
-            control.Parts.Add(button);
-            return button;
-        }
-
-        /// <summary>"My presets": the saved ones in a list, Load and Delete beside it.</summary>
-        private void BuildPresetList(UIComponent page, Row row, float y, Control control)
-        {
-            control.Parts.Add(_ui.AddName(page, row.Label, new Vector3(0f, y + 8f), _ui.LabelWidth));
-            _ui.AddRowLine(page, y);
-
-            float right = page.width - ResetColumn;
-            UIButton delete = RowButton(page, control, Localization.Get("MyPresets.Delete"), right, y);
-            UIButton load = RowButton(page, control, Localization.Get("MyPresets.Load"), delete.relativePosition.x - _ui.Theme.Gap, y);
-
-            float left = _ui.LabelWidth + _ui.Theme.Gap;
-            float width = load.relativePosition.x - _ui.Theme.Gap - left;
-            string missing;
-            UIDropDown list = _ui.AddDropDown(page, new Vector2(width, 26f), new Vector3(left, y + 4f), 8, out missing);
-            if (list == null)
-            {
-                Log.Warn("panel: no list for the presets (sprite '" + missing + "' missing): Load and Delete take the last one saved");
-            }
-            else
-            {
-                control.Parts.Add(list);
-                control.Presets = list;
-                list.eventSelectedIndexChanged += (component, index) =>
-                {
-                    if (_refreshing || control.PresetNames == null || index < 0 || index >= control.PresetNames.Length)
-                        return;
-
-                    MyPresets.Picked = control.PresetNames[index];
-                };
-            }
-
-            load.eventClick += (component, e) => MyPresets.Load(MyPresets.Picked);
-            delete.eventClick += (component, e) => MyPresets.Delete(MyPresets.Picked);
-            RefreshPresets(control);
-        }
-
-        /// <summary>"Save as": a name, and Save.</summary>
-        private void BuildPresetSave(UIComponent page, Row row, float y, Control control)
-        {
-            control.Parts.Add(_ui.AddName(page, row.Label, new Vector3(0f, y + 8f), _ui.LabelWidth));
-            _ui.AddRowLine(page, y);
-
-            float right = page.width - ResetColumn;
-            UIButton save = RowButton(page, control, Localization.Get("MyPresets.Save"), right, y);
-
-            float left = _ui.LabelWidth + _ui.Theme.Gap;
-            UITextField field = _ui.AddTextField(page, new Vector2(save.relativePosition.x - _ui.Theme.Gap - left, 26f),
-                new Vector3(left, y + 4f), MyPresets.MostName);
-            control.Parts.Add(field);
-            control.PresetName = field;
-
-            save.eventClick += (component, e) => MyPresets.Save(field.text);
-            RefreshPresets(control);
-        }
-
-        /// <summary>
-        /// The list re-read when the folder changed, the pick shown, and the save row's name following
-        /// the preset last loaded or saved (not while the player is typing in it).
-        /// </summary>
-        private void RefreshPresets(Control control)
-        {
-            if (control.Presets != null)
-            {
-                long stamp = MyPresets.Stamp;
-                if (stamp != control.PresetsStamp)
-                {
-                    control.PresetsStamp = stamp;
-                    control.PresetNames = MyPresets.Names();
-                    control.Presets.items = control.PresetNames.Length > 0
-                        ? control.PresetNames
-                        : new[] { Localization.Get("MyPresets.None") };
-                }
-
-                int index = control.PresetNames.Length > 0 ? Mathf.Max(0, System.Array.IndexOf(control.PresetNames, MyPresets.Picked)) : 0;
-                if (control.PresetNames.Length > 0 && MyPresets.Picked != control.PresetNames[index])
-                    MyPresets.Picked = control.PresetNames[index];
-                if (control.PresetNames.Length == 0)
-                    MyPresets.Picked = null;
-
-                if (control.Presets.selectedIndex != index)
-                {
-                    bool was = _refreshing;
-                    _refreshing = true;
-                    control.Presets.selectedIndex = index;
-                    _refreshing = was;
-                }
-            }
-
-            if (control.PresetName != null && control.NameShown != MyPresets.Picked && !control.PresetName.hasFocus)
-            {
-                control.NameShown = MyPresets.Picked;
-                control.PresetName.text = MyPresets.Picked ?? string.Empty;
-            }
         }
 
         /// <summary>

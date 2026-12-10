@@ -33,6 +33,9 @@ public static class ToneShaderTest
             Vector4 definition = Vector4.zero, blur = Vector4.zero;
             var groundTables = new Dictionary<int, Vector4[]>();
             var groundColours = new List<Color>();
+            var grades = new List<Vector4>();
+            var gradeWarms = new List<Vector4>();
+            var gradeColours = new List<Color>();
             foreach (string raw in File.ReadAllLines(Path.Combine(dir, "tone-test-input.txt")))
             {
                 string[] p = raw.Split(' ');
@@ -57,6 +60,13 @@ public static class ToneShaderTest
                 }
                 else if (p.Length == 4 && p[0] == "groundcolour")
                     groundColours.Add(new Color(F(p[1]), F(p[2]), F(p[3]), 1f));
+                else if (p.Length == 8 && p[0] == "grade")
+                {
+                    grades.Add(new Vector4(F(p[1]), F(p[2]), F(p[3]), F(p[4])));
+                    gradeWarms.Add(new Vector4(F(p[5]), F(p[6]), F(p[7]), 0f));
+                }
+                else if (p.Length == 4 && p[0] == "gradecolour")
+                    gradeColours.Add(new Color(F(p[1]), F(p[2]), F(p[3]), 1f));
             }
 
             Shader shader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/RealLight/Tone.shader");
@@ -361,6 +371,36 @@ public static class ToneShaderTest
                                           " ground " + S(kept[x].r) + " " + S(kept[x].g) + " " + S(kept[x].b));
                     }
                 }
+            }
+
+            // (7) The Quick settings' grade (TonePass.SetGrade), the tone's table all 0 and the colour passed through
+            // (_RLToneKeep 1), no definition, no dusk tone: the colours through each grade; the first set is the flag 0
+            // (neutral: not drawn), which must give the colour back to the bit.
+            if (gradeColours.Count > 0 && grades.Count > 0)
+            {
+                material.SetVectorArray("_RLToneTable", new Vector4[64]);
+                material.SetVector("_RLDefinition", Vector4.zero);
+                material.SetFloat("_RLGroundTone", 0f);
+                material.SetFloat("_RLToneKeep", 1f);
+                int n = gradeColours.Count;
+                var gin = new Texture2D(n, 1, TextureFormat.RGBAFloat, false, true) { filterMode = FilterMode.Point };
+                gin.SetPixels(gradeColours.ToArray());
+                gin.Apply();
+                var gres = new RenderTexture(n, 1, 0, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear) { filterMode = FilterMode.Point };
+                for (int s = 0; s < grades.Count; s++)
+                {
+                    material.SetVector("_RLGrade", grades[s]);
+                    material.SetVector("_RLGradeWarm", gradeWarms[s]);
+                    Graphics.Blit(gin, gres, material, 0);
+                    Color[] g = Read(gres, n, 1, true);
+                    for (int x = 0; x < n; x++)
+                    {
+                        output.AppendLine("grade " + s + " " + S(gradeColours[x].r) + " " + S(gradeColours[x].g) + " " + S(gradeColours[x].b) +
+                                          " got " + S(g[x].r) + " " + S(g[x].g) + " " + S(g[x].b));
+                    }
+                }
+                material.SetVector("_RLGrade", new Vector4(1f, 1f, 1f, 0f));
+                material.SetFloat("_RLToneKeep", 0f);
             }
         }
         catch (Exception e)

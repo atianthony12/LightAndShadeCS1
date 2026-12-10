@@ -1,6 +1,7 @@
 # Relief from the texture (BuildingSurface.shader) against the exact answer: the real shader in Unity 5.6
 # on a wall whose height is a known sine (UnityProject\Assets\Editor\ReliefShaderTest.cs). With one sun
-# and no ambient each pixel / albedo is N.L, and the height's slope says what N is:
+# and no ambient each pixel / albedo is N.L, and the height's slope says what N is. Then the relief's gates
+# (an asset's own detailed normal map, a lit ACI) and their debug tint, pixel against pixel:
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\test-relief.ps1
 
@@ -66,6 +67,59 @@ $glass = @($got | Where-Object { $_ -like 'glass *' } | ForEach-Object { , ($_.S
 $worstGlass = 0.0
 foreach ($r in $glass) { if ((D $r[3]) -gt 1e-4) { $worstGlass = [math]::Max($worstGlass, [math]::Abs((D $r[2]) / (D $r[3]) - 1)) } }
 Check "glass is untouched at the deepest relief" (($glass.Count -gt 0) -and ($worstGlass -lt 0.01)) ("{0} points, worst x{1:F4} off the same pixel without it" -f $glass.Count, (1 + $worstGlass))
+
+# The relief's gates (RLReliefGate in Ports\RLSurface.cginc). Every check above ran with them at 0: the relief as it
+# was. Below, the defaults (the "gates" line) against none, the same pixels: on BuildingSurface.shader, then on the
+# two other building ports and the LOD copies' path of BuildingSurface (their lines start with Basement, NoBase, Lod).
+function Off([double]$a, [double]$b) { if ([math]::Abs($b) -lt 1e-6) { return [math]::Abs($a - $b) } return [math]::Abs($a / $b - 1) }
+$gates = ($got | Where-Object { $_ -like 'gates *' })
+Write-Host "      the gates' defaults: $gates"
+
+foreach ($who in "", "Basement", "NoBase", "Lod") {
+    $tag = if ($who) { " [$who]" } else { " [Default]" }
+    # The lines of this shader, its name taken off: the same fields for all three.
+    function Lines([string]$kind) {
+        $p = if ($who) { "$who $kind" } else { $kind }
+        return @($got | Where-Object { $_ -like "$p *" } | ForEach-Object { , ($_.Substring($p.Length - $kind.Length).Split(' ')) })
+    }
+    if ($who) { $got | Where-Object { $_ -like "$who shader*" } | ForEach-Object { Write-Host "      $_" } }
+
+    $plain = Lines "gate plain"
+    $differ = @($plain | Where-Object { (D $_[5]) -ne (D $_[6]) }).Count
+    $worst = 0.0; foreach ($r in $plain) { $worst = [math]::Max($worst, (Off (D $r[6]) (D $r[5]))) }
+    Check "the gates on a wall with a flat own normal and no light: its relief unchanged$tag" (($plain.Count -eq 64) -and ($worst -lt 1e-6)) ("{0} points, {1} not bit for bit, worst x{2:F7}" -f $plain.Count, $differ, (1 + $worst))
+
+    foreach ($wall in "own0.5", "lit1") {
+        $rows = Lines "gate $wall"
+        $worstOn = 0.0; $swing = 0.0
+        foreach ($r in $rows) { $worstOn = [math]::Max($worstOn, (Off (D $r[5]) (D $r[3]))); $swing = [math]::Max($swing, (Off (D $r[4]) (D $r[3]))) }
+        $what = if ($wall -eq "lit1") { "a lit ACI (blue 1)" } else { "an own normal tilted 0.5" }
+        Check "the gates on $what take our relief off$tag" (($rows.Count -eq 16) -and ($worstOn -lt 0.002) -and ($swing -gt 0.01)) ("{0} points, with the gates worst x{1:F5} off the flat pixel; without them the relief swung it x{2:F3}" -f $rows.Count, (1 + $worstOn), (1 + $swing))
+    }
+    $rows = Lines "gate own0.1"
+    $differ = @($rows | Where-Object { (D $_[4]) -ne (D $_[5]) }).Count
+    $worst = 0.0; $swing = 0.0
+    foreach ($r in $rows) { $worst = [math]::Max($worst, (Off (D $r[5]) (D $r[4]))); $swing = [math]::Max($swing, (Off (D $r[4]) (D $r[3]))) }
+    Check "the gates on an own normal tilted 0.1 (under the fade's start): the relief unchanged$tag" (($rows.Count -eq 16) -and ($worst -lt 1e-6) -and ($swing -gt 0.05)) ("{0} points, {1} not bit for bit, worst x{2:F7}; the relief swings it x{3:F3}" -f $rows.Count, $differ, (1 + $worst), (1 + $swing))
+
+    # The debug tint: the final pass's colour with the switch off and on.
+    foreach ($case in "plain", "glasslit", "own0.5-relief0") {
+        $rows = Lines "debug $case"
+        $worst = 0.0
+        foreach ($r in $rows) { for ($c = 0; $c -lt 3; $c++) { $worst = [math]::Max($worst, (Off (D $r[6 + $c]) (D $r[3 + $c]))) } }
+        $why = switch ($case) { "plain" { "nothing taken" } "glasslit" { "lit glass: no relief to take" } default { "the relief off" } }
+        Check "debug tint: no change where the gates took nothing ($why)$tag" (($rows.Count -eq 16) -and ($worst -lt 1e-5)) ("{0} points, worst x{1:F7}" -f $rows.Count, (1 + $worst))
+    }
+    foreach ($case in "own0.5", "lit1") {
+        $rows = Lines "debug $case"
+        $worstG = 0.0; $redUp = 0
+        foreach ($r in $rows) {
+            $worstG = [math]::Max($worstG, [math]::Abs((D $r[7]) / (D $r[4]) - 0.2))
+            if (((D $r[6]) -gt (D $r[3]) * 1.5) -and ((D $r[8]) -gt (D $r[5]) * 1.5)) { $redUp++ }
+        }
+        Check "debug tint: magenta where the gates took the whole share ($case)$tag" (($rows.Count -eq 16) -and ($worstG -lt 0.005) -and ($redUp -eq 16)) ("{0} points, green x0.2 within {1:F4}, red and blue up on {2}" -f $rows.Count, $worstG, $redUp)
+    }
+}
 
 Remove-Item $out -ErrorAction SilentlyContinue
 Write-Host ""

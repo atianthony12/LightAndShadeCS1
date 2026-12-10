@@ -13,6 +13,7 @@ own licenses, reproduced below as those licenses require.
 | Unity's [Post-processing Stack v1](https://github.com/Unity-Technologies/PostProcessing/tree/v1) temporal anti-aliasing, adapted | The anti-aliasing | MIT |
 | Playdead's [temporal](https://github.com/playdeadgames/temporal), adapted (through the Post-processing Stack) | The anti-aliasing's solver | MIT |
 | AMD [FidelityFX CAS](https://github.com/GPUOpen-Effects/FidelityFX-CAS) 1.20190610, ported | The sharpening | MIT |
+| David Hoskins' [Hash without Sine](https://www.shadertoy.com/view/4djSRW) (`hash33`, its MIT revision), ported | The street lamps' shadow noise | MIT |
 | Eric Bruneton's [precomputed atmospheric scattering](https://github.com/ebruneton/precomputed_atmospheric_scattering), ported | The atmosphere | BSD 3-clause |
 | The Hosek-Wilkie sky model 1.4a's RGB data (`ArHosekSkyModelData_RGB.h`, as distributed with [pbrt-v4](https://github.com/mmp/pbrt-v4/tree/master/src/ext/skymodel)) | The sky's color | BSD 3-clause |
 | [Lucide](https://lucide.dev) icons (lucide-static 0.460.0) | The panel's icons | ISC |
@@ -157,6 +158,30 @@ NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPO
 NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES
 OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+```
+Hash without Sine -- MIT License
+
+Copyright (c) 2014 David Hoskins.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ```
@@ -416,14 +441,16 @@ Every paper and source the light is calculated from, by number:
 38. Uludag, "Hi-Z Screen-Space Cone-Traced Reflections", GPU Pro 5, CRC Press, 2014 (the cone's footprint only); Valient,
     "Taking Killzone Shadow Fall Image Quality into the Next Generation", GDC 2014 (the last frame's picture reprojected);
     Jimenez (SIGGRAPH 2014) -- the interleaved gradient noise that turns the walk's start: the screen-space reflections on
-    the materials by pixel (off by default).
+    the materials by pixel (100% by default since 0.1.2).
 39. Belcour, Pacanowski, Delahaie, Laville-Geay & Eupherte, "BRDF Measurements and Analysis of Retroreflective
     Materials", JOSA A 31(12), 2014 -- the back vector in place of the half vector: the sun's glints' back-scatter lobe,
-    shine with the sun behind the camera (off by default).
+    shine with the sun behind the camera (50% by default since 0.1.2).
 40. Tomasi & Manduchi, "Bilateral Filtering for Gray and Color Images", ICCV 1998, and Kopf et al. 2007 (18) -- the
     definition's near blocks and their surroundings weighed by depth, so a silhouette's stops stay off what stands behind
-    it; Roberts, "The Unreasonable Effectiveness of Quasirandom Sequences" (2018) -- the golden-ratio R1 and R2 sequences
-    that move the street lamps' screen-space shadow walk and its soft disc on from frame to frame.
+    it.
+41. Hoskins, "Hash without Sine", Shadertoy, 2014 (MIT, above) -- its hash33: white noise, a new draw for every pixel and
+    frame, for the street lamps' screen-space shadow walk's start and its soft disc (since 0.1.2; in 0.1.1 Roberts's
+    golden-ratio R1 and R2 sequences moved them on from frame to frame).
 
 The panel's icons are drawn from [Lucide](https://lucide.dev)'s, ISC.
 

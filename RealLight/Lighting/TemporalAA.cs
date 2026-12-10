@@ -54,6 +54,13 @@ namespace RealLight.Lighting
         private MonoBehaviour _smaa;
         private bool _smaaWasOn;
 
+        // The same, held off with ours detached: the Quick settings' anti-aliasing "Off" (HoldGameOnly / GiveBackGame).
+        private MonoBehaviour _gameSmaa;
+        private bool _gameSmaaWasOn;
+        private Camera _gameHeldOn;
+
+        private float _movingBlend = (float)Independence.TaaMovingBlend;
+
         /// <summary>The camera asked for motion vectors before ours did (another effect's): left on when ours goes.</summary>
         private bool _motionWasOn;
 
@@ -177,6 +184,7 @@ namespace RealLight.Lighting
                 _effect.Material = _material;
                 _effect.DepthCopy = _depthCopy;
                 _effect.SharpenPeak = _sharpenPeak;
+                _effect.MovingBlend = _movingBlend;
                 Log.Msg("anti-aliasing: back after the image effects, after " + after);
                 return;
             }
@@ -189,6 +197,7 @@ namespace RealLight.Lighting
             _effect.Material = _material;
             _effect.DepthCopy = _depthCopy;
             _effect.SharpenPeak = _sharpenPeak;
+            _effect.MovingBlend = _movingBlend;
             if (DepthUnjitter)
             {
                 camera.AddCommandBuffer(CameraEvent.BeforeForwardAlpha, _depthUnjitter);
@@ -215,6 +224,75 @@ namespace RealLight.Lighting
             _sharpenPeak = peak;
             if (_effect != null)
                 _effect.SharpenPeak = peak;
+        }
+
+        /// <summary>
+        /// The Quick settings' "clearer in motion" (0..1, Settings.AntialiasingMotion): the history's blend while the picture moves,
+        /// from Independence.TaaMovingBlend (0, as before) down to Settings.TaaClearestMovingBlend (1). The still blend is kept.
+        /// </summary>
+        public void Motion(double clarity)
+        {
+            double c = System.Math.Max(0.0, System.Math.Min(1.0, clarity));
+            float blend = (float)(Independence.TaaMovingBlend + (Settings.TaaClearestMovingBlend - Independence.TaaMovingBlend) * c);
+            if (Mathf.Abs(blend - _movingBlend) > 1e-5f)
+                Log.Msg("anti-aliasing: its history blend while moving " + blend.ToString("F3") + " (still " + Independence.TaaStillBlend.ToString("F3") +
+                        "; Quick settings' clearer in motion " + (c * 100).ToString("F0") + "%)");
+            _movingBlend = blend;
+            if (_effect != null)
+                _effect.MovingBlend = blend;
+        }
+
+        /// <summary>
+        /// The Quick settings' anti-aliasing "Off": the game's SMAA held off with ours detached (call <see cref="Detach"/> first:
+        /// one holder of the SMAA at a time). <see cref="GiveBackGame"/> puts it as it was.
+        /// </summary>
+        public void HoldGameOnly(Camera camera)
+        {
+            if (camera == null)
+            {
+                GiveBackGame();
+                return;
+            }
+
+            if (_gameHeldOn != camera)
+            {
+                GiveBackGame();
+                _gameHeldOn = camera;
+                _gameSmaa = null;
+                foreach (MonoBehaviour b in camera.GetComponents<MonoBehaviour>())
+                {
+                    if (b != null && b.GetType().Name == "SMAA")
+                    {
+                        _gameSmaa = b;
+                        _gameSmaaWasOn = b.enabled;
+                        break;
+                    }
+                }
+
+                Log.Msg("anti-aliasing: none (Quick settings): " + (_gameSmaa == null ? "the camera has no SMAA" :
+                        "the game's SMAA held off (it was " + (_gameSmaaWasOn ? "on" : "off") + ")"));
+            }
+
+            if (_gameSmaa != null && _gameSmaa.enabled)
+            {
+                // The game's options switched it on since: on again when we let go.
+                _gameSmaaWasOn = true;
+                _gameSmaa.enabled = false;
+            }
+        }
+
+        /// <summary>The game's SMAA as it was before <see cref="HoldGameOnly"/>; nothing when not held.</summary>
+        public void GiveBackGame()
+        {
+            if (_gameHeldOn == null && _gameSmaa == null)
+                return;
+
+            if (_gameSmaa != null && _gameSmaaWasOn)
+                _gameSmaa.enabled = true;
+            Log.Msg("anti-aliasing: no longer none" + (_gameSmaa != null && _gameSmaaWasOn ? " (the game's SMAA on again)" : ""));
+            _gameSmaa = null;
+            _gameSmaaWasOn = false;
+            _gameHeldOn = null;
         }
 
         /// <summary>For the log: the sharpening as it stands.</summary>
@@ -263,6 +341,7 @@ namespace RealLight.Lighting
         public void Destroy()
         {
             Detach();
+            GiveBackGame();
             _depthUnjitter.Release();
             _depthBack.Release();
             if (_depthCopy != null)
@@ -370,6 +449,9 @@ namespace RealLight.Lighting
         /// <summary>CAS's negative lobe for the picture (pass 2), below 0; 0: not sharpened (the pass skipped).</summary>
         public float SharpenPeak;
 
+        /// <summary>The history's blend while the picture moves (Quick settings' "clearer in motion"); Independence's by default.</summary>
+        public float MovingBlend = (float)Independence.TaaMovingBlend;
+
         private readonly RenderBuffer[] _targets = new RenderBuffer[2];
         private Camera _camera;
         private RenderTexture _history;
@@ -385,6 +467,18 @@ namespace RealLight.Lighting
 
             // Motion vectors arrive a frame after they are asked for; asked every frame, as PPv1 does.
             _camera.depthTextureMode |= DepthTextureMode.Depth | DepthTextureMode.MotionVectors;
+        }
+
+        /// <summary>
+        /// The jitter AFTER the culling (2026-12-09; PPv1 jitters in OnPreCull, as this did): Unity fits the sun's shadow
+        /// cascades to the camera during the culling, and fitted to the jittered one they moved by a shadow texel in 2 of
+        /// the 8 jitter steps -- every shadow flickered with the game paused and the camera still (the author's clips: spots
+        /// in the shade changing twice every 8 frames; gone in game with the jitter off, and with it here).
+        /// </summary>
+        private void OnPreRender()
+        {
+            if (_camera == null || Material == null)
+                return;
 
             Vector2 jitter = new Vector2(Halton(_sample & 1023, 2), Halton(_sample & 1023, 3)) * (float)Independence.TaaJitter;
             if (++_sample >= SampleCount)
@@ -481,7 +575,9 @@ namespace RealLight.Lighting
             }
 
             Material.SetVector(IdSharpen, new Vector4((float)Independence.TaaSharpen, 0f, 0f, 0f));
-            Material.SetVector(IdBlend, new Vector4((float)Independence.TaaStillBlend, (float)Independence.TaaMovingBlend, MotionAmplification, 0f));
+            // The shader clamps the weight between the two, so a moving blend above the still one would read as the still one.
+            float still = (float)Independence.TaaStillBlend;
+            Material.SetVector(IdBlend, new Vector4(still, Mathf.Min(MovingBlend, still), MotionAmplification, 0f));
             Material.SetTexture(IdMainTex, source);
             Material.SetTexture(IdHistory, _history);
 

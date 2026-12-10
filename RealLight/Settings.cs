@@ -69,12 +69,28 @@ namespace RealLight
         /// <summary>
         /// Light and Shade has picked its "RealLight" profile in Real Glass / Volumetric Weather (SisterProfiles.cs; the author,
         /// 2026-12-02: "Light and Shade does it"): once, never again after the player picks another. No row; Reset all KEEPS them.
-        /// WeatherProfileLean (0.1.1, 2026-12-07): Volumetric Weather's is the lean one ("(new defaults)" + the brightness rows),
-        /// made new or moved over from 0.1.0's whole-Default profile (SisterProfiles.MigrateWeather).
+        /// WeatherProfileOf012 (2026-12-09): Volumetric Weather's "Light and Shade" is 0.1.2's ("(new defaults)" + the look rows),
+        /// made new or made again once over whatever 0.1.0 / 0.1.1 / the player left there (SisterProfiles.UpdateWeather).
+        /// It replaces 0.1.1's WeatherProfileLean (retired).
         /// </summary>
         public static BoolSetting RealGlassProfileSet { get; private set; }
         public static BoolSetting WeatherProfileSet { get; private set; }
-        public static BoolSetting WeatherProfileLean { get; private set; }
+        public static BoolSetting WeatherProfileOf012 { get; private set; }
+
+        /// <summary>
+        /// The file was written by 0.1.2 or later, whose Natural is the author's "RL 1" (the author, 2026-12-08). A file
+        /// without it is older: a player still on the old Natural, every look row untouched, moves to the new one once
+        /// (UI/LookPresets.cs MoveToNewNatural, SettingsXml's load). True for a new file. No row; Reset all sets it true.
+        /// </summary>
+        public static BoolSetting NaturalOf012 { get; private set; }
+
+
+        /// <summary>
+        /// The picked profile (UI/Profiles.cs, 0.1.2, the author: "it should behave how profiles behave in VW/RealGlass"):
+        /// a built-in one's id ("(natural)", "(cinematic)"), a file's name in "LightAndShade presets", or empty for none
+        /// ("(unsaved profile)"). No row of its own: the Presets tab's profile bar sets it.
+        /// </summary>
+        public static TextSetting Profile { get; private set; }
 
         /// <summary>Where the mod's own button sits when it is not in Unified UI.</summary>
         public static FloatSetting HudButtonX { get; private set; }
@@ -97,18 +113,38 @@ namespace RealLight
         /// <summary>No row, set in the file: the author's DLSS 5 comparison capture (Ctrl+F10, Capture/LookCapture.cs).</summary>
         public static BoolSetting LookCapture { get; private set; }
 
+        /// <summary>
+        /// No row, set in the file (2026-12-09, the author's live A/B while playing: the file is read again within a second):
+        /// the relief's gates (Lighting/PortedMaterials.cs SetReliefGates; RLReliefGate in Ports\RLSurface.cginc). How much
+        /// an asset's own normal map turns the relief off (0..1), the own normal's tilt where that starts and where it is
+        /// complete, how much a lit area turns it off (0..1), and a magenta tint on what the gates took away. No look,
+        /// profile or tier holds them (no panel page: LookPresets.Owns / MyPresets.Covers leave them out); Reset all puts
+        /// back the defaults (PortedMaterials' own). Retire them (SettingsXml.Retired) once the author has picked values.
+        /// </summary>
+        public static FloatSetting ReliefOwnGate { get; private set; }
+        public static FloatSetting ReliefOwnFrom { get; private set; }
+        public static FloatSetting ReliefOwnTo { get; private set; }
+        public static FloatSetting ReliefLitGate { get; private set; }
+        public static BoolSetting ReliefDebug { get; private set; }
+
         // ---- panel -> Light ------------------------------------------------------------------
 
         /// <summary>The master switch: off, the game's own light (and whatever Render It! or Theme Mixer make of it) is back the next frame.</summary>
         public static BoolSetting LightEnabled { get; private set; }
 
         /// <summary>
-        /// The quality preset last matched (UI/Presets.cs): <see cref="PresetLow"/>, High or Custom.
+        /// The quality preset last matched (UI/Presets.cs): <see cref="PresetLow"/>, Medium, High, Ultra or Custom.
         /// Picking one sets the rows it covers; changing one of them by hand makes it Custom.
         /// </summary>
         public static IntSetting Performance { get; private set; }
 
         public const int PresetLow = 0, PresetHigh = 2, PresetCustom = 3;
+
+        /// <summary>
+        /// 2026-12-09: the tiers between Low and High and above High, stored by VALUE after the others (1 is the retired
+        /// Medium: never reused). Shown Low, Medium, High, Ultra, Custom.
+        /// </summary>
+        public const int PresetMedium = 4, PresetUltra = 5;
 
         /// <summary>
         /// Retired 2026-11-15 (number kept, never reused): Medium, the shade by pixel at half size,
@@ -137,7 +173,7 @@ namespace RealLight
         /// </summary>
         public static IntSetting LookBase { get; private set; }
 
-        /// <summary>The same for the Quality tier (UI/Presets.cs ResetTarget): Low or High, never Custom. No row.</summary>
+        /// <summary>The same for the Quality tier (UI/Presets.cs ResetTarget): Low, Medium, High or Ultra, never Custom. No row.</summary>
         public static IntSetting PerformanceBase { get; private set; }
 
         /// <summary>
@@ -623,11 +659,65 @@ namespace RealLight
         /// <summary>0..1: how much an emitting pixel (brighter than its light could make it) keeps its own colour through the picture (Picture.ShowLight).</summary>
         public static FloatSetting ColouredLights { get; private set; }
 
+        /// <summary>
+        /// The Quick settings (the first tab, 2026-12-09): the player's own grade on the finished picture (Lighting/Grade.cs,
+        /// the end of the tone pass), 1 / 1 / 1 / 0 = none. Contrast and saturation 0..2 (x), gamma 0.5..2 (above 1 brighter),
+        /// warmth -1..1 (cold..warm). NEW names: the held 10-02 rows Contrast / Saturation default 1.23 / 1.25 and may sit in old
+        /// files. A look's rows, so the profiles hold them (MyPresets.Covers takes the Quick settings tab's rows too, the author
+        /// 12-09): Natural and Cinematic set them neutral.
+        /// </summary>
+        public static FloatSetting PictureContrast { get; private set; }
+        public static FloatSetting PictureGamma { get; private set; }
+        public static FloatSetting PictureSaturation { get; private set; }
+        public static FloatSetting PictureWarmth { get; private set; }
+
+        /// <summary>
+        /// Quick settings (2026-12-09, the author: "more customization for the anti aliasing"): which anti-aliasing, stored by
+        /// value: <see cref="AaTemporal"/> Light and Shade's (Lighting/TemporalAA.cs, the game's SMAA held off), <see cref="AaGame"/>
+        /// the game's own (its SMAA as its options set it), <see cref="AaOff"/> none (the SMAA held off too). Render It!'s
+        /// anti-aliasing (RenderItAntialiasing) still wins when chosen. Replaces 12-09's bool "Antialiasing" (SettingsXml reads it:
+        /// false = the game's).
+        /// </summary>
+        public static IntSetting AntialiasingMode { get; private set; }
+
+        public const int AaTemporal = 0, AaGame = 1, AaOff = 2;
+
+        /// <summary>
+        /// 0..1: the temporal anti-aliasing's history blend while the picture moves, from Independence.TaaMovingBlend (0.99, 0 =
+        /// as before: the steadiest, the most smear when the camera moves) down to <see cref="TaaClearestMovingBlend"/> (1).
+        /// The still blend stays Independence.TaaStillBlend (TaaEffect: weight = lerp(still, moving, motion x 6000), clamped).
+        /// </summary>
+        public static FloatSetting AntialiasingMotion { get; private set; }
+
+        public const double TaaClearestMovingBlend = 0.85;
+
+        /// <summary>
+        /// Quick settings (2026-12-09, the author: "a quick Sun intensity setting ... a quick all-in-one slider"): 0.25..2, the
+        /// sun's light (not its disc, glare or the shade) x this on top of every other sun row, by day and under any sky
+        /// (LightController, where ClearSun's share is applied). A NEW name: SunStrength is held (Scope.Sun) but still read.
+        /// </summary>
+        public static FloatSetting SunIntensity { get; private set; }
+
         /// <summary>Light and Shade's anti-aliasing's picture sharpened by AMD's contrast adaptive sharpening (Lighting/TemporalAA.cs).</summary>
         public static BoolSetting Sharpening { get; private set; }
 
         /// <summary>0..1: its strength, a share of CAS's strongest lobe (0.625 = AMD's default).</summary>
         public static FloatSetting SharpeningStrength { get; private set; }
+
+        /// <summary>
+        /// The textures' anisotropic filtering (Lighting/TextureFiltering.cs, 2026-12-09): 1 (off), 2, 4, 8 or 16. Each
+        /// category takes the lower of its own level (props 8, citizens and vehicles 4, the rest 16) and this one, so 16
+        /// is the levels as they were. The quality tier sets it (UI/Presets.cs). Acts only while Light and Shade holds
+        /// the textures, and only with the game's own anisotropic filtering option on.
+        /// </summary>
+        public static IntSetting TextureAniso { get; private set; }
+
+        /// <summary>
+        /// The mip bias of the buildings', networks', props' and trees' textures (2026-12-09, a player asked for a sharper
+        /// one): -1.5..+0.5, below 0 sharper. Citizens and vehicles take it +0.5; every other texture keeps +0.2.
+        /// A look's row (Post-FX tab): the profiles hold it.
+        /// </summary>
+        public static FloatSetting TextureMipBias { get; private set; }
 
         /// <summary>Glare (step 11e, Lighting/GlarePass.cs): a few per cent of the light spread wide, before any tonemapper.</summary>
         public static BoolSetting Glare { get; private set; }
@@ -705,7 +795,10 @@ namespace RealLight
             /// <summary>The panels' look (ModsLibCS1.UI.Skin); Frosted glass as in Volumetric Weather and Real Glass until the alpha.</summary>
             public const int PanelSkin = 3; // Frosted glass, the alpha's only look (2026-12-02; Vanilla for a few hours that day): no row, unused (UI/PanelLook.cs)
 
-            /// <summary>Each tab's first group open (the Presets and Unlock tabs have none).</summary>
+            /// <summary>A new install starts on the built-in Natural profile (UI/Profiles.cs).</summary>
+            public const string Profile = "(natural)";
+
+            /// <summary>Each tab's first group open (the Quick settings and Unlock tabs have none).</summary>
             public const string PanelOpenGroups = "Sun,SunDisc,Tone,Exposure";
             public const bool UseUnifiedUI = true;
             public const bool DetailedLogging = false;
@@ -727,6 +820,13 @@ namespace RealLight
             public const bool ZoomPopup = false;
 
             public const bool LookCapture = false;
+
+            /// <summary>The relief's gates as PortedMaterials ships them (1, 0.15, 0.45, 1, no tint).</summary>
+            public const float ReliefOwnGate = Lighting.PortedMaterials.ReliefOwnStrength;
+            public const float ReliefOwnFrom = Lighting.PortedMaterials.ReliefOwnFrom;
+            public const float ReliefOwnTo = Lighting.PortedMaterials.ReliefOwnTo;
+            public const float ReliefLitGate = Lighting.PortedMaterials.ReliefLitStrength;
+            public const bool ReliefDebug = false;
 
             // ---- Light ---- (real daylight: the numbers in Lighting/Daylight.cs and LightFrame.cs)
             public const bool LightEnabled = true;
@@ -814,8 +914,8 @@ namespace RealLight
             /// <summary>Step 11b (the author, 2026-10-25: "Let's do 11b now").</summary>
             public const bool BounceColour = true;
 
-            /// <summary>2026-11-12: off until the author has measured it in game (the bench cannot time it).</summary>
-            public const bool ShadeByPixelFast = false;
+            /// <summary>2026-11-12: off until the author had measured it in game; on since 0.1.2 (the author, 2026-12-09).</summary>
+            public const bool ShadeByPixelFast = true;
 
             /// <summary>The bent normals (step 12, 2026-11-06): on, the score against Unreal's path tracer (tools\ue-bench.ps1 -Pixel -City) improves (0.157 -> 0.140 st over 51 view points, facade equal).</summary>
             public const float BentNormals = 1f;
@@ -837,16 +937,18 @@ namespace RealLight
             public const bool BatchProps = true;
             public const bool InstanceTrees = true;
             public const bool InstanceProps = true;
-            public const bool ShadowBudget = true;
+            /// <summary>OFF since 0.1.2 (the author, 2026-12-09: "it really brings down the shadow quality"): its two
+            /// cascades stretch the near cascade's texels over the whole shadow distance.</summary>
+            public const bool ShadowBudget = false;
             public const bool TreeLoop = true;
             public const bool GpuTrees = true;
             public const bool FarMarkings = true;
 
-            /// <summary>2026-12-02: off until the author's first run with it.</summary>
-            public const bool FastBuildings = false;
+            /// <summary>2026-12-02: off until the author's first run with it; on since 0.1.2 (the author, 2026-12-09: "let's try them on by default").</summary>
+            public const bool FastBuildings = true;
 
-            /// <summary>2026-12-02: off until the author's first run with it.</summary>
-            public const bool FastBuildingProps = false;
+            /// <summary>2026-12-02: off until the author's first run with it; on since 0.1.2 (the author, 2026-12-09: "let's try them on by default").</summary>
+            public const bool FastBuildingProps = true;
 
             /// <summary>2026-12-03: probes, off until asked for.</summary>
             public const bool StutterProbe = false;
@@ -865,7 +967,8 @@ namespace RealLight
 
             /// <summary>The author, 2026-11-27 ("We missed a major thing: stars ... With sliders of course, intensity, light pollution etc.").</summary>
             public const bool Stars = true;
-            public const float StarBrightness = 1f;
+            /// <summary>175% since 0.1.2 (2026-12-08, the author's "RL 1" made Natural).</summary>
+            public const float StarBrightness = 1.75f;
             public const float LightPollution = 0.4f;
             public const float StarTwinkle = 1f;
             public const float MilkyWay = 1f;
@@ -908,9 +1011,10 @@ namespace RealLight
             /// of any strength there), so their glint is the layer's own, on the stencil bit the game's ground writes.
             /// Flat 10% asphalt at roughness 0.6, a real dielectric: about x0.6-2 its diffuse looking toward a 50-degree
             /// sun, x0.1-0.2 away from it.
+            /// 0.1.2 (2026-12-08, the author's "RL 1" made Natural): 15% at roughness 50% (were 100% at 60%).
             /// </summary>
-            public const float MaterialGroundGlint = 1f;
-            public const float MaterialGroundRoughness = 0.6f;
+            public const float MaterialGroundGlint = 0.15f;
+            public const float MaterialGroundRoughness = 0.5f;
 
             /// <summary>Off until 2026-11-15, when it became the author's default: it moves the buildings onto a copy of the game's shader.</summary>
             public const bool MaterialsByPixel = true;
@@ -921,8 +1025,8 @@ namespace RealLight
             /// <summary>The author's by eye (2026-11-06): PortedMaterials.ReliefTilt is 300% of the first value.</summary>
             public const float MaterialRelief = 1f;
 
-            /// <summary>2026-12-02: off until the author has seen it in game.</summary>
-            public const float MaterialScreenReflections = 0f;
+            /// <summary>2026-12-02: off until the author had seen it in game; on (100%) since 0.1.2 (the author, 2026-12-09).</summary>
+            public const float MaterialScreenReflections = 1f;
 
             /// <summary>Each on since 2026-11-15 (the author's settings); off until then.</summary>
             public const bool MaterialsPart = true;
@@ -1036,8 +1140,8 @@ namespace RealLight
             /// <summary>On, full (2026-11-23: the author's settings made the defaults, Natural; "it's made a huge difference at night").</summary>
             public const float StreetLampShadows = 1f;
 
-            /// <summary>2026-12-02: off until the author has seen it in game.</summary>
-            public const float HeadlightShadows = 0f;
+            /// <summary>2026-12-02: off until the author had seen it in game; on since 0.1.2 (the author, 2026-12-09).</summary>
+            public const float HeadlightShadows = 1f;
 
             /// <summary>
             /// The author, 2026-10-22: "yes do try the sun shadow strength". DLSS 5 left Render It!'s
@@ -1078,14 +1182,17 @@ namespace RealLight
             /// <summary>2026-11-23: half the lobe to the long tail, so windows and metal catch a high sun off the mirror angle.</summary>
             public const float GlintSpread = 0.5f;
 
-            /// <summary>2026-12-03: off until the author has seen it in game.</summary>
+            /// <summary>
+            /// 2026-12-03: off until the author had seen it in game; 50% from 2026-12-08 ("RL 1" made Natural); OFF again 2026-12-09
+            /// (the author, of glints with the sun behind the camera: "it should be off by default").
+            /// </summary>
             public const float GlintBack = 0f;
 
             /// <summary>The light bench's cascades by the zoom (2026-10-26): close in, most small shadows the map lost come back.</summary>
             public const bool ShadowFit = true;
 
-            /// <summary>2026-12-02: off until the author has seen it in game.</summary>
-            public const bool CascadeTransition = false;
+            /// <summary>2026-12-02: off until the author had seen it in game; on since 0.1.2 (the author, 2026-12-09).</summary>
+            public const bool CascadeTransition = true;
 
             public const float NightAir = 1f;
 
@@ -1163,9 +1270,22 @@ namespace RealLight
             /// <summary>2026-11-03 (the author: warning lights "pinkish/diluted"): a red light red, a green one green -- the picture had pulled them toward white.</summary>
             public const float ColouredLights = 1f;
 
+            /// <summary>Quick settings (2026-12-09): the player's grade, none by default; the anti-aliasing on (as before).</summary>
+            public const float PictureContrast = 1f;
+            public const float PictureGamma = 1f;
+            public const float PictureSaturation = 1f;
+            public const float PictureWarmth = 0f;
+            public const int AntialiasingMode = AaTemporal;
+            public const float AntialiasingMotion = 0f;
+            public const float SunIntensity = 1f;
+
             /// <summary>The author, 2026-10-25 ("sharpening first"); AMD's default lobe (its sharpness 0) was 62.5%, the author's 55%.</summary>
             public const bool Sharpening = true;
             public const float SharpeningStrength = 0.55f;
+
+            /// <summary>2026-12-09: the levels and the bias the textures had before these rows (the author's 'REAL Light' profile).</summary>
+            public const int TextureAniso = 16;
+            public const float TextureMipBias = -0.5f;
 
             /// <summary>Step 11e (the author, 2026-10-25: "We'll adjust the defaults later"): 4%, Call of Duty's bloom's order.</summary>
             public const bool Glare = true;
@@ -1375,8 +1495,17 @@ namespace RealLight
                 Definition = new FloatSetting("Definition", Defaults.Definition);
                 DefinitionTrees = new FloatSetting("DefinitionTrees", Defaults.DefinitionTrees);
                 ColouredLights = new FloatSetting("ColouredLights", Defaults.ColouredLights);
+                PictureContrast = new FloatSetting("PictureContrast", Defaults.PictureContrast);
+                PictureGamma = new FloatSetting("PictureGamma", Defaults.PictureGamma);
+                PictureSaturation = new FloatSetting("PictureSaturation", Defaults.PictureSaturation);
+                PictureWarmth = new FloatSetting("PictureWarmth", Defaults.PictureWarmth);
+                AntialiasingMode = new IntSetting("AntialiasingMode", Defaults.AntialiasingMode);
+                AntialiasingMotion = new FloatSetting("AntialiasingMotion", Defaults.AntialiasingMotion);
+                SunIntensity = new FloatSetting("SunIntensity", Defaults.SunIntensity);
                 Sharpening = new BoolSetting("Sharpening", Defaults.Sharpening);
                 SharpeningStrength = new FloatSetting("SharpeningStrength", Defaults.SharpeningStrength);
+                TextureAniso = new IntSetting("TextureAniso", Defaults.TextureAniso);
+                TextureMipBias = new FloatSetting("TextureMipBias", Defaults.TextureMipBias);
                 Glare = new BoolSetting("Glare", Defaults.Glare);
                 GlareStrength = new FloatSetting("GlareStrength", Defaults.GlareStrength);
                 CamExposureComp = new FloatSetting("CamExposureComp", Defaults.CamExposureComp);
@@ -1425,7 +1554,9 @@ namespace RealLight
                 DetailedLogging = new BoolSetting("DetailedLogging", Defaults.DetailedLogging);
                 RealGlassProfileSet = new BoolSetting("RealGlassProfileSet", false);
                 WeatherProfileSet = new BoolSetting("WeatherProfileSet", false);
-                WeatherProfileLean = new BoolSetting("WeatherProfileLean", false);
+                WeatherProfileOf012 = new BoolSetting("WeatherProfileOf012", false);
+                NaturalOf012 = new BoolSetting("NaturalOf012", true);
+                Profile = new TextSetting("Profile", Defaults.Profile);
 
                 HudButtonX = new FloatSetting("HudButtonX", Defaults.HudButtonX);
                 HudButtonY = new FloatSetting("HudButtonY", Defaults.HudButtonY);
@@ -1434,6 +1565,11 @@ namespace RealLight
                 RealisticCamera = new BoolSetting("RealisticCamera", Defaults.RealisticCamera);
                 ZoomPopup = new BoolSetting("ZoomPopup", Defaults.ZoomPopup);
                 LookCapture = new BoolSetting("LookCapture", Defaults.LookCapture);
+                ReliefOwnGate = new FloatSetting("ReliefOwnGate", Defaults.ReliefOwnGate);
+                ReliefOwnFrom = new FloatSetting("ReliefOwnFrom", Defaults.ReliefOwnFrom);
+                ReliefOwnTo = new FloatSetting("ReliefOwnTo", Defaults.ReliefOwnTo);
+                ReliefLitGate = new FloatSetting("ReliefLitGate", Defaults.ReliefLitGate);
+                ReliefDebug = new BoolSetting("ReliefDebug", Defaults.ReliefDebug);
 
                 // Before the file is read: reading it walks the catalog, and building the catalog
                 // calls Init.

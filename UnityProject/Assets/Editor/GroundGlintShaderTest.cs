@@ -249,6 +249,59 @@ public static class GroundGlintShaderTest
                 o.AppendLine("sky " + view.Name + " | before " + C(before[points.Length]) + " | after " + C(after[points.Length]));
             }
 
+            // The sun's cookie (2026-12-09: Volumetric Weather's cloud shadows ARE the sun's cookie; the layer's glints now
+            // read it, MaterialLayer.SetCookie). A ramp cookie on the sun, the light moved off the origin: at each point the
+            // share of the sun Unity's own lighting pass let through ((with cookie - ambient) / (without - ambient), the
+            // sun switched off for the ambient) against the share of the ground glint left ((after - before) with the
+            // cookie over the same without). The matrix below is MaterialLayer.SetCookie's: keep the two copies equal.
+            {
+                camObject.transform.position = views[0].Camera;
+                camObject.transform.LookAt(views[0].Target);
+                var cookie = new Texture2D(64, 64, TextureFormat.RGBA32, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                var ramp = new Color[64 * 64];
+                for (int y = 0; y < 64; y++)
+                    for (int x = 0; x < 64; x++)
+                        ramp[y * 64 + x] = new Color(1f, 1f, 1f, 0.15f + 0.4f * x / 63f + 0.4f * y / 63f);
+                cookie.SetPixels(ramp);
+                cookie.Apply(false);
+                const float cookieSize = 300f;
+                Vector3 oldSunAt = sunObject.transform.position;
+
+                Color[] plainBefore = Draw(target, null, noMask, copyMask, sun, null, points);
+                Color[] plainAfter = Draw(target, withGround, noMask, copyMask, sun, null, points);
+                sun.enabled = false;
+                Color[] ambient = Draw(target, null, noMask, copyMask, sun, null, points);
+                sun.enabled = true;
+                sunObject.transform.position = new Vector3(37f, 12f, -55f);
+                sun.cookie = cookie;
+                sun.cookieSize = cookieSize;
+                Matrix4x4 toUv = Matrix4x4.TRS(new Vector3(0.5f, 0.5f, 0f), Quaternion.identity, new Vector3(1f / cookieSize, 1f / cookieSize, 1f)) *
+                                 sun.transform.worldToLocalMatrix;
+                Shader.SetGlobalTexture("_RLMatCookie", cookie);
+                Shader.SetGlobalMatrix("_RLMatCookieMatrix", toUv);
+                Shader.SetGlobalFloat("_RLMatCookieOn", 1f);
+                Color[] cookieBefore = Draw(target, null, noMask, copyMask, sun, null, points);
+                Color[] cookieAfter = Draw(target, withGround, noMask, copyMask, sun, null, points);
+                Shader.SetGlobalFloat("_RLMatCookieOn", 0f);
+                Shader.SetGlobalTexture("_RLMatCookie", Texture2D.whiteTexture);
+                Color[] offAfter = Draw(target, withGround, noMask, copyMask, sun, null, points);
+                Color[] offBefore = Draw(target, null, noMask, copyMask, sun, null, points);
+                sun.cookie = null;
+                sunObject.transform.position = oldSunAt;
+                for (int k = 0; k < points.Length; k++)
+                {
+                    Vector3 uv = toUv.MultiplyPoint3x4(points[k].At);
+                    float lit = plainBefore[k].g - ambient[k].g;
+                    float unity = lit > 1e-4f ? (cookieBefore[k].g - ambient[k].g) / lit : -1f;
+                    float glint = plainAfter[k].g - plainBefore[k].g;
+                    float ours = glint > 1e-4f ? (cookieAfter[k].g - cookieBefore[k].g) / glint : -1f;
+                    float off = glint > 1e-4f ? (offAfter[k].g - offBefore[k].g) / glint : -1f;
+                    o.AppendLine("cookie " + points[k].Name + " | uv " + S(uv.x) + " " + S(uv.y) + " | sun lit " + S(lit) + " glint " + S(glint) +
+                                 " | unity " + S(unity) + " | ours " + S(ours) + " | off " + S(off));
+                }
+                UnityEngine.Object.DestroyImmediate(cookie);
+            }
+
             // The glints' spread, in the lighting pass: the light buffer's alpha copied before the final pass,
             // no probe (_RLAmb 0: the pass divides by its own light alone), the glints at strength 1.
             {

@@ -3,6 +3,163 @@
 All notable changes to Light and Shade. The version is `Mod.Version` in `RealLight/Mod.cs`, shown after
 the mod's name in the game.
 
+## 0.1.2 (alpha) — 2026-12-10
+
+### Natural is the author's look, and a look sets every light setting
+
+- **Natural** now has the author's own values in three rows (and four more rows on by default: "More on by default" below): sun glints on the ground 15% (was 100%), the ground's roughness
+  50% (was 60%) and the stars' brightness 175% (was 100%). The back-scatter specular lobe stays off.
+- A look (**Natural**, **Cinematic**) now sets every row of the Lighting, Atmosphere and Post-FX tabs, not only some of
+  them: picking Natural after tuning rows by hand, or after picking one of your own profiles, gives every one of them back.
+  The **Quality tier** (Low, Medium, High, Ultra (hidden): below) still sets its own costly rows (shade by pixel, contact, lamp and city shadows, city shafts,
+  glare, materials); Natural with High is every default. The Camera, Performance and Unlock tabs belong to no preset.
+- Cinematic no longer leaves the low sun's and the visibility's rows as you had them: it sets Natural's.
+- If you were on Natural and had changed nothing, your settings move to the new Natural once, at the first start of
+  0.1.2. If you had changed any row, they stay as they are: see the profiles below.
+
+### Profiles, as in Volumetric Weather and Real Glass
+
+- The Presets tab's (now **Quick settings**) **Look preset**, **User presets** and **Save preset as** rows are replaced by one **Profile** bar,
+  which works like Volumetric Weather's and Real Glass's: a list, **Save**, **Revert**, **+** and **-**.
+- **Natural** and **Cinematic** are the built-in profiles; your own presets (the files in "LightAndShade presets") are
+  listed as profiles, untouched. Picking one puts its values in; the bar always shows which one is picked.
+- After you change a row, the bar says **Unsaved changes**: **Save** keeps them in the picked profile (on Natural or
+  Cinematic, or on "(unsaved profile)", it asks for a new profile's name), **Revert** puts the picked profile back, and
+  picking another profile asks first, so nothing is thrown away by accident. **+** saves the settings as a new
+  profile; **-** deletes the picked profile's file (the settings stay as they are). To go back to stock, pick **Natural**.
+- A row's reset icon now puts back the picked profile's value.
+- A profile holds the Lighting, Atmosphere and Post-FX rows; the **Quality tier** stays its own row. A profile saved by
+  0.1.1 leaves the rows it lacks as they are, and the quality tier's nine rows it holds (shade by pixel, contact, lamp
+  and city shadows, city shafts, glare, materials) are no longer put in when you pick it; saving over it leaves them out.
+- Upgrading keeps your settings exactly as they are: the look you were on becomes the picked profile (with **Unsaved
+  changes** if you had tuned rows on it: **Save** them as a profile of your own, or **Revert** to take 0.1.2's values),
+  and settings that matched no look show as "(unsaved profile)".
+
+### Steady shadows
+
+- **Every shadow flickered with the game paused and the camera still**: the anti-aliasing's camera jitter moved the
+  sun's shadow cascades by a shadow texel in two of its eight steps. The jitter now comes after the shadows are fitted,
+  so a still picture stays still (shadows still move a little while the camera moves, as the shadow map follows it).
+- **The shadows behind street lamps no longer bubble at night**: their soft edge's noise now changes pixel by pixel
+  every frame, which the anti-aliasing smooths into a finer, steadier edge (before, it changed in blobs the
+  anti-aliasing let through).
+
+### Sharper sun shadows by default
+
+- **Shadow caster culling** (Performance tab) is now off by default: with it on, the sun's shadows are drawn in two
+  cascades instead of four, which makes the shadows near the camera blurrier and blockier, the trees' dappled shade most of all.
+  It is turned off once for everyone upgrading from 0.1.0 or 0.1.1 too (those versions could not tell its default from
+  a choice); tick it again if you want the frames back.
+
+### More on by default
+
+- **Screen-space reflections** (Lighting tab, Specular BRDF) is now 100% by default (was off): glass, metal and other smooth
+  surfaces reflect the city on screen, not only the sky. It acts only where the materials by pixel are on (the High and
+  Ultra (hidden) quality tiers).
+- **Headlight SS shadows** (Lighting tab, Night) is now 100% by default (was off): at night a car's headlights cast a
+  shadow of what stands in their beam. It acts only with Spot screen-space shadows on (High and Ultra (hidden)).
+- **Cascade transition** (Lighting tab, Shadows) is now on by default: the sun's shadows no longer turn softer in one
+  step about 100 m and 400 m from the camera, the change is blended over a band. It acts only with Light and Shade's
+  anti-aliasing (every quality tier).
+- **The shade by pixel's faster gather** (Lighting tab, Ambient, "GTAO depth pyramid") is now on by default: its far
+  steps read a smaller copy of the depth. It acts only with the shade by pixel on (Medium, High and Ultra (hidden)).
+- If you were on Natural and had changed nothing, these four turn on with the move to the new Natural; otherwise your
+  rows stay as they were (the profile bar shows the difference: Revert gives 0.1.2's values).
+- **Far building fast path** and **Building prop list cache** (Performance tab) are now on by default for new players.
+  Players upgrading keep the value they had.
+
+### The sky is Light and Shade's within seconds of a load
+
+- After a city loaded, the sky's full model (its scattering tables) was built a fixed amount per frame: about 380
+  frames, so a minute or more in a dense city at a low frame rate, with the game's own sky at dusk and night meanwhile.
+  The first build now goes by time instead (about 6 seconds by design; a slow frame counts for at most a quarter of a
+  second): measured 13 seconds right after a dense city's load, where frames took about a third of a second each.
+
+### Volumetric Weather's profile: the author's own, still the lighter one (NOT YET RUN IN GAME)
+
+- The **Light and Shade** profile Light and Shade makes in Volumetric Weather is now the author's own "Light and Shade"
+  profile, setting for setting. It is still built on 0.1.1's lighter one (Volumetric Weather's "(new defaults)": no
+  volumetric fog, no dynamic distant clouds, the defaults' cloud amount and density); on top of 0.1.1's cloud, rain
+  curtain and fog brightness it now sets how far the clouds hide the sky behind them, the even brightness of soft clouds
+  and heaps, the shadows' fullness under thin cloud, the rain curtains' density and their light at night, the rain
+  streaks' and the lightning's brightness, the fog's tint and the size of the lamps' halos. None of them costs frames.
+- Every player's **Light and Shade** profile in Volumetric Weather is made again once with this update, whatever it
+  held (0.1.0's whole profile, 0.1.1's lighter one, or changes saved into it), so everyone gets these colors. It is
+  never heavier than Volumetric Weather's own defaults. If you had unsaved changes on it, they are kept first as
+  **Before Light and Shade**; if another profile was picked, it stays picked.
+
+### Sun glints under Volumetric Weather's clouds (NOT YET RUN IN GAME)
+
+- The sun's glints on real materials (glass, metal, the materials by pixel) and on roads and bare ground now dim under
+  Volumetric Weather's clouds as the sunlight itself does. They are added after the game's lighting pass, which is the
+  only place the clouds' shadows were applied, so they shone on through cloud shadows. They now read the same cloud
+  shadow map. Without Volumetric Weather (or with its cloud shadows off) nothing changes.
+
+### Procedural Objects: converted buildings no longer vanish
+
+- A building converted into a procedural object (Procedural Objects) disappeared with Light and Shade on: the mod copies
+  the building's material, which Light and Shade had moved onto its own copy of the game's building shader, and that copy
+  lacked the game's default **Building State** (and had other defaults off), so the building was squashed flat. The three
+  ported building shaders now declare the game's properties with the game's own defaults. Objects converted before the
+  fix come back at the next load.
+
+### Quick settings (the picture sliders also checked in the Unity 5.6 editor on Direct3D 11 and OpenGL Core)
+
+- The first tab is now **Quick settings**: the profile and the quality tier as before, then, in plain
+  words: **Sun intensity**, **Brightness (gamma)**, **Contrast**, **Color intensity** (saturation), **Warmth** (cold to
+  warm), **Anti-aliasing**, **Clearer in motion**, **Sharpen the picture** and **Sharpness**. No more digging
+  through the other tabs for them.
+- **Sun intensity** (25% to 200%) scales the sun's light on top of every other sun setting, by day and under any sky. The
+  light in the shade, the sun's disc and its glare keep their own settings, so it also sets how strong the sun is
+  against the shade.
+- The four picture sliders are a grade drawn last on the finished picture (after the game's color correction, the tone and
+  the definition), the whole picture, sky included. At their defaults nothing is drawn. They are part of
+  the profile, like every Lighting, Atmosphere and Post-FX row: **Save** keeps them in it, changing one shows **Unsaved
+  changes**, and **Natural** and **Cinematic** put them back to their defaults. A profile saved before this version has
+  none of them, so picking it leaves them as they are.
+- **Anti-aliasing** picks the kind: **Temporal (best)**, Light and Shade's, as before; **Game's own**, the game's
+  SMAA as its options set it; or **Off**, none at all. The lamp shadows' grain, the shadows' cascade blend and the
+  screen-space reflections rely on Light and Shade's anti-aliasing: with the other two they look grainier.
+- **Clearer in motion** (0% by default, as before) makes the temporal anti-aliasing keep less of its past frames while the
+  camera moves: less smearing and ghosting when you pan, at the cost of some of that grain coming back while moving. A
+  still picture is unchanged.
+- **Sharpen the picture** and **Sharpness** (AMD's contrast adaptive sharpening of the anti-aliased picture) moved here
+  from the Post-FX tab, under plain names; your values are kept. The Post-FX tab's **Texture sharpness** heading now holds the
+  texture filtering rows.
+
+### Quality tiers: Low, Medium (new), High and Ultra (hidden)
+
+- **Medium** (new) sits between Low and High: the shade by pixel (half size), contact shadows, the city's shadows, the
+  glare and the real materials, without every lamp's shadow, the city's light shafts and the materials by pixel.
+- **Ultra** (hidden) is High with the shade by pixel at full size (about four times its cost). It is not in the panel:
+  too heavy on performance without noticeable improvements. A settings file can still hold it (Performance 5).
+- **High** is unchanged and is still every default. **Low** is as before, plus 4x texture filtering (below).
+- The tiers' costs are not measured yet: the split follows the order of the features' costs measured in October.
+
+### Texture filtering settings (a settings file on Low read at the first start: NOT YET RUN IN GAME)
+
+- Two new rows on the Post-FX tab's **Texture sharpness** group (renamed from "Sharpening"): **Anisotropic filtering** (Off, 2x,
+  4x, 8x, 16x) and **Mip bias** (-1.5 to +0.5; below 0 is sharper, and may shimmer on fine patterns). At their defaults
+  (16x, -0.5) the textures are exactly as before. The bias is the buildings', networks', props' and trees'; citizens and
+  vehicles stay 0.5 above it. They apply live while Light and Shade sets the textures (not while "Unlock: aniso + mip bias"
+  hands them to Render It!), and the anisotropic levels need the game's own anisotropic filtering option on.
+- The quality tier sets the anisotropic filtering: Low 4x, Medium 8x, High and Ultra (hidden) 16x. The mip bias belongs to the profile.
+  A settings file from before this keeps its tier: a player on Low gets Low's 4x at the first start, not "Custom".
+
+### Derivative bump mapping backs off where it guessed wrong (checked in game, and in the Unity 5.6 editor on Direct3D 11 and OpenGL Core)
+
+- The relief is guessed from each building's own colors, so it went wrong on some assets. It now fades out on surfaces
+  whose own normal map already shapes them (they were bumped twice) and on lit areas such as signs, lettering and the
+  windows that light up at night. Buildings with flat normal maps and no lit paint keep it exactly as before (checked bit
+  for bit). Far buildings follow the same rule, so nothing changes at the switch to their far model.
+
+### Resized decals no longer vanish with prop batching on (NOT YET RUN IN GAME)
+
+- With **Prop batching** on (Performance tab), decals resized with Prop Control were drawn at their original size, or only their middle
+  showed (often nothing), whenever two of a kind were near each other: the game's batched decal shader never sees a
+  copy's size. A decal at any size other than its own is now drawn one by one, as the game draws it. Decals at their own
+  size still batch.
+
 ## 0.1.1 (alpha) — 2026-12-07
 
 ### A lighter Volumetric Weather profile
@@ -32,7 +189,7 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
   The options page loses "Show button in Unified UI" and "Measure each feature's cost" (the benchmark
   below is no longer started from anywhere).
 
-### Fewer stutters from garbage collection (NOT YET RUN IN GAME)
+### Fewer stutters from garbage collection
 
 - The GPU trees' table, rebuilt every second, now reuses its memory instead of making ~23 MB of new arrays each time:
   about half of all the garbage the game made in a city. Each garbage collection freezes the game, and its music, for
@@ -40,7 +197,7 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
 - The height maps' half-float conversion no longer makes a small array for every value (bursts of ~100 MB).
 - New row **Allocation probe** (Performance tab, OFF by default): "alloc" lines in LightAndShade.log every 10 seconds,
   naming which types, code and threads allocate memory, from Mono's own allocation hook. It found both of the above.
-### Lamp shadows and tree edges (NOT YET RUN IN GAME; checked in the Unity 5.6 editor on Direct3D 11 and OpenGL Core)
+### Lamp shadows and tree edges (checked in the Unity 5.6 editor on Direct3D 11 and OpenGL Core)
 
 - Street lamp shadows at night no longer crawl or break up: the lamp's own fixture and pole fade out over the last meter
   of the shadow ray (they cut a dark line into the ground behind the lamp), a tree trunk casts as a solid instead of as
@@ -50,7 +207,7 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
 - Definition no longer draws a dark border round a backlit tree (a palm before a sunset sea): its local contrast now
   compares a pixel only with what stands at its own depth.
 
-### Every option for everyone (NOT YET RUN IN GAME)
+### Every option for everyone
 
 - One panel for every player: the Workshop build no longer hides tabs, user presets or rows.
 - **Camera tab, View**: **Realistic camera** (on by default; 30 degrees, or the field of view set in the popup; off = the
@@ -60,7 +217,7 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
 - The look and the quality tier show **Custom** again once a row is tuned by hand (the Workshop build hid it; with every
   row in reach, Custom says the look was changed, and clicking Natural or Cinematic puts one back).
 
-### OpenGL (Linux) fixes (NOT YET RUN IN GAME; checked in the Unity 5.6 editor on OpenGL Core and Direct3D 11)
+### OpenGL (Linux) fixes (checked in the Unity 5.6 editor on OpenGL Core and Direct3D 11)
 
 - GPU trees stand down on OpenGL: their culling crashed the Unity editor there (in its OpenGL buffer code). Trees are drawn the
   other way instead.
@@ -71,7 +228,7 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
   keeps even on the side not taken: reflections, indirect light, glare, lens, sun glare, sky, shadows, anti-aliasing.
 - Shaders changed on the Windows bundle only; the Mac and Linux bundles get them with the release.
 
-### Stutter probe (NOT YET RUN IN GAME)
+### Stutter probe
 
 - New row **Frame-time hitch probe** (Performance tab, OFF by default): "stutter:" lines in LightAndShade.log, written from
   a background thread, never to the game's own log. A hitch is a frame at least 1.5 times the median of the last 61 and
@@ -95,7 +252,7 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
 - The audio summary also follows the upper envelope of the mixer clock against the wall clock. The mixer clock moves in
   whole buffers, so a lost buffer (a dropout) does not show in a plain difference; it shows as a step in the envelope.
 
-### Back-scatter on the sun's glints (NOT YET SEEN IN GAME)
+### Back-scatter on the sun's glints
 
 - New row **Back-scatter specular lobe** (Lighting tab, after the glints' GTR tail share; OFF by default, 0..400%, 100%
   = a dielectric's 4%): the sun's glints used to show only where a surface lay between the camera and the sun. With the
@@ -109,7 +266,7 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
   view it keeps rising a little, so ground seen low down-sun brightens toward the horizon rather than in one spot.
 - At 0 the picture is exactly as before.
 
-### Screen-space reflections (NOT YET SEEN IN GAME)
+### Screen-space reflections
 
 - New row **Screen-space reflections** (Lighting tab, Materials; OFF by default, 0..100%): a smooth surface of the
   materials by pixel (dielectric, metal or lacquer) reflects the city that is on screen in place
@@ -121,7 +278,7 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
   and lacquer keep their own maths.
 - At 0 the picture is exactly as before.
 
-### Headlight shadows (NOT YET SEEN IN GAME)
+### Headlight shadows
 
 - New row **Headlight SS shadows** (Lighting tab, beside the street lamps' shadow row; OFF by default, 0..100%): a
   vehicle's headlight casts a screen-space shadow of what stands in its beam (the car ahead, a pole), the street lamps'
@@ -131,7 +288,7 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
   sirens and beacons cast none.
 - At 0 the picture is exactly as before.
 
-### Shadow cascade transition, sun glints on every tree (NOT YET SEEN IN GAME)
+### Shadow cascade transition, sun glints on every tree
 
 - New row **Cascade transition** (Lighting tab, Shadows; OFF by default): the sun's shadow map is four cascades, and
   each one's texels are 2-3 times the size of the one before, so at each split the sharpest shadow edges turned about 3x
@@ -142,7 +299,7 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
 - The sun's glints on trees kept to 10% (since 2026-12-01) now apply to every tree, the game's and Volumetric
   Weather's too, not only the trees Light and Shade draws itself.
 
-### Real Glass and Volumetric Weather profiles picked once (NOT YET SEEN IN GAME)
+### Real Glass and Volumetric Weather profiles picked once
 
 - With Real Glass or Volumetric Weather enabled, the first city loaded picks a **Light and Shade** profile in each, once (a
   few frames after the load, through each mod's own profile functions). Real Glass's is the author's own look.
@@ -151,14 +308,14 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
   unsaved changes). A Light and Shade profile already in the folder is kept as "Light and Shade old". A switch that fails is tried
   again at the next load; one that worked is never made again, "Reset all" included.
 
-### The reset icons are back (NOT YET SEEN IN GAME)
+### The reset icons are back
 
 - Each row's reset icon puts the value back to the **look picked on the Presets tab** (Natural by default, or
   Cinematic); quality rows go back to the picked quality tier. The panel remembers the last look and tier picked
   (LightAndShade.xml: LookBase, PerformanceBase), so a row reset still knows them once the panel shows "Custom". A settings
   file from before takes the look and tier its rows are closest to.
 
-### The alpha's panel (NOT YET SEEN IN GAME)
+### The alpha's panel
 
 - **Marked as an alpha** everywhere a player looks: "[ALPHA]" after the name in the mods list, "ALPHA" in the panel's
   title with an amber warning icon (Lucide's triangle-alert) beside it, an amber notice as the Presets tab's first line
@@ -171,7 +328,7 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
 - **The Frosted glass look only** (its headings fold): the panel-look row is gone from the options page. The setting
   stays in LightAndShade.xml, kept but unused.
 
-### Works with Dynamic Resolution and Lumina's upscaling (NOT YET SEEN IN GAME)
+### Works with Dynamic Resolution and Lumina's upscaling
 
 - Those mods turn the game's camera off and draw it themselves into a picture of another size, through an empty
   camera of their own. Light and Shade put everything on that empty camera, so with them on it drew nothing. It now follows
@@ -183,7 +340,7 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
   the anti-aliasing start afresh each time).
 - The Mac and Linux shader bundles are rebuilt from the current shaders (they were a month old).
 
-### Performance: props on the graphics card, one shadow pass at dusk (NOT YET SEEN IN GAME)
+### Performance: props on the graphics card, one shadow pass at dusk
 
 - **Props on the graphics card** (Performance tab, on by default): every nearby prop of a kind is drawn in one call,
   with its own mesh. Props the batches could not take before (meshes the game keeps no copy of, very detailed ones)
@@ -221,7 +378,7 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
   the game's way pixel for pixel (0-1 pixel in 64 000-144 000), with shadows, at render sizes smaller and larger than
   the screen as Dynamic Resolution draws them, rendered twice a frame and after a size change.
 
-### Trees keep their green under the sun's glints (NOT YET SEEN IN GAME)
+### Trees keep their green under the sun's glints
 
 - **The sun's glints no longer wash out the trees**: leaves now keep only 10% of the sun's glint, where roads,
   ground, walls and windows keep all of it. Two glints reached trees: "Sun glints" (the real materials' highlight on
@@ -234,7 +391,7 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
 - Checked in numbers in the Unity 5.6 editor (`tools\test-ground-glint.ps1`): a tree keeps 10.0% of both glints, while
   the ground and walls beside it keep exactly what they had (within 0.8% of the model), at other render sizes too.
 
-### Real stars and the Milky Way, with light pollution (NOT YET SEEN IN GAME)
+### Real stars and the Milky Way, with light pollution
 
 - **Light and Shade draws its own night sky's stars** (Sky tab, "Stars", on by default): the 9 096 real stars of the game's
   own copy of the Yale Bright Star Catalogue, where they really stand -- Orion, the Big Dipper, Polaris over the pole at the
@@ -253,7 +410,7 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
   larger than the screen as Dynamic Resolution does, twice a frame and after a size change, and under the anti-aliasing's
   half-pixel jitter).
 
-### No more "Dimensions of color surface does not match dimensions of depth surface" in the game's log (NOT YET SEEN IN GAME)
+### No more "Dimensions of color surface does not match dimensions of depth surface" in the game's log
 
 - **The game's log no longer fills with this Unity warning** (about once a frame from a city's load: 49 449 times in
   one session, a 16 MB log). It came from Corner shade (the shade by pixel): its passes bound their own targets with
@@ -261,7 +418,7 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
   checked in the Unity 5.6 editor (`tools\test-depth-binds.ps1`, also with the picture drawn smaller and larger than
   the screen as Dynamic Resolution does, twice a frame and after a size change). Nothing changes in the picture.
 
-### Cinematic: the horizon toward the sunset is orange, red only at the line (NOT YET SEEN IN GAME)
+### Cinematic: the horizon toward the sunset is orange, red only at the line
 
 - **Looking into the sunset with the Cinematic look**, the glow over the horizon is now orange, turning red only in
   its last degree, as in the reference pictures. Before, from the sun's setting to about 2 degrees under, the band's
@@ -271,7 +428,7 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
   dark). Far land toward the sunset fades into the sky as drawn just over the horizon. The upper sky, darker than the
   band, is exactly as before. Natural is unchanged.
 
-### Every street lamp's shadow on by default, cheaper and softer; the second look is Cinematic (NOT YET SEEN IN GAME)
+### Every street lamp's shadow on by default, cheaper and softer; the second look is Cinematic
 
 - **Shadows from every street lamp: 100% by default** (both looks), and much cheaper. A lamp's shadow is now walked
   only where a meter at the lamp is at least 1.5 px on the screen (full from 4 px: within ~450 m at the game's view)
@@ -290,7 +447,7 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
 - **The second look is called Cinematic.** A settings file holding it (number 8) keeps it. The look once called
   Cinematic (number 3, retired 2026-11-22) is not this one: a file holding it still reads as the look its rows match.
 
-### Sun glints on roads, and glints that spread (NOT YET SEEN IN GAME)
+### Sun glints on roads, and glints that spread
 
 - **Light tab, Surfaces: Sun glints on roads and ground** (100%) and **Road glint roughness** (60%). Roads,
   pavements and bare ground catch the sun as real asphalt does: a sheen looking toward the sun at any height (on
@@ -303,7 +460,7 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
   windows and metal catch a high sun away from the mirror angle too, not only a low sun or moon: on a window under a
   50-degree sun about three times what it was. 0% is the glint as before.
 
-### Cinematic's night retuned, two looks left (NOT YET SEEN IN GAME)
+### Cinematic's night retuned, two looks left
 
 - **Presets tab, Look: Natural and Cinematic only.** Vivid, Soft, the old Cinematic (once Dramatic) and Real are gone; a settings file that still
   names one reads as the look its settings match, else Custom, with every setting kept as it was.
@@ -317,7 +474,7 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
   now also a lower Visibility setting (30 km: x1.93 for x1.50 in the clearest air). In rain, in the thickest fog
   and in clear air they are as before.
 
-### A Performance tab: the game drawn with fewer calls (NOT YET SEEN IN GAME)
+### A Performance tab: the game drawn with fewer calls
 
 - **Panel, Performance tab** (a new tab, after Camera), six switches, all on: **Props in batches** (nearby props
   drawn many at a time), **Trees in batches** (nearby trees drawn many at a time on the graphics card), **Trees on
@@ -328,7 +485,7 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
 - They run in a city only (not in the editors), whether Light and Shade's light is on or off, under their own Harmony ID.
   A switch whose hook could not be made is grayed out.
 
-### Cinematic: no line at the horizon at dusk, the glow dome over downtown only, its own rows (NOT YET SEEN IN GAME)
+### Cinematic: no line at the horizon at dusk, the glow dome over downtown only, its own rows
 
 - **No line at the horizon at dusk**: below eye level (past the map's edge) and in the haze over far land the Cinematic
   look's navy night sky and the city's glow were missing, so from a few minutes after sunset until night a hard line
@@ -341,7 +498,7 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
   the glow over the densest blocks only, more lets more of the city glow). They act with the Cinematic look and are not
   part of it: changing them does not make the look Custom.
 
-### Cinematic: a glow dome over the city at night (NOT YET SEEN IN GAME)
+### Cinematic: a glow dome over the city at night
 
 - The city's glow fades in over a second at the first night too (it came in at once).
 - The sun's glare carries a wide, faint skirt for the Cinematic look (kept under the approved glow: hardly visible).
@@ -352,7 +509,7 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
   it gives the city is unchanged. Measured on the night reference picture of a skyline 8-10 km off.
 - The sky's reflections in water and glass now show the Cinematic look's twilight as it is drawn above them.
 
-### Cinematic's sky: the twilight and the night as the reference pictures show them (NOT YET SEEN IN GAME)
+### Cinematic's sky: the twilight and the night as the reference pictures show them
 
 - **The twilight sky** (the Cinematic look; no row): as the sun sets (from 2 degrees above the horizon) the sky deepens to a saturated blue high
   up while a bright orange band holds low toward where it set, for minutes, instead of the whole sky fading together.
@@ -365,7 +522,7 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
   the clouds' light) stays as it was. The blue hour's bright violet sky is no longer drawn in this look (it was far
   brighter than the reference's clear twilight); its violet light and tone on the city stay.
 
-### Cinematic: a blue hour after sunset, a neutral night (NOT YET SEEN IN GAME)
+### Cinematic: a blue hour after sunset, a neutral night
 
 - **Cinematic's blue hour** (the Cinematic look; no row): from sunset until the sun is 6 degrees down, a bright violet-blue
   sky (bluer at the horizon, magenta higher up, as the reference just after sunset), the city's light turned violet and the
@@ -375,7 +532,7 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
   Volumetric Weather's rain curtains, spray and wet ground keep the night's own color (they read the game's ambient
   color, which Light and Shade now leaves untinted while its shade by direction lights the city).
 
-### No black shade under signs and bridges (NOT YET SEEN IN GAME)
+### No black shade under signs and bridges
 
 - **Corner shade** took everything it met but trees as solid all the way down, so the road under a sign, a gantry
   or a bridge lost its whole sky on that side and read black -- most of all under the Cinematic look's bright shade. What
@@ -418,19 +575,19 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
   away; the benchmark has a step for it. Run in game: dotted, sometimes wrong shadows round thin poles and a large
   frame-rate drop, so Cinematic no longer turns it on (every look sets it to 0%).
 
-### Wet streets and puddles move to Volumetric Weather (NOT YET SEEN IN GAME)
+### Wet streets and puddles move to Volumetric Weather
 
 - **Wet streets in rain** (the Light tab's row, with its puddles and the wet reflections) are no longer in Light and
   Shade: Volumetric Weather draws them now. An old `WetStreets` line in LightAndShade.xml is ignored quietly.
 
-### Trees shaded inside under lamps (NOT YET SEEN IN GAME)
+### Trees shaded inside under lamps
 
 - **Lamp shadows** (was Spotlight shadows): a tree under or beside a street light was lit right through its
   canopy. Now, under any lamp but a vehicle's, the light reaching a tree's leaves falls off with the leaves it
   passes through on the way, so the inside and the far side of a canopy go darker. It works from what is on the
   screen, so it is best seen from above and from the side; off in the Low preset with the rest of the row.
 
-### The sun stays behind Volumetric Weather's far clouds (NOT YET SEEN IN GAME)
+### The sun stays behind Volumetric Weather's far clouds
 
 - At sunset with Volumetric Weather's curved clouds, the sun showed in front of the clouds at the horizon. Those
   clouds fade into the distance by letting the sky behind them through (60% of a cloud at the horizon), and the
@@ -438,7 +595,7 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
   its glare now take a curved cloud along the sun's line as it is before that fade (worked out from Volumetric
   Weather's own cloud layer, at most x4 the cover read); the sky's color and the picture keep the cover as drawn.
 
-### Polish before release: presets, defaults, the panel, plainer words (NOT YET SEEN IN GAME)
+### Polish before release: presets, defaults, the panel, plainer words
 
 - **Quality** (was Performance): High and Low. The old High, with the corner shade (shade by pixel) worked out on
   every pixel, cost a lot for little difference: it is gone, and the old Medium (a quarter of the pixels) is now
@@ -459,7 +616,7 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
   Physical atmosphere, Clean sunlight, Distant shadows, Detailed materials, ...). The settings' names in
   LightAndShade.xml are unchanged.
 
-### The moon lights Volumetric Weather's clouds all night (NOT YET SEEN IN GAME)
+### The moon lights Volumetric Weather's clouds all night
 
 - The clouds stand in the light the moon gives the city, all night, not only in the twilight's last minutes: they
   were lit at the moon's level until the sun was about 10 degrees down, then dropped to a third of it a few minutes
@@ -469,7 +626,7 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
   Weather's cover from 75% to 100%). The moon's phase does not change it, as it does not change the city's moonlight.
   The Moon brightness row is the disc's alone and does not change it either.
 
-### The sun's glare (Sky tab, the sun's rows; ON by default, NOT YET SEEN IN GAME)
+### The sun's glare (Sky tab, the sun's rows; ON by default)
 
 - **Sun glare** (on / off, on): the sun's own glow, rays and lens flare, matched in numbers to two reference pictures of
   a modern game's sun. Drawn from where the sun is and how much of it is seen -- sampled over its disc, through what
@@ -498,7 +655,7 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
   within 0..1 the clamp it always was (the city unchanged), and the sky round the sun reads as it did inside the arc.
   Taa.shader (Windows bundle only).
 
-### The sky as it is (Sky tab; NOT YET SEEN IN GAME)
+### The sky as it is (Sky tab)
 
 - **The sky is the model's own color.** The sky's look is gone: "How blue the sky is", "Shade of blue", "Blue at the
   horizon", "Brightness at the horizon", "Sunset glow" and the corrections built for them (the afternoon horizon held
@@ -520,7 +677,7 @@ The first version on the Workshop ([item 3852056941](https://steamcommunity.com/
 - Shaders changed on the Windows bundle only (the Mac and Linux bundles get them with the release): RealSky.cginc and
   SkyLight.cginc, so RealLight/Sky, Air, Horizon, SkyLightCube and SkyReflection.
 
-### Faster gather (Light tab, after the shade by pixel's size; OFF by default, NOT YET MEASURED IN GAME)
+### Faster gather (Light tab, after the shade by pixel's size; OFF by default)
 
 - **Faster gather (trial)**: a trial of a cheaper shade by pixel, off by default; nothing is known yet of what it saves.
   The light bench cannot time it, and the game has not been measured with it on. The Benchmark has a row for it

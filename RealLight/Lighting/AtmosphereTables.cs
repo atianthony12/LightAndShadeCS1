@@ -30,6 +30,27 @@ namespace RealLight.Lighting
         /// <summary>Slices read back per frame (each a GPU stall).</summary>
         private const int ReadsPerFrame = 4;
 
+        /// <summary>
+        /// The FIRST build of a city (nothing published yet: the sky is Hosek-Wilkie's by day, the game's at dusk and night)
+        /// goes by time, not by frames (2026-12-08, the author: "it's taking a few seconds and even up to a minute for the
+        /// sky to turn to Light and Shade's"): the build is ~5800 units, so 16 a frame took ~380 frames, a minute at a
+        /// dense city's 7 fps. Now the work 16 a frame makes at 60 fps, whatever the frame rate: ~6 s in all. A slow frame
+        /// carries more (a CPU-bound game leaves the GPU idle), up to <see cref="FirstBudgetMost"/>. Rebuilds keep the
+        /// frame's budget: the last tables stay published meanwhile.
+        /// </summary>
+        private const float FirstBudgetPerSecond = Budget * 60f;
+
+        /// <summary>The most a frame carries in the first build (~11 ms of GPU on a fast card, ~110 on a slow one).</summary>
+        private const int FirstBudgetMost = 256;
+
+        /// <summary>The first build's read-back likewise: 4 a frame at 60 fps, more in a slow frame, up to <see cref="FirstReadsMost"/>.</summary>
+        private const float FirstReadsPerSecond = ReadsPerFrame * 60f;
+
+        private const int FirstReadsMost = 32;
+
+        /// <summary>A frame counts at most this long toward the first build's budget (a load's hitch is not a licence).</summary>
+        private const float FirstFrameMost = 0.25f;
+
         /// <summary>A wanted change stands this long before a build starts (seconds).</summary>
         private const float Settle = 1.0f;
 
@@ -130,10 +151,18 @@ namespace RealLight.Lighting
             }
 
             _frames++;
+            int budget = Budget, reads = ReadsPerFrame;
+            if (Sky == null)
+            {
+                float dt = Mathf.Clamp(Time.unscaledDeltaTime, 0f, FirstFrameMost);
+                budget = Mathf.Clamp(Mathf.CeilToInt(FirstBudgetPerSecond * dt), Budget, FirstBudgetMost);
+                reads = Mathf.Clamp(Mathf.CeilToInt(FirstReadsPerSecond * dt), ReadsPerFrame, FirstReadsMost);
+            }
+
             if (_read == null)
-                Draw();
+                Draw(budget);
             else
-                ReadBack();
+                ReadBack(reads);
         }
 
         private void Begin(Atmosphere atmosphere)
@@ -158,15 +187,16 @@ namespace RealLight.Lighting
             _material.SetTexture(IdDD, _targets[AtmosphereTarget.Density]);
             Log.Msg("atmosphere: building Bruneton's tables for the air of " + atmosphere.VisibilityKm.ToString("F0") + " km and " +
                     (atmosphere.Haze * 100).ToString("F0") + "% haze (aerosol depth " + atmosphere.AerosolDepth550.ToString("F3") + " at 550 nm), the ground's albedo " +
-                    (atmosphere.GroundAlbedo * 100).ToString("F0") + "% -- " + atmosphere.Plan.Count + " steps, " + atmosphere.DrawCount + " draws over a few frames");
+                    (atmosphere.GroundAlbedo * 100).ToString("F0") + "% -- " + atmosphere.Plan.Count + " steps, " + atmosphere.DrawCount + " draws over a few frames" +
+                    (Sky == null ? " (the first: paced by time, ~" + (FirstBudgetPerSecond / 60f).ToString("F0") + " units a 60th of a second)" : ""));
         }
 
         // A budget of the plan; a volume's step a slice at a time.
-        private void Draw()
+        private void Draw(int budget)
         {
             int spent = 0;
             RenderTexture active = RenderTexture.active;
-            while (spent < Budget && _step < _building.Plan.Count)
+            while (spent < budget && _step < _building.Plan.Count)
             {
                 AtmosphereStep s = _building.Plan[_step];
                 if (_slice == 0)
@@ -233,10 +263,10 @@ namespace RealLight.Lighting
             AtmosphereTarget.Transmittance, AtmosphereTarget.Irradiance, AtmosphereTarget.Scattering, AtmosphereTarget.SingleMie,
         };
 
-        private void ReadBack()
+        private void ReadBack(int reads)
         {
             RenderTexture active = RenderTexture.active;
-            for (int n = 0; n < ReadsPerFrame && _readTable < Finished.Length; n++)
+            for (int n = 0; n < reads && _readTable < Finished.Length; n++)
             {
                 RenderTexture rt = _targets[Finished[_readTable]];
                 bool volume = rt.dimension == TextureDimension.Tex3D;

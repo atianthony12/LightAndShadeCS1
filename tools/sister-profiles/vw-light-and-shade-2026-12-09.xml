@@ -1,0 +1,572 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Volumetric Weather profile: a whole sky, saved under the name of this file.
+
+  Pick it at the top of the mod's in-game panel. The panel's Save button writes the sky you have into this file; nothing else in the game changes it.
+
+  - To share the sky, copy this file into the VolumetricCloudsProfiles folder of another computer. Rename the file to rename the profile.
+  - It holds every setting of the sky except the Now tab's, which are the weather of the moment. The settings that describe the computer (quality, language, keys, the button) are left out on purpose, and so is a city's cloud pattern, which is kept in the city's save.
+  - A setting missing from this file goes back to its default when the profile is picked.
+  - The rules of VolumetricClouds.xml apply here too: a dot for decimals, percentages written the way the slider shows them, a value out of range pulled back into it.
+  - You can edit this file while the game is running. If it is the picked profile, the mod puts your edit in within a second of it being saved; otherwise the edit is used when you pick it. If it cannot be read at all, the mod leaves it alone and says so in the log.
+-->
+<VolumetricClouds version="1">
+
+  <!-- ========== In-game panel: Clouds tab ========== -->
+
+  <!-- Volumetric Weather. true or false, default true. -->
+  <CloudsVisible>true</CloudsVisible>
+
+  <!-- Cloud style. One of 0 (Classic), 1 (Cumulus), 2 (Mixed), 3 (Soft), 4 (Auto); default 4. -->
+  <CloudStyle>4</CloudStyle>
+
+  <!-- Classic layer, in %. 0 to 100, default 100. -->
+  <CumulusLayer>100</CumulusLayer>
+
+  <!-- Cumulus size, in %. 50 to 200, default 105. -->
+  <CumulusSize>105</CumulusSize>
+
+  <!-- Cumulus height, in %. 50 to 200, default 200. -->
+  <CumulusHeight>200</CumulusHeight>
+
+  <!-- Rounded cumulus bases, in %. 0 to 100, default 70. -->
+  <CumulusBases>70</CumulusBases>
+
+  <!-- Softer cumulus, in %. 0 to 100, default 60. -->
+  <CumulusSoftness>60</CumulusSoftness>
+
+  <!-- Cumulus amount, in %. 0 to 200, default 180. -->
+  <CumulusAmount>180</CumulusAmount>
+
+  <!-- Cloud variety, in %. 0 to 100, default 50. -->
+  <CloudVariety>50</CloudVariety>
+
+  <!-- [Height and shape] -->
+
+  <!-- Cloud altitude. 200 to 3000 (slider: 200 m to 3000 m), default 1300. -->
+  <CloudAltitude>1300</CloudAltitude>
+
+  <!-- Layer thickness. 150 to 2000 (slider: 150 m to 2000 m), default 700. -->
+  <CloudThickness>700</CloudThickness>
+
+  <!-- Natural Classic clouds, in %. 0 to 100, default 70. -->
+  <ClassicShape>70</ClassicShape>
+
+  <!-- Cloud detail (soft to sculpted), in %. 0 to 100, default 50. -->
+  <CloudDetail>50</CloudDetail>
+
+  <!-- Break-up (solid to ragged), in %. 0 to 100, default 50. -->
+  <CloudBreakup>50</CloudBreakup>
+
+  <!-- Break-up detail (big to fine). 1.5 to 10 (slider: 1.50x to 10.00x), default 4.5. -->
+  <CloudBreakupScale>4.5</CloudBreakupScale>
+
+  <!-- Cloud fragments, in %. 0 to 50, default 0. -->
+  <CloudFragments>0</CloudFragments>
+
+  <!-- Fragment style. One of 0 (Clustered), 1 (Scattered), 2 (Wispy); default 0. -->
+  <CloudFragmentStyle>0</CloudFragmentStyle>
+
+  <!-- [Color] -->
+
+  <!-- Sunlit side by day. A color, #RRGGBB (255, 192, 203 is read too); default #FFFFFF. -->
+  <CloudSunlitColor>#FFFFFF</CloudSunlitColor>
+
+  <!-- Sunlit side at sunset. A color, #RRGGBB (255, 192, 203 is read too); default #FFFFFF. -->
+  <CloudSunlitColorSunset>#FFFFFF</CloudSunlitColorSunset>
+
+  <!-- Sunlit side at night. A color, #RRGGBB (255, 192, 203 is read too); default #FFFFFF. -->
+  <CloudSunlitColorNight>#FFFFFF</CloudSunlitColorNight>
+
+  <!-- Sunlit side, overcast. A color, #RRGGBB (255, 192, 203 is read too); default #FFFFFF. -->
+  <CloudSunlitColorOvercast>#FFFFFF</CloudSunlitColorOvercast>
+
+  <!-- Sunlit side at sunset, overcast. A color, #RRGGBB (255, 192, 203 is read too); default #FFFFFF. -->
+  <CloudSunlitColorSunsetOvercast>#FFFFFF</CloudSunlitColorSunsetOvercast>
+
+  <!-- Sunlit side at night, overcast. A color, #RRGGBB (255, 192, 203 is read too); default #FFFFFF. -->
+  <CloudSunlitColorNightOvercast>#FFFFFF</CloudSunlitColorNightOvercast>
+
+  <!-- Shaded side by day. A color, #RRGGBB (255, 192, 203 is read too); default #FFFFFF. -->
+  <CloudShadeColor>#FFFFFF</CloudShadeColor>
+
+  <!-- Shaded side at sunset. A color, #RRGGBB (255, 192, 203 is read too); default #FFFFFF. -->
+  <CloudShadeColorSunset>#FFFFFF</CloudShadeColorSunset>
+
+  <!-- Shaded side at night. A color, #RRGGBB (255, 192, 203 is read too); default #FFFFFF. -->
+  <CloudShadeColorNight>#FFFFFF</CloudShadeColorNight>
+
+  <!-- Shaded side, overcast. A color, #RRGGBB (255, 192, 203 is read too); default #FFFFFF. -->
+  <CloudShadeColorOvercast>#FFFFFF</CloudShadeColorOvercast>
+
+  <!-- Shaded side at sunset, overcast. A color, #RRGGBB (255, 192, 203 is read too); default #FFFFFF. -->
+  <CloudShadeColorSunsetOvercast>#FFFFFF</CloudShadeColorSunsetOvercast>
+
+  <!-- Shaded side at night, overcast. A color, #RRGGBB (255, 192, 203 is read too); default #FFFFFF. -->
+  <CloudShadeColorNightOvercast>#FFFFFF</CloudShadeColorNightOvercast>
+
+  <!-- ========== In-game panel: Distant clouds tab ========== -->
+
+  <!-- [Distant clouds] -->
+
+  <!-- Dynamic distant clouds. true or false, default false. -->
+  <DynamicDistantClouds>false</DynamicDistantClouds>
+
+  <!-- Cirrus, in %. 0 to 100, default 0. -->
+  <DistantCirrus>0</DistantCirrus>
+
+  <!-- Sheep clouds, in %. 0 to 100, default 0. -->
+  <DistantSheepClouds>0</DistantSheepClouds>
+
+  <!-- Cumulus on the horizon, in %. 0 to 100, default 0. -->
+  <DistantFarClouds>0</DistantFarClouds>
+
+  <!-- Mixed distant clouds, in %. 0 to 100, default 0. -->
+  <DistantCloudLayers>0</DistantCloudLayers>
+
+  <!-- ========== In-game panel: Fog tab ========== -->
+
+  <!-- Volumetric fog. true or false, default false. -->
+  <FogEnabled>false</FogEnabled>
+
+  <!-- [Thickness and height] -->
+
+  <!-- Fog density by day, in %. 10 to 500, default 35. -->
+  <FogDensity>35</FogDensity>
+
+  <!-- Fog density at sunset, in %. 10 to 500, default 35. -->
+  <FogDensitySunset>35</FogDensitySunset>
+
+  <!-- Fog density at night, in %. 10 to 500, default 35. -->
+  <FogDensityNight>35</FogDensityNight>
+
+  <!-- Fog follows the ground. true or false, default false. -->
+  <FogFollowsGround>false</FogFollowsGround>
+
+  <!-- Fog fills valleys, in %. 0 to 100, default 0. -->
+  <FogInValleys>0</FogInValleys>
+
+  <!-- Fog starts at. 0 to 1000 (slider: 0 m to 1000 m), default 0. -->
+  <FogBase>0</FogBase>
+
+  <!-- Fog height. 0 to 1000 (slider: 0 m to 1000 m), default 370. -->
+  <FogHeight>370</FogHeight>
+
+  <!-- Fog distance. 9000 to 20000 (slider: 9.0 km to 20.0 km), default 9000. -->
+  <FogDistance>9000</FogDistance>
+
+  <!-- [Look and movement] -->
+
+  <!-- Fog break-up (solid to wispy), in %. 0 to 100, default 70. -->
+  <FogBreakup>70</FogBreakup>
+
+  <!-- Fog speed. 0 to 5 (slider: 0.0x to 5.0x), default 3.6. -->
+  <FogSpeed>3.6</FogSpeed>
+
+  <!-- Fog brightness by day, in %. 20 to 300, default 200. -->
+  <FogBrightness>80</FogBrightness>
+
+  <!-- Fog brightness at sunset, in %. 20 to 300, default 150. -->
+  <FogBrightnessSunset>55</FogBrightnessSunset>
+
+  <!-- Fog brightness at night, in %. 20 to 300, default 150. -->
+  <FogBrightnessNight>20</FogBrightnessNight>
+
+  <!-- Fog brightness, overcast, in %. 20 to 300, default 185. -->
+  <FogBrightnessOvercast>65</FogBrightnessOvercast>
+
+  <!-- Fog brightness at sunset, overcast, in %. 20 to 300, default 150. -->
+  <FogBrightnessSunsetOvercast>60</FogBrightnessSunsetOvercast>
+
+  <!-- Fog brightness at night, overcast, in %. 20 to 300, default 150. -->
+  <FogBrightnessNightOvercast>20</FogBrightnessNightOvercast>
+
+  <!-- Fog tint (cool to warm) by day. -1 to 1 (slider: cool 100% to warm 100%), default -0.4. -->
+  <FogTint>-0.25</FogTint>
+
+  <!-- Fog tint (cool to warm) at sunset. -1 to 1 (slider: cool 100% to warm 100%), default -0.4. -->
+  <FogTintSunset>-0.25</FogTintSunset>
+
+  <!-- Fog tint (cool to warm) at night. -1 to 1 (slider: cool 100% to warm 100%), default -0.4. -->
+  <FogTintNight>-0.1</FogTintNight>
+
+  <!-- Fog tint (cool to warm), overcast. -1 to 1 (slider: cool 100% to warm 100%), default -0.4. -->
+  <FogTintOvercast>-0.25</FogTintOvercast>
+
+  <!-- Fog tint (cool to warm) at sunset, overcast. -1 to 1 (slider: cool 100% to warm 100%), default -0.4. -->
+  <FogTintSunsetOvercast>-0.25</FogTintSunsetOvercast>
+
+  <!-- Fog tint (cool to warm) at night, overcast. -1 to 1 (slider: cool 100% to warm 100%), default -0.4. -->
+  <FogTintNightOvercast>-0.7</FogTintNightOvercast>
+
+  <!-- Fog color by day. A color, #RRGGBB (255, 192, 203 is read too); default #FFFFFF. -->
+  <FogColor>#FFFFFF</FogColor>
+
+  <!-- Fog color at sunset. A color, #RRGGBB (255, 192, 203 is read too); default #FFFFFF. -->
+  <FogColorSunset>#FFFFFF</FogColorSunset>
+
+  <!-- Fog color at night. A color, #RRGGBB (255, 192, 203 is read too); default #FFFFFF. -->
+  <FogColorNight>#FFFFFF</FogColorNight>
+
+  <!-- Fog color, overcast. A color, #RRGGBB (255, 192, 203 is read too); default #FFFFFF. -->
+  <FogColorOvercast>#FFFFFF</FogColorOvercast>
+
+  <!-- Fog color at sunset, overcast. A color, #RRGGBB (255, 192, 203 is read too); default #FFFFFF. -->
+  <FogColorSunsetOvercast>#FFFFFF</FogColorSunsetOvercast>
+
+  <!-- Fog color at night, overcast. A color, #RRGGBB (255, 192, 203 is read too); default #FFFFFF. -->
+  <FogColorNightOvercast>#FFFFFF</FogColorNightOvercast>
+
+  <!-- [Changing fog] -->
+
+  <!-- Dynamic fog. true or false, default false. -->
+  <DynamicFog>false</DynamicFog>
+
+  <!-- Fog changes with the weather, in %. 0 to 100, default 0. -->
+  <FogChangesWithWeather>0</FogChangesWithWeather>
+
+  <!-- Morning fog, in %. 0 to 100, default 0. -->
+  <MorningFog>0</MorningFog>
+
+  <!-- Mist after rain, in %. 0 to 100, default 0. -->
+  <MistAfterRain>0</MistAfterRain>
+
+  <!-- Fog over water, in %. 0 to 100, default 0. -->
+  <FogOverWater>0</FogOverWater>
+
+  <!-- [City lights in the fog] -->
+
+  <!-- Fog lit by the city's lights. true or false, default true. -->
+  <FogLampsEnabled>true</FogLampsEnabled>
+
+  <!-- Lit fog brightness, in %. 0 to 400, default 100. -->
+  <FogLampLight>100</FogLampLight>
+
+  <!-- Lit radius around a light. 2 to 40 (slider: 2 m to 40 m), default 8. -->
+  <FogLampRadius>8</FogLampRadius>
+
+  <!-- ========== In-game panel: Weather tab ========== -->
+
+  <!-- [Weather cloud cover] -->
+
+  <!-- Intensity: clear weather, in %. 0 to 100, default 47. -->
+  <WeatherFairCoverage>47</WeatherFairCoverage>
+
+  <!-- Intensity: rain, in %. 0 to 100, default 98. -->
+  <WeatherOvercastCoverage>98</WeatherOvercastCoverage>
+
+  <!-- Weather pattern size. 3000 to 20000 (slider: 3.0 km to 20.0 km), default 13500. -->
+  <WeatherTileSize>13500</WeatherTileSize>
+
+  <!-- Curved clouds (100% = Earth's curve) by day, in %. 0 to 400, default 0. -->
+  <CurvedClouds>0</CurvedClouds>
+
+  <!-- Curved clouds (100% = Earth's curve) at sunset, in %. 0 to 400, default 0. -->
+  <CurvedCloudsSunset>0</CurvedCloudsSunset>
+
+  <!-- Curved clouds (100% = Earth's curve) at night, in %. 0 to 400, default 0. -->
+  <CurvedCloudsNight>0</CurvedCloudsNight>
+
+  <!-- Curved clouds (100% = Earth's curve), overcast, in %. 0 to 400, default 150. -->
+  <CurvedCloudsOvercast>150</CurvedCloudsOvercast>
+
+  <!-- Curved clouds (100% = Earth's curve) at sunset, overcast, in %. 0 to 400, default 150. -->
+  <CurvedCloudsSunsetOvercast>150</CurvedCloudsSunsetOvercast>
+
+  <!-- Curved clouds (100% = Earth's curve) at night, overcast, in %. 0 to 400, default 150. -->
+  <CurvedCloudsNightOvercast>150</CurvedCloudsNightOvercast>
+
+  <!-- [Rain (snow on winter maps)] -->
+
+  <!-- Replace the game's rain and snow. true or false, default true. -->
+  <RainEnabled>true</RainEnabled>
+
+  <!-- Rain curtains under clouds, in %. 0 to 300, default 200. -->
+  <RainCurtains>285</RainCurtains>
+
+  <!-- Rain curtain brightness by day, in %. 0 to 300, default 100. -->
+  <RainCurtainLight>30</RainCurtainLight>
+
+  <!-- Rain curtain brightness at sunset, in %. 0 to 300, default 100. -->
+  <RainCurtainLightSunset>30</RainCurtainLightSunset>
+
+  <!-- Rain curtain brightness at night, in %. 0 to 300, default 200. -->
+  <RainCurtainLightNight>10</RainCurtainLightNight>
+
+  <!-- Rain streaks near camera, in %. 0 to 300, default 100. -->
+  <RainStreaks>100</RainStreaks>
+
+  <!-- Streaks fade out above. 100 to 1500 (slider: 100 m to 1500 m), default 500. -->
+  <RainStreakHeight>500</RainStreakHeight>
+
+  <!-- Streak length, in %. 25 to 400, default 25. -->
+  <RainStreakLength>25</RainStreakLength>
+
+  <!-- Streak width, in %. 25 to 400, default 25. -->
+  <RainStreakWidth>25</RainStreakWidth>
+
+  <!-- Streak brightness, in %. 0 to 200, default 70. -->
+  <RainStreakOpacity>40</RainStreakOpacity>
+
+  <!-- Streak color. A color, #RRGGBB (255, 192, 203 is read too); default #FFFFFF. -->
+  <RainStreakColor>#FFFFFF</RainStreakColor>
+
+  <!-- Rain fall speed, in %. 25 to 300, default 155. -->
+  <RainFallSpeed>155</RainFallSpeed>
+
+  <!-- Wind on the rain, in %. 0 to 200, default 105. -->
+  <RainWind>105</RainWind>
+
+  <!-- Finer rain. true or false, default true. -->
+  <RainDetail>true</RainDetail>
+
+  <!-- Storm mist, in %. 0 to 200, default 100. -->
+  <StormMist>100</StormMist>
+
+  <!-- Rainbows, in %. 0 to 200, default 100. -->
+  <Rainbows>100</Rainbows>
+
+  <!-- Rain sound, wet roads and road snow follow the clouds. true or false, default true. -->
+  <RainLocalised>true</RainLocalised>
+
+  <!-- [Wet ground] -->
+
+  <!-- Wet roads and ground in rain. true or false, default true. -->
+  <WetGroundOn>true</WetGroundOn>
+
+  <!-- Wet roads and puddles, in %. 0 to 200, default 100. -->
+  <WetGround>100</WetGround>
+
+  <!-- Wet grass and soil, in %. 0 to 200, default 10. -->
+  <WetTerrain>10</WetTerrain>
+
+  <!-- Wet trees, in %. 0 to 200, default 10. -->
+  <WetTrees>10</WetTrees>
+
+  <!-- Spray from wheels, in %. 0 to 300, default 100. -->
+  <WheelSpray>100</WheelSpray>
+
+  <!-- [Lightning] -->
+
+  <!-- Lightning lights the clouds and rain. true or false, default true. -->
+  <LightningEnabled>true</LightningEnabled>
+
+  <!-- Replace the game's lightning bolt. true or false, default true. -->
+  <LightningReplaceBolt>true</LightningReplaceBolt>
+
+  <!-- Lightning brightness, in %. 0 to 300, default 200. -->
+  <LightningBrightness>100</LightningBrightness>
+
+  <!-- Lightning in storms, in %. 0 to 400, default 100. -->
+  <LightningStormScale>100</LightningStormScale>
+
+  <!-- Lightning variety, in %. 0 to 200, default 140. -->
+  <LightningVariety>140</LightningVariety>
+
+  <!-- [Trees (experimental)] -->
+
+  <!-- Trees move in the wind. true or false, default true. -->
+  <TreeWind>true</TreeWind>
+
+  <!-- Wind strength on trees, in %. 0 to 300, default 75. -->
+  <TreeWindStrength>75</TreeWindStrength>
+
+  <!-- Wind covers the whole map. true or false, default true. -->
+  <TreeWindEverywhere>true</TreeWindEverywhere>
+
+  <!-- Gusts, in %. 0 to 200, default 75. -->
+  <TreeGusts>75</TreeGusts>
+
+  <!-- Leaves and branches move, in %. 0 to 200, default 75. -->
+  <TreeFlutter>75</TreeFlutter>
+
+  <!-- Rain and storms strengthen the wind, in %. 0 to 200, default 100. -->
+  <TreeStorms>100</TreeStorms>
+
+  <!-- Leaves blown about in strong wind, in %. 0 to 300, default 75. -->
+  <TreeLeaves>75</TreeLeaves>
+
+  <!-- Dust in strong wind, in %. 0 to 300, default 75. -->
+  <TreeDust>75</TreeDust>
+
+  <!-- ========== In-game panel: Light tab ========== -->
+
+  <!-- [Shadows on the ground] -->
+
+  <!-- Clouds cast shadows on the ground. true or false, default true. -->
+  <CloudShadows>true</CloudShadows>
+
+  <!-- Shadow darkness by day, in %. 0 to 95, default 85. -->
+  <CloudShadowDarkness>85</CloudShadowDarkness>
+
+  <!-- Shadow darkness at sunset, in %. 0 to 95, default 85. -->
+  <CloudShadowDarknessSunset>85</CloudShadowDarknessSunset>
+
+  <!-- Shadow darkness at night, in %. 0 to 95, default 85. -->
+  <CloudShadowDarknessNight>85</CloudShadowDarknessNight>
+
+  <!-- Shadow fullness. 0.5 to 8 (slider: 0.50x to 8.00x), default 1.75. -->
+  <CloudShadowFullness>8</CloudShadowFullness>
+
+  <!-- [Brightness and density] -->
+
+  <!-- Cloud brightness by day, in %. 0 to 300, default 205. -->
+  <CloudLight>200</CloudLight>
+
+  <!-- Cloud brightness at sunset, in %. 0 to 300, default 200. -->
+  <CloudLightSunset>185</CloudLightSunset>
+
+  <!-- Cloud brightness at night, in %. 0 to 300, default 150. -->
+  <CloudLightNight>65</CloudLightNight>
+
+  <!-- Cloud brightness, overcast, in %. 0 to 300, default 200. -->
+  <CloudLightOvercast>60</CloudLightOvercast>
+
+  <!-- Cloud brightness at sunset, overcast, in %. 0 to 300, default 200. -->
+  <CloudLightSunsetOvercast>40</CloudLightSunsetOvercast>
+
+  <!-- Cloud brightness at night, overcast, in %. 0 to 300, default 100. -->
+  <CloudLightNightOvercast>40</CloudLightNightOvercast>
+
+  <!-- Brightness difference between clouds, in %. 0 to 100, default 50. -->
+  <CloudLightGap>0</CloudLightGap>
+
+  <!-- The fog's sunlight dims at full overcast to, in %. 30 to 100, default 100. -->
+  <MinIllumination>100</MinIllumination>
+
+  <!-- Cloud density by day, in %. 20 to 300, default 150. -->
+  <CloudDensity>150</CloudDensity>
+
+  <!-- Cloud density at sunset, in %. 20 to 300, default 150. -->
+  <CloudDensitySunset>150</CloudDensitySunset>
+
+  <!-- Cloud density at night, in %. 20 to 300, default 150. -->
+  <CloudDensityNight>150</CloudDensityNight>
+
+  <!-- Cloud density, overcast, in %. 20 to 300, default 80. -->
+  <CloudDensityOvercast>80</CloudDensityOvercast>
+
+  <!-- Cloud density at sunset, overcast, in %. 20 to 300, default 80. -->
+  <CloudDensitySunsetOvercast>80</CloudDensitySunsetOvercast>
+
+  <!-- Cloud density at night, overcast, in %. 20 to 300, default 80. -->
+  <CloudDensityNightOvercast>80</CloudDensityNightOvercast>
+
+  <!-- [Light inside the clouds] -->
+
+  <!-- Glow and softer shade by day, in %. 0 to 200, default 150. -->
+  <LightInsideClouds>75</LightInsideClouds>
+
+  <!-- Glow and softer shade at sunset, in %. 0 to 200, default 170. -->
+  <LightInsideCloudsSunset>70</LightInsideCloudsSunset>
+
+  <!-- Glow and softer shade at night, in %. 0 to 200, default 100. -->
+  <LightInsideCloudsNight>70</LightInsideCloudsNight>
+
+  <!-- Glow and softer shade, overcast, in %. 0 to 200, default 100. -->
+  <LightInsideCloudsOvercast>100</LightInsideCloudsOvercast>
+
+  <!-- Glow and softer shade at sunset, overcast, in %. 0 to 200, default 200. -->
+  <LightInsideCloudsSunsetOvercast>165</LightInsideCloudsSunsetOvercast>
+
+  <!-- Glow and softer shade at night, overcast, in %. 0 to 200, default 100. -->
+  <LightInsideCloudsNightOvercast>115</LightInsideCloudsNightOvercast>
+
+  <!-- Sunset light, in %. 0 to 200, default 100. -->
+  <SunsetLight>120</SunsetLight>
+
+  <!-- [Day and night] -->
+
+  <!-- Clouds hide the sky by day, in %. 0 to 100, default 50. -->
+  <CloudDayOpacity>100</CloudDayOpacity>
+
+  <!-- Clouds hide the sky at sunset, in %. 0 to 100, default 50. -->
+  <CloudSunsetOpacity>0</CloudSunsetOpacity>
+
+  <!-- Clouds hide the sky at night, in %. 0 to 100, default 50. -->
+  <CloudNightOpacity>100</CloudNightOpacity>
+
+  <!-- Clouds hide the sky, overcast, in %. 0 to 100, default 50. -->
+  <CloudDayOpacityOvercast>100</CloudDayOpacityOvercast>
+
+  <!-- Clouds hide the sky at sunset, overcast, in %. 0 to 100, default 50. -->
+  <CloudSunsetOpacityOvercast>0</CloudSunsetOpacityOvercast>
+
+  <!-- Clouds hide the sky at night, overcast, in %. 0 to 100, default 50. -->
+  <CloudNightOpacityOvercast>100</CloudNightOpacityOvercast>
+
+  <!-- Glow under the clouds at night, in %. 0 to 300, default 105. -->
+  <NightGlow>80</NightGlow>
+
+  <!-- ========== In-game panel: Halos tab ========== -->
+
+  <!-- [Street and building light halos] -->
+
+  <!-- Use the replacement light halos. true or false, default true. -->
+  <HaloEnabled>true</HaloEnabled>
+
+  <!-- Tightness (higher = smaller). 0.5 to 6 (slider: 0.50x to 6.00x), default 6. -->
+  <HaloTightness>6</HaloTightness>
+
+  <!-- Brightness, in %. 0 to 300, default 300. -->
+  <HaloBrightness>300</HaloBrightness>
+
+  <!-- Size, in %. 10 to 150, default 100. -->
+  <HaloRadius>40</HaloRadius>
+
+  <!-- Glare around near lamps, in %. 0 to 300, default 15. -->
+  <HaloGlare>15</HaloGlare>
+
+  <!-- Glare: size, in %. 25 to 400, default 70. -->
+  <HaloGlareSize>70</HaloGlareSize>
+
+  <!-- Glare: closer than. 0 to 1000 (slider: off to 1000 m), default 600. -->
+  <HaloGlareDistance>600</HaloGlareDistance>
+
+  <!-- Glare: grows in fog and rain. true or false, default true. -->
+  <HaloGlareDynamic>true</HaloGlareDynamic>
+
+  <!-- [Flare around lights] -->
+
+  <!-- Near lights: strength, in %. 0 to 300, default 100. -->
+  <HaloFlareNear>100</HaloFlareNear>
+
+  <!-- Distant lights: strength, in %. 0 to 300, default 100. -->
+  <HaloFlareFar>60</HaloFlareFar>
+
+  <!-- Near lights: size, in %. 25 to 400, default 40. -->
+  <HaloFlareSizeNear>40</HaloFlareSizeNear>
+
+  <!-- Distant lights: size, in %. 25 to 400, default 65. -->
+  <HaloFlareSizeFar>65</HaloFlareSizeFar>
+
+  <!-- Ray thickness, in %. 50 to 300, default 50. -->
+  <HaloFlareThickness>50</HaloFlareThickness>
+
+  <!-- Long spikes or fine rays, in %. 0 to 200, default 100. -->
+  <HaloFlareSpikes>100</HaloFlareSpikes>
+
+  <!-- Long spikes. One of 4, 6, 8; default 6. -->
+  <HaloFlareSpikeCount>6</HaloFlareSpikeCount>
+
+  <!-- Vehicles: strength, in %. 0 to 300, default 50. -->
+  <HaloFlareVehicles>30</HaloFlareVehicles>
+
+  <!-- Vehicles: size, in %. 25 to 400, default 60. -->
+  <HaloFlareSizeVehicles>60</HaloFlareSizeVehicles>
+
+  <!-- [Near lights] -->
+
+  <!-- Near lights: closer than. 0 to 1000 (slider: off to 1000 m), default 470. -->
+  <HaloNearLightDistance>470</HaloNearLightDistance>
+
+  <!-- Near lights: tightness, in %. 50 to 300, default 300. -->
+  <HaloNearLightTightness>300</HaloNearLightTightness>
+
+  <!-- Near lights: brightness, in %. 0 to 200, default 200. -->
+  <HaloNearLightBrightness>200</HaloNearLightBrightness>
+
+  <!-- Near lights: size, in %. 10 to 200, default 10. -->
+  <HaloNearLightRadius>10</HaloNearLightRadius>
+
+</VolumetricClouds>

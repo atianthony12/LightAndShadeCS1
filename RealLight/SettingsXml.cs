@@ -176,6 +176,9 @@ namespace RealLight
                 Log.Error("settings: could not load " + Path + "; running on the defaults", e);
             }
 
+            // The picked profile read (never applied): does the settings file still match it (UI/Profiles.cs).
+            Profiles.Startup();
+
             _savedKey = CurrentKey();
         }
 
@@ -549,6 +552,123 @@ namespace RealLight
             return (changed.Count == 0 ? "no value changed" : changed.Count + " changed: " + result.Changes()) + result.Describe();
         }
 
+        // ---- profiles (UI/Profiles.cs) --------------------------------------------------------
+
+        /// <summary>
+        /// What a profile's file holds for the rows a look owns (LookPresets.Owns), as the looks hold values (a slider's
+        /// own value, clamped to its range; a switch 0 or 1; a choice its number), read WITHOUT putting anything in.
+        /// A row the file lacks is not in it (an older file: such a row is left alone when the profile is picked, and
+        /// never counts as unsaved). Rows it holds that no look owns (an old preset's quality-tier rows) are not in it.
+        /// Null, and why, if the text is not a settings file.
+        /// </summary>
+        public static Dictionary<Row, float> ProfileValuesOf(string text, out string error)
+        {
+            error = null;
+            Dictionary<string, string> values;
+            try
+            {
+                int version;
+                values = SettingsXmlFormat.Parse(text, out version, new List<string>());
+            }
+            catch (FormatException e)
+            {
+                error = e.Message;
+                return null;
+            }
+
+            var kept = new Dictionary<Row, float>();
+            foreach (Row row in LookPresets.OwnedRows)
+            {
+                string value;
+                float raw;
+                if (values.TryGetValue(row.Name, out value) && TryRaw(row, value, out raw))
+                    kept[row] = raw;
+            }
+
+            return kept;
+        }
+
+        /// <summary>A file's text for one row as the looks hold the value; false when it would be ignored on a read.</summary>
+        private static bool TryRaw(Row row, string text, out float raw)
+        {
+            raw = 0f;
+            if (row.Float != null)
+            {
+                double number;
+                if (!SettingsXmlFormat.TryParseNumber(text, out number))
+                    return false;
+
+                if (row.Max > row.Min)
+                    number = Math.Max(row.Min, Math.Min(row.Max, number));
+                raw = row.Kind == RowKind.Percent ? (float)number / 100f : (float)number;
+                return true;
+            }
+
+            if (row.Bool != null)
+            {
+                bool flag;
+                if (!SettingsXmlFormat.TryParseBool(text, out flag))
+                    return false;
+
+                raw = flag ? 1f : 0f;
+                return true;
+            }
+
+            if (row.Int != null && row.ChoiceValues != null)
+            {
+                // A listed choice or a hidden one (Row.HiddenChoiceValues: the Ultra tier since 2026-12-10).
+                int choice;
+                if (!row.TryChoice(text, out choice))
+                    return false;
+
+                raw = choice;
+                return true;
+            }
+
+            if (row.Int != null)
+            {
+                double value;
+                if (!SettingsXmlFormat.TryParseNumber(text.Trim(), out value))
+                    return false;
+
+                if (row.Max > row.Min)
+                    value = Math.Max(row.Min, Math.Min(row.Max, value));
+                raw = (int)Math.Round(value);
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Picks a profile's file: the rows a look owns that it holds are put in, each changed row's hook run, this file
+        /// saved and both UIs refreshed. A row it lacks is left as it is. Null (and why) if the text is not a settings
+        /// file; else what changed, for the log.
+        /// </summary>
+        public static string ApplyProfile(string text, out string error)
+        {
+            return ApplyPreset(text, LookPresets.Owns, out error);
+        }
+
+        /// <summary>A profile's file: every row a look owns (the hidden ones too), as they are now.</summary>
+        public static string ComposeProfile()
+        {
+            return ComposePreset(LookPresets.Owns);
+        }
+
+        /// <summary>
+        /// Writes a profile's file through a temporary one, so a game that dies half way never leaves a broken file in
+        /// the folder. Throws on failure (the caller logs it).
+        /// </summary>
+        public static void WriteProfile(string path, string text)
+        {
+            string temp = path + ".tmp";
+            File.WriteAllText(temp, text, new UTF8Encoding(false));
+            if (File.Exists(path))
+                File.Delete(path);
+            File.Move(temp, path);
+        }
+
         // ---- applying values ------------------------------------------------------------------
 
         /// <summary>What one read of the file did, for the log.</summary>
@@ -631,7 +751,15 @@ namespace RealLight
                 foreach (Row row in SettingsCatalog.Rows)
                 {
                     object setting = SettingOf(row);
-                    if (setting == null || (which != null && !which(row)) || !seen.Add(setting))
+                    if (setting != null && which != null && !which(row))
+                    {
+                        // A real setting this read does not take (an old preset's quality-tier rows, picked as a profile):
+                        // passed over quietly, not reported as unknown.
+                        values.Remove(row.Name);
+                        continue;
+                    }
+
+                    if (setting == null || !seen.Add(setting))
                         continue;
 
                     string value;
@@ -679,13 +807,42 @@ namespace RealLight
             // (LookPresets.FillHiddenFromLook): a file written before the row existed means that look whole. Only
             // rows this read covered can be missing, so a preset (which covers no hidden row) never fills one. Set
             // after the loading flag, so the file is due to be saved with it.
-            foreach (Row row in LookPresets.FillHiddenFromLook(result.Missing))
+            // Never for a profile (which != null, 0.1.2: a profile covers the hidden rows): a row its file lacks is left
+            // as it is (UI/Profiles.cs), not set to the look picked before it.
+            foreach (Row row in which == null ? LookPresets.FillHiddenFromLook(result.Missing) : new List<Row>())
             {
                 result.Missing.Remove(row.Name);
                 result.ChangeList.Add(row.Name + " (from the look) " + ValueText(row));
                 if (changedRows != null)
                     changedRows.Add(row);
                 MarkDirty();
+            }
+
+            // A row the quality tier covers that the file did not hold (2026-12-09: TextureAniso, new) takes the stored tier's
+            // value when the stored Performance is a tier (Presets.FillMissingFromTier), so a Low player stays Low rather than
+            // reading Custom for a row they never saw; on Custom it keeps its default. Never for a profile (which != null:
+            // a profile holds no tier row). Before PerformanceBase's closest tier below, which then counts the row.
+            foreach (Row row in which == null ? Presets.FillMissingFromTier(result.Missing) : new List<Row>())
+            {
+                result.Missing.Remove(row.Name);
+                result.ChangeList.Add(row.Name + " (from the quality tier) " + ValueText(row));
+                if (changedRows != null)
+                    changedRows.Add(row);
+                MarkDirty();
+            }
+
+            // 2026-12-09: the Quick settings' switch "Antialiasing" (a bool, in the 12-09 18:00 build only) became the choice
+            // AntialiasingMode: a file or profile with the old one and not the new reads true = Light and Shade's, false = the game's.
+            string oldAa;
+            bool oldAaOn;
+            if (Settings.AntialiasingMode != null && result.Missing.Contains("AntialiasingMode") && values.TryGetValue("Antialiasing", out oldAa) &&
+                SettingsXmlFormat.TryParseBool(oldAa, out oldAaOn))
+            {
+                result.Missing.Remove("AntialiasingMode");
+                Settings.AntialiasingMode.value = oldAaOn ? Settings.AaTemporal : Settings.AaGame;
+                result.ChangeList.Add("AntialiasingMode (from the retired Antialiasing " + oldAa + ") " + Settings.AntialiasingMode.value);
+                if (which == null)
+                    MarkDirty();
             }
 
             // A retired look (2026-11-22: only Natural and Cinematic) reads as the look its rows match, else Custom; no
@@ -699,6 +856,50 @@ namespace RealLight
             {
                 Settings.LookBase.value = LookPresets.Closest();
                 result.ChangeList.Add("LookBase (the closest look) " + Settings.LookBase.value);
+                MarkDirty();
+            }
+
+            // A file from before 0.1.2 (no NaturalOf012): Natural became the author's "RL 1" (2026-12-08). A player still on
+            // the old Natural with every look row as it was (the author: "If they are still on Natural, and they didn't
+            // make any changes, yes") takes the new one; anyone else keeps their rows (the panel then reads Custom).
+            if (result.Missing.Remove("NaturalOf012") && Settings.NaturalOf012 != null)
+            {
+                foreach (Row row in LookPresets.MoveToNewNatural())
+                {
+                    result.ChangeList.Add(row.Name + " (0.1.2's Natural) " + ValueText(row));
+                    if (changedRows != null)
+                        changedRows.Add(row);
+                }
+
+                // Shadow caster culling: on by default before 0.1.2, off since (the author, 2026-12-09: "it really
+                // brings down the shadow quality" -> "Yes, switch it off" for players upgrading). A file this old
+                // cannot tell the old default from a choice, so the row is turned off once, here; the player can
+                // tick it again.
+                foreach (Row row in SettingsCatalog.Rows)
+                {
+                    if (!ReferenceEquals(row.Bool, Settings.ShadowBudget) || row.Bool == null || !row.Bool.value)
+                        continue;
+
+                    row.Bool.value = false;
+                    result.ChangeList.Add(row.Name + " (0.1.2: off by default) " + ValueText(row));
+                    if (changedRows != null)
+                        changedRows.Add(row);
+                    break;
+                }
+
+                Settings.NaturalOf012.value = true;
+                MarkDirty();
+            }
+
+            // A file from before the profiles (0.1.2, UI/Profiles.cs: no <Profile>): the look the panel last showed is the
+            // pick, so a player who tuned rows on it sees "Unsaved changes" (Save keeps them as a profile, Revert gives the
+            // look); one on Custom has none picked: "(unsaved profile)". No value changes: nothing is thrown away.
+            if (result.Missing.Remove("Profile") && Settings.Profile != null && Settings.Look != null)
+            {
+                // On Custom, a file of the player's own that holds exactly these values is the pick instead (0.1.1's
+                // "Load" left the panel on Custom).
+                Settings.Profile.value = Profiles.IdOf(Settings.Look.value) ?? Profiles.FileMatchingNow() ?? string.Empty;
+                result.ChangeList.Add("Profile (the look last shown) '" + Settings.Profile.value + "'");
                 MarkDirty();
             }
 
@@ -730,6 +931,13 @@ namespace RealLight
             "SkyHaze", "SkyWithoutLut",
             // 2026-11-15: wet streets and puddles moved to Volumetric Weather, which draws them.
             "WetStreets",
+            // 0.1.2: 0.1.1's lean-profile flag; WeatherProfileOf012 makes every player's VW profile again once (SisterProfiles).
+            "WeatherProfileLean",
+            // 2026-12-09: the shadow-flicker hunt's debug switches (the jitter after culling and the lamps' white noise are
+            // now the only way).
+            "DebugTaaJitter", "DebugTaaBypass", "DebugFrameHeld", "DebugJitterAfterCull", "DebugLampNoise",
+            // 2026-12-09: the Quick settings' anti-aliasing switch became the choice AntialiasingMode (read once above).
+            "Antialiasing",
         };
 
         /// <summary>Stores one value written as text. Returns what went wrong, or null.</summary>
@@ -799,19 +1007,12 @@ namespace RealLight
 
             if (row.ChoiceValues != null)
             {
-                int number;
-                bool isNumber = int.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out number);
-
-                for (int i = 0; i < row.ChoiceValues.Length; i++)
+                // A listed choice or a hidden one (Row.HiddenChoiceValues: the Ultra tier since 2026-12-10).
+                int choice;
+                if (row.TryChoice(trimmed, out choice))
                 {
-                    bool byName = row.Choices != null && i < row.Choices.Length &&
-                                  string.Equals(row.Choices[i], trimmed, StringComparison.OrdinalIgnoreCase);
-
-                    if (byName || (isNumber && row.ChoiceValues[i] == number))
-                    {
-                        row.Int.value = row.ChoiceValues[i];
-                        return null;
-                    }
+                    row.Int.value = choice;
+                    return null;
                 }
 
                 return "ignored: not one of " + ChoiceList(row);
@@ -948,6 +1149,14 @@ namespace RealLight
             {
                 string value = row.ChoiceValues[i].ToString(CultureInfo.InvariantCulture);
                 string name = row.Choices != null && i < row.Choices.Length ? row.Choices[i] : value;
+                parts.Add(name == value ? value : value + " (" + name + ")");
+            }
+
+            // The values the panel hides but a file may hold (the Ultra tier since 2026-12-10).
+            for (int i = 0; row.HiddenChoiceValues != null && i < row.HiddenChoiceValues.Length; i++)
+            {
+                string value = row.HiddenChoiceValues[i].ToString(CultureInfo.InvariantCulture);
+                string name = row.HiddenChoiceKeys != null && i < row.HiddenChoiceKeys.Length ? Localization.Get(row.HiddenChoiceKeys[i]) : value;
                 parts.Add(name == value ? value : value + " (" + name + ")");
             }
 

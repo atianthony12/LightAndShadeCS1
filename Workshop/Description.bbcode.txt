@@ -1,7 +1,7 @@
 An opinionated, all-in-one graphics overhaul mod, with one purpose: to bring realistic graphics to the game without the need to use multiple visual mods.
 
 [h1]Work in progress, expect to find bugs[/h1]
-The mod won't save anything to your savefile, so you can unsubscribe any time. It's still in active development, so it's not fully polished. It was only tested on Windows and OpenGL.
+The mod won't save anything to your savefile, so you can unsubscribe any time. It's still in active development, so it's not fully polished. It was only tested on DX11 (Windows) and OpenGL (Linux).
 [b]⚠️🖥️ Unstable on Mac for now, can cause crashing[/b]
 
 [h1]What it does[/h1]
@@ -19,10 +19,10 @@ The mod won't save anything to your savefile, so you can unsubscribe any time. I
 [h1]Using the mod[/h1]
 Subscribe to [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2040656402]Harmony[/url]. Press F10 for the in-game panel, and Shift+F10 to toggle the mod.
 There's too many options to list here, but you can experiment with them, and at any time go back to the presets or save your own.
-[h3]Volumetric Weather & Real Glass[/h3]
-Neither mod is needed to run, but it's part of what makes the graphics look better. Light and Shade will write a profile to both that look good with it and auto-select it.
 [h3]Render It!, Lumina, Dynamic Resolution, and other visual mods[/h3]
 You can use other visual mods with Light and Shade (LS), though keep in mind that this mod will override the visual picture, but you can unlock some features like LUT. Ideally, you should disable those mods when using it with LS to get the intended result (this is easier with [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2881031511]Skyve[/url]). Make sure to back up the settings and configs for those mods before you commit to this one.
+[h3][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3805863507]Volumetric Weather[/url] and [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3823419476]Real Glass & Water[/url][/h3]
+Neither mod is needed to run, but it's part of what makes the graphics look better so I recommend that you try them with this mod. Light and Shade will write a profile to both that look good with it and auto-select it.
 
 [hr][/hr]
 [h3]Source code[/h3]

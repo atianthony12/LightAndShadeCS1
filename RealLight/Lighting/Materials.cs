@@ -308,7 +308,7 @@ namespace RealLight.Lighting
             keep = 1.0 - albedo * s;
         }
 
-        // ---- Screen-space reflections (2026-12-02, the row MaterialScreenReflections, off by default) ----
+        // ---- Screen-space reflections (2026-12-02, the row MaterialScreenReflections, 100% by default since 0.1.2) ----
         // RealLight/Materials pass 0, Trace: a pixel of the materials by pixel smooth enough to show it follows its MIRROR ray
         // through this frame's depth; where the ray meets what the screen shows, that surface's colour in the last frame's
         // picture (the shade by pixel's bounce history, half size, found through the last frame's camera as the bounce finds
