@@ -49,6 +49,7 @@ namespace RealLight.Lighting
         private CommandBuffer _coverSave, _coverRead;
         private RenderTexture _savedAlpha, _cover;
         private Camera _coverCamera;
+        private bool _coverRested, _coverLogged;
 
         private static readonly FieldInfo MaterialField =
             typeof(ColorCorrectionLut).GetField("m_Material", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
@@ -149,8 +150,14 @@ namespace RealLight.Lighting
             Shader.SetGlobalVector(IdRays[3], camera.ViewportToWorldPoint(new Vector3(1f, 1f, far)) - eye);
         }
 
-        /// <summary>Every quarter second while wanted: the LUTs of this camera (the main one) draw with ours.</summary>
-        public void Hold(Camera camera)
+        /// <summary>
+        /// Every quarter second while wanted: the LUTs of this camera (the main one) draw with ours; the clouds' coverage
+        /// read only while <paramref name="cover"/>. Its readers are Light and Shade's sky (the disc and its lift), the sun's
+        /// glare and the LUT's bypass (x _RLSkyLutBypass): all off or 0 while the real sky is not drawn, so its 4 full-screen
+        /// passes are taken off then (12-12, measured at night ~1 ms at 4K). Off, the frame's alpha is what it was without us,
+        /// which is what the put-back pass gave anyway.
+        /// </summary>
+        public void Hold(Camera camera, bool cover)
         {
             if (camera == null)
             {
@@ -217,7 +224,19 @@ namespace RealLight.Lighting
                 DropMaterial(lut);
             }
 
-            HoldCover(camera);
+            if (cover)
+            {
+                if (_coverRested && (_coverCamera == null || _savedAlpha == null))
+                    Log.Msg("sky: the clouds' coverage over the sky read again (Light and Shade's sky or its sun drawn)");
+                _coverRested = false;
+                HoldCover(camera);
+            }
+            else if (_coverCamera != null)
+            {
+                DropCover();
+                _coverRested = true;
+                Log.Msg("sky: the clouds' coverage over the sky not read while Light and Shade's sky and its sun are not drawn (nothing reads it then)");
+            }
         }
 
         /// <summary>
@@ -242,7 +261,8 @@ namespace RealLight.Lighting
 
             int width = Mathf.Max(1, camera.pixelWidth), height = Mathf.Max(1, camera.pixelHeight);
 
-            bool first = _coverCamera == null;
+            bool first = !_coverLogged;
+            _coverLogged = true;
             DropCover();
             RenderTextureFormat savedFormat = SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RHalf) ? RenderTextureFormat.RHalf : RenderTextureFormat.ARGBHalf;
             RenderTextureFormat coverFormat = SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.R8) ? RenderTextureFormat.R8 : RenderTextureFormat.ARGB32;

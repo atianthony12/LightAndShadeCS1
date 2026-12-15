@@ -220,40 +220,51 @@ float3 UnseenSun(float3 start, float3 way, float dist, float3 n, float ny)
 	{
 		// The first of 8 steps under the height field, then halved down three times; none (the line
 		// passes over what it reaches: a roof seen from above it) -- no face toward the pixel.
+		// 2026-12-12 (0.1.3, the same result for fewer reads): the walk stops at that first step, and
+		// with none found nothing more is read (HLSL's && does not short-circuit: the old test read all
+		// 8 heights every time, and the halving and the face's 3 reads ran for a result thrown away).
+		// This function was ~60% of the gather by day in game (Dynamic Resolution 200%).
 		float found = -1.0;
 		[loop]
 		for (int k = 1; k <= 8; k++)
 		{
 			float3 at = start + way * (dist * k / 8.0);
-			if (found < 0.0 && RLCityHeightTexel(at.xz) > at.y + 0.25)
+			if (RLCityHeightTexel(at.xz) > at.y + 0.25)
+			{
 				found = k;
+				break;
+			}
 		}
-		float lo = max(found - 1.0, 0.0) / 8.0, hi = found / 8.0;
-		[unroll]
-		for (int b = 0; b < 3; b++)
+		[branch]
+		if (found > 0.0)
 		{
-			float mid = 0.5 * (lo + hi);
-			float3 at = start + way * (dist * mid);
-			bool under = RLCityHeightTexel(at.xz) > at.y + 0.25;
-			lo = under ? lo : mid;
-			hi = under ? mid : hi;
+			float lo = max(found - 1.0, 0.0) / 8.0, hi = found / 8.0;
+			[unroll]
+			for (int b = 0; b < 3; b++)
+			{
+				float mid = 0.5 * (lo + hi);
+				float3 at = start + way * (dist * mid);
+				bool under = RLCityHeightTexel(at.xz) > at.y + 0.25;
+				lo = under ? lo : mid;
+				hi = under ? mid : hi;
+			}
+			float3 face = start + way * (dist * hi);
+			// The face as the pixel sees it: from its foot (the ground a texel and a half off it, toward
+			// the pixel) to its top (the height field there), lit above the sun's shadow height at its
+			// foot -- each band by the light it sends the pixel, by its elevation e from there: a wall
+			// takes d(sin e), level ground d(-cos e) (a slice of the projected solid angle).
+			float texel = RLCityTexel(face.xz);
+			float2 back = -way.xz * rsqrt(max(dot(way.xz, way.xz), 1e-8));
+			float2 foot = face.xz + back * (1.5 * texel);
+			float top = RLCityHeightTexel(face.xz);
+			float bottom = min(RLCityHeightTexel(foot), top - 1.0);
+			float shade = clamp(RLCitySunHeight(foot), bottom, top);
+			float across = max(length(face.xz - start.xz), 0.5);
+			float3 e = atan2(float3(bottom, shade, top) - start.y, across);
+			float level = saturate(abs(ny));
+			float3 weight = (1.0 - level) * sin(e) - level * cos(e);
+			lit = saturate((weight.z - weight.y) / max(weight.z - weight.x, 1e-4));
 		}
-		float3 face = start + way * (dist * hi);
-		// The face as the pixel sees it: from its foot (the ground a texel and a half off it, toward
-		// the pixel) to its top (the height field there), lit above the sun's shadow height at its
-		// foot -- each band by the light it sends the pixel, by its elevation e from there: a wall
-		// takes d(sin e), level ground d(-cos e) (a slice of the projected solid angle).
-		float texel = RLCityTexel(face.xz);
-		float2 back = -way.xz * rsqrt(max(dot(way.xz, way.xz), 1e-8));
-		float2 foot = face.xz + back * (1.5 * texel);
-		float top = RLCityHeightTexel(face.xz);
-		float bottom = min(RLCityHeightTexel(foot), top - 1.0);
-		float shade = clamp(RLCitySunHeight(foot), bottom, top);
-		float across = max(length(face.xz - start.xz), 0.5);
-		float3 e = atan2(float3(bottom, shade, top) - start.y, across);
-		float level = saturate(abs(ny));
-		float3 weight = (1.0 - level) * sin(e) - level * cos(e);
-		lit = saturate((weight.z - weight.y) / max(weight.z - weight.x, 1e-4));
 		light = found > 0.0 ? light : 0.0;
 	}
 	return _RLSunToward.w > 0.5 && _RLCity.x > 0.5 && _RLCitySun.w > 0.5 ? light * lerp(_RLSunLight.w, 1.0, lit) : 0.0;
@@ -473,7 +484,11 @@ float CityHidden(float3 pw, float3 nw, float turn, float offset, out float3 chan
 		hiddenDir += share * w;
 		// The wall that raises the horizon faces back along d, with the sun on it where it gets any
 		// (half way up what the point sees of it).
-		float3 sun = rise > 0.0 ? UnseenSun(start, float3(d.x, 0.5 * rise, d.y), at, float3(-d.x, 0.0, -d.y), nw.y) : 0.0;
+		// A branch, not ?: (HLSL works out both sides of ?:, so the walk ran for every direction; 2026-12-12).
+		float3 sun = 0.0;
+		[branch]
+		if (rise > 0.0)
+			sun = UnseenSun(start, float3(d.x, 0.5 * rise, d.y), at, float3(-d.x, 0.0, -d.y), nw.y);
 		change += share * (_RLWallAlbedo.rgb * (SH_LIGHT(_RLAmb, -w) + sun) - SkyRadiance(w));
 	}
 
@@ -556,8 +571,13 @@ float4 Gather(v2f i, out float4 bent)
 			float3 slice = 0.0;
 			float sliceSky = 0.0;
 			// The sun on the face turned toward the pixel, found once each way along the slice (the
-			// samples further out that way mostly show the same row): negative until found.
-			float3 sunAhead = -1.0, sunBehind = -1.0;
+			// samples further out that way mostly show the same row): the first such sample's way and
+			// distance kept each way, every sample's share of that sun summed, and the walk made once
+			// each way AFTER the steps (2026-12-12, 0.1.3: inside the steps, neighbouring pixels needed it
+			// at different steps and the GPU ran it for each; the same sum, reordered). Floats as flags
+			// (OpenGL: a bool's ! is never 0 there).
+			float3 wayAhead = 0.0, wayBehind = 0.0;
+			float distAhead = 0.0, distBehind = 0.0, sunShareAhead = 0.0, sunShareBehind = 0.0, haveAhead = 0.0, haveBehind = 0.0;
 
 			[loop]
 			for (int j = 0; j < STEPS; j++)
@@ -603,24 +623,31 @@ float4 Gather(v2f i, out float4 bent)
 					// normalising and stays on its side), those not hidden yet its share.
 					// A solid one infinitely deep, but an overhang (SolidDepth) only as deep as _RLThickness.z; near
 					// samples only (the pyramid's far ones carry no normal: solid, as before).
-					float deep = texel.a < 0.5 ? _RLThickness.y : _RLThickness.x;
+					// 2026-12-12 (0.1.3): only for a near sample -- the rest's sectors were worked out (two atan2s,
+					// two arcs) and then thrown away by near ? ... : 0; the same result.
+					uint fresh = 0u;
 					[branch]
-					if (near && level == 0 && texel.a >= 0.5)
-						deep = SolidDepth(pWorld + mul((float3x3)unity_CameraToWorld, d), NormalOf(texel.rgb));
-					float front = atan2(dot(d, ortho), dot(d, v));
-					float back = atan2(dot(d, ortho), dot(d, v) - deep);
-					float a = clamp(min(front, back), loEdge, hiEdge), b = clamp(max(front, back), loEdge, hiEdge);
-					uint fresh = near ? Sectors((Arc(a, na, cosN, sinN) - arcLo) / arcWhole, (Arc(b, na, cosN, sinN) - arcLo) / arcWhole) & ~occluded : 0u;
-					occluded |= fresh;
+					if (near)
+					{
+						float deep = texel.a < 0.5 ? _RLThickness.y : _RLThickness.x;
+						[branch]
+						if (level == 0 && texel.a >= 0.5)
+							deep = SolidDepth(pWorld + mul((float3x3)unity_CameraToWorld, d), NormalOf(texel.rgb));
+						float front = atan2(dot(d, ortho), dot(d, v));
+						float back = atan2(dot(d, ortho), dot(d, v) - deep);
+						float a = clamp(min(front, back), loEdge, hiEdge), b = clamp(max(front, back), loEdge, hiEdge);
+						fresh = Sectors((Arc(a, na, cosN, sinN) - arcLo) / arcWhole, (Arc(b, na, cosN, sinN) - arcLo) / arcWhole) & ~occluded;
+						occluded |= fresh;
 						// The spread sun: only what stands close and only as deep as a ledge is -- the sky's
 						// infinite depth would throw a wall in front of the pixel across a light this strong.
 						[branch]
-						if (cone != 0u && near && dist < _RLGatherSun.z)
+						if (cone != 0u && dist < _RLGatherSun.z)
 						{
 							float behind = atan2(dot(d, ortho), dot(d, v) - min(deep, _RLGatherSun.w));
 							float ca = clamp(min(front, behind), loEdge, hiEdge), cb = clamp(max(front, behind), loEdge, hiEdge);
 							coneHidden |= Sectors((Arc(ca, na, cosN, sinN) - arcLo) / arcWhole, (Arc(cb, na, cosN, sinN) - arcLo) / arcWhole);
 						}
+					}
 					if (fresh != 0u)
 					{
 						float hidden = Popcount(fresh) / 32.0 * arcWhole;
@@ -638,21 +665,45 @@ float4 Gather(v2f i, out float4 bent)
 						float3 seen = Theirs(uvs, eye, albedo * (tex2Dlod(_RLLightCopy, float4(uvs, 0.0, 0.0)).rgb + SH_LIGHT(_RLAmb, ns)));
 						// The face turned toward the pixel is a wall (what shows is its roof or its far
 						// side): level, back along the way there; an overhang's underside gets no sun.
-						float3 back = float3(-ww.x, 0.0, -ww.z) * rsqrt(max(ww.x * ww.x + ww.z * ww.z, 1e-8));
-						float3 faceSun = side == 0 ? sunAhead : sunBehind;
-						[branch]
-						if (facing < 1.0 && faceSun.x < 0.0)
+						// Its sun is added after the steps (above): here its share, (1 - facing) of hidden.
+						float away = 1.0 - facing;
+						if (side == 0)
 						{
-							faceSun = UnseenSun(start, ww, dist, back, nWorld.y);
-							sunAhead = side == 0 ? faceSun : sunAhead;
-							sunBehind = side == 0 ? sunBehind : faceSun;
+							float first = facing < 1.0 && haveAhead < 0.5 ? 1.0 : 0.0;
+							wayAhead = first > 0.5 ? ww : wayAhead;
+							distAhead = first > 0.5 ? dist : distAhead;
+							haveAhead = max(haveAhead, first);
+							sunShareAhead += hidden * away;
 						}
-						float3 unseen = _RLWallAlbedo.rgb * (SH_LIGHT(_RLAmb, -ww) + max(faceSun, 0.0));
+						else
+						{
+							float first = facing < 1.0 && haveBehind < 0.5 ? 1.0 : 0.0;
+							wayBehind = first > 0.5 ? ww : wayBehind;
+							distBehind = first > 0.5 ? dist : distBehind;
+							haveBehind = max(haveBehind, first);
+							sunShareBehind += hidden * away;
+						}
+						float3 unseen = _RLWallAlbedo.rgb * SH_LIGHT(_RLAmb, -ww);
 						float3 theirs = lerp(unseen, seen, facing);
 						slice += hidden * theirs - sky * SkyRadiance(ww) - (hidden - sky) * _RLGroundRadiance.rgb;
 						sliceSky += sky;
 					}
 				}
+			}
+
+			// The sun on the faces turned toward the pixel, each way: the walk once (the first such sample's
+			// way and distance), times the share summed over the samples that took it.
+			[branch]
+			if (haveAhead > 0.5)
+			{
+				float3 back = float3(-wayAhead.x, 0.0, -wayAhead.z) * rsqrt(max(wayAhead.x * wayAhead.x + wayAhead.z * wayAhead.z, 1e-8));
+				slice += _RLWallAlbedo.rgb * (sunShareAhead * max(UnseenSun(start, wayAhead, distAhead, back, nWorld.y), 0.0));
+			}
+			[branch]
+			if (haveBehind > 0.5)
+			{
+				float3 back = float3(-wayBehind.x, 0.0, -wayBehind.z) * rsqrt(max(wayBehind.x * wayBehind.x + wayBehind.z * wayBehind.z, 1e-8));
+				slice += _RLWallAlbedo.rgb * (sunShareBehind * max(UnseenSun(start, wayBehind, distBehind, back, nWorld.y), 0.0));
 			}
 
 			// The bent normal (GTAO's, Jimenez et al. 2016): the open sectors' directions, four to a group, each

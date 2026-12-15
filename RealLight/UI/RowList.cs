@@ -747,6 +747,15 @@ namespace RealLight.UI
                     });
                     control.Toggle = toggle;
                     control.Parts.AddRange(toggle.Parts);
+                    // A row's warning (Row.WarningKey): its tooltip, on the name and the check box.
+                    if (row.WarningKey != null && toggle != null)
+                    {
+                        string warning = Localization.Get(row.WarningKey);
+                        if (toggle.Check != null)
+                            toggle.Check.tooltip = warning;
+                        if (toggle.Name != null)
+                            toggle.Name.tooltip = warning;
+                    }
                     break;
                 }
 

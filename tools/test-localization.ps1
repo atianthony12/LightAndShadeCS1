@@ -69,6 +69,8 @@ foreach ($b in $blocks) {
     if ($b -match 'HasNote = true') { [void]$needed.Add("$name.Note") }
     if ($b -match 'Confirm = true') { [void]$needed.Add("$name.Confirm") }
     if ($b -match 'Group = "(\w+)"') { [void]$needed.Add("Group." + $Matches[1]) }
+    # A toggle row's warning, its tooltip (Row.WarningKey, 2026-12-13: the Cubemap sky row).
+    if ($b -match 'WarningKey = "([^"]+)"') { [void]$needed.Add($Matches[1]) }
     if ($b -match 'ChoiceKeys = new\[\]\s*\{([^}]*)\}') {
         foreach ($k in [regex]::Matches($Matches[1], '"([^"]+)"')) { [void]$needed.Add($k.Groups[1].Value) }
     }
@@ -118,7 +120,7 @@ Check "no tooltip text but the choices' warnings ($($warned.Count))" ($tips -joi
 Check "no choice is warned since the Ultra tier was hidden (2026-12-10)" ($warned.Count) "0"
 
 # The panel's labels sit in 196 pixels at 0.8 scale: about 30 characters. (Rows with no UI, whose labels only comment the file, are left out.)
-$wide = @($en.Table.Keys | Where-Object { $_ -match '\.Label$' -and $_ -notmatch '^(HudButton|CameraFieldOfView|CameraZoom|LookCapture|Relief(OwnGate|OwnFrom|OwnTo|LitGate|Debug)\.|NightSky|LightStyle|BlueHour|SkyStyle|SunShafts|PanelOpenGroups|ResetAll|Language)' -and $en.Table[$_].Length -gt 30 } | Sort-Object |
+$wide = @($en.Table.Keys | Where-Object { $_ -match '\.Label$' -and $_ -notmatch '^(HudButton|CameraFieldOfView|CameraZoom|LookCapture|Relief(OwnGate|OwnFrom|OwnTo|LitGate|Debug)\.|NightSky|LightStyle|BlueHour|SkyStyle|PanelOpenGroups|ResetAll|Language)' -and $en.Table[$_].Length -gt 30 } | Sort-Object |
     ForEach-Object { "$_ ($($en.Table[$_].Length))" })
 Check "every panel label fits its column (30 characters)" ($wide -join ", ") ""
 
@@ -135,6 +137,17 @@ foreach ($file in Get-ChildItem (Join-Path $root "Localization") -Filter *.xml |
     Check "$($file.Name): no key twice" ($t.Duplicates -join ", ") ""
     $extra = @($t.Table.Keys | Where-Object { -not $en.Table.ContainsKey($_) } | Sort-Object)
     Check "$($file.Name): no key English lacks" ($extra -join ", ") ""
+    # Real Glass's check (2026-12-13): a {n} left out formats without an error (the number just goes
+    # missing); a \n left out runs two lines of the settings file's header into one.
+    $differ = @()
+    $holes = { param($s) (@([regex]::Matches($s, '\{\d+\}') | ForEach-Object { $_.Value }) | Sort-Object) -join "," }
+    foreach ($key in @($t.Table.Keys | Where-Object { $en.Table.ContainsKey($_) } | Sort-Object)) {
+        $mine = $t.Table[$key]; $english = $en.Table[$key]
+        if ((& $holes $mine) -ne (& $holes $english)) { $differ += "$key ({n})" }
+        if ($mine.Split("`n").Count -ne $english.Split("`n").Count) { $differ += "$key (\n)" }
+        try { [void][string]::Format($mine, $dummy) } catch { $differ += "$key (bad {n})" }
+    }
+    Check "$($file.Name): the same {n} and \n as English" ($differ -join ", ") ""
     $todo = @($en.Table.Keys | Where-Object { -not $t.Table.ContainsKey($_) }).Count
     Write-Host "      $($file.Name): $($t.Table.Count) texts, $todo still in English"
 }

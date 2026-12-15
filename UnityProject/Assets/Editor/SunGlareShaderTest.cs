@@ -52,6 +52,8 @@ public static class SunGlareShaderTest
                     _wide = new Vector4(F(p[1]), F(p[2]), 0f, 0f);
                 else if (p[0] == "shafts")
                     _shafts = new Vector4(F(p[1]), F(p[2]), F(p[3]), F(p[4]));
+                else if (p[0] == "keep")
+                    _keepStill = F(p[1]);
                 else if (p[0] == "lattice")
                     _lattice = new Vector4(F(p[1]), F(p[2]), 0f, 0f);
                 else if (p[0] == "ease")
@@ -271,8 +273,11 @@ public static class SunGlareShaderTest
             for (int k = 0; k <= 120; k += 6)
                 Pixel(output, "wide", wsx, wsy + k, wideImg);
 
-            // N: the light shafts (passes 3-6), the buffer as SunGlarePass.Build(shafts: true) makes it.
+            // N: the sun shafts (passes 3-8), the buffer as SunGlarePass.Build(history) makes it: the mask, kept over the renders
+            // before in the test's own history texture (a quarter of the target), the blur, screened on.
             var shaftBuffer = new CommandBuffer { name = "RealLight sun glare + shafts (test)" };
+            _hist = new RenderTexture(Width / 4, Height / 4, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            _hist.Create();
             int idMask = Shader.PropertyToID("_RLShaftMask"), idA = Shader.PropertyToID("_RLShaftA"), idB = Shader.PropertyToID("_RLShaftB"), idSrc = Shader.PropertyToID("_RLShaftSrc");
             shaftBuffer.SetGlobalTexture("_RLSunGlareKept", _kept);
             shaftBuffer.SetRenderTarget(_now);
@@ -288,12 +293,18 @@ public static class SunGlareShaderTest
             shaftBuffer.SetRenderTarget(idMask);
             shaftBuffer.DrawMesh(_cube, Matrix4x4.identity, _material, 0, 3);
             shaftBuffer.SetGlobalTexture(idSrc, idMask);
+            shaftBuffer.SetGlobalTexture("_RLShaftHistory", _hist);
             shaftBuffer.SetRenderTarget(idA);
-            shaftBuffer.DrawMesh(_cube, Matrix4x4.identity, _material, 0, 4);
+            shaftBuffer.DrawMesh(_cube, Matrix4x4.identity, _material, 0, 7);
             shaftBuffer.SetGlobalTexture(idSrc, idA);
+            shaftBuffer.SetRenderTarget(_hist);
+            shaftBuffer.DrawMesh(_cube, Matrix4x4.identity, _material, 0, 8);
             shaftBuffer.SetRenderTarget(idB);
-            shaftBuffer.DrawMesh(_cube, Matrix4x4.identity, _material, 0, 5);
+            shaftBuffer.DrawMesh(_cube, Matrix4x4.identity, _material, 0, 4);
             shaftBuffer.SetGlobalTexture(idSrc, idB);
+            shaftBuffer.SetRenderTarget(idMask);
+            shaftBuffer.DrawMesh(_cube, Matrix4x4.identity, _material, 0, 5);
+            shaftBuffer.SetGlobalTexture(idSrc, idMask);
             shaftBuffer.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
             shaftBuffer.DrawMesh(_cube, Matrix4x4.identity, _material, 0, 6);
             shaftBuffer.ReleaseTemporaryRT(idMask);
@@ -315,7 +326,7 @@ public static class SunGlareShaderTest
             }
 
             // N2 HIDDEN whole: a box over the sun and round it: nothing of the shafts (bit for bit the glare alone).
-            GameObject hideAll = Box(at0.x, at0.y, 0.4f, 0.4f);
+            GameObject hideAll = Box(at0.x, at0.y, 0.6f / _camera.aspect + 0.02f, 0.62f);
             Color[] hidWith = DrawWith(shaftBuffer), hidWithout = DrawWith(glareOnly);
             output.AppendLine("shafts hidden changed " + Changed(hidWith, hidWithout));
             UnityEngine.Object.DestroyImmediate(hideAll);
@@ -340,47 +351,134 @@ public static class SunGlareShaderTest
                 output.AppendLine("holesrow " + S(picPx) + " " + S((float)(sum / n)));
             }
 
-            // N5 JITTER: the same lattice, the projection jittered a quarter pixel each way, then the other way (two TAA
-            // frames half a pixel apart): the shafts' light compared.
-            Matrix4x4 proj = _camera.projectionMatrix;
-            float jx = 0.5f / Width, jy = 0.5f / Height;
-            Color[] j1 = null, j2 = null;
-            _weight = _ease16;
-            for (int f = 0; f < 20; f++)
-            {
-                j1 = ShaftsJittered(shaftBuffer, glareOnly, proj, jx * 0.5f, jy * 0.5f);
-                j2 = ShaftsJittered(shaftBuffer, glareOnly, proj, -jx * 0.5f, -jy * 0.5f);
-            }
-            _weight = 1f;
-            _camera.ResetProjectionMatrix();
-            double t1 = 0, t2 = 0, big = 0;
-            for (int i = 0; i < j1.Length; i++)
-                big = Math.Max(big, j1[i].g);
-            double worst = 0, sumRel = 0;
-            int counted = 0;
-            for (int i = 0; i < j1.Length; i++)
-            {
-                t1 += j1[i].g;
-                t2 += j2[i].g;
-                if (j1[i].g > 0.1 * big || j2[i].g > 0.1 * big)
-                {
-                    double rel = Math.Abs(j1[i].g - j2[i].g) / Math.Max(1e-6, 0.5 * (j1[i].g + j2[i].g));
-                    worst = Math.Max(worst, rel);
-                    sumRel += rel;
-                    counted++;
-                }
-            }
-            // The row's mean (as N3's) in both.
-            double r1 = 0, r2 = 0;
+            // N9 THE DISC HIDDEN, THE GAPS ROUND IT NOT: a box over the disc alone (a trunk or a leaf in front of the sun) in the
+            // lattice: the shafts still come through the gaps (not x the disc's share seen, 2026-12-10).
+            GameObject discBox = Box(at0.x, at0.y, 0.06f / _camera.aspect, 0.06f);
+            Color[] discHidden = Shafts(shaftBuffer, glareOnly, true);
+            float seenDisc = ShareNow();
+            double discRow = 0, holesRow = 0;
             for (int dx = -10; dx <= 10; dx++)
                 for (int dy = -3; dy <= 3; dy++)
                 {
-                    int px = Mathf.RoundToInt(os.x * Width - 0.5f - 150f / 1125f * Height + dx), py = Mathf.RoundToInt(os.y * Height - 0.5f + dy);
-                    r1 += j1[py * Width + px].g;
-                    r2 += j2[py * Width + px].g;
+                    discRow += Bilinear(discHidden, os.x * Width - 0.5f - 150f / 1125f * Height + dx, os.y * Height - 0.5f + dy);
+                    holesRow += Bilinear(holes, os.x * Width - 0.5f - 150f / 1125f * Height + dx, os.y * Height - 0.5f + dy);
                 }
-            output.AppendLine("jitter total " + S((float)t1) + " " + S((float)t2) + " row " + S((float)r1) + " " + S((float)r2) + " pixels " + counted + " worst " + S((float)worst) + " mean " + S((float)(sumRel / Math.Max(1, counted))));
+            output.AppendLine("discbox seen " + S(seenDisc) + " row " + S((float)discRow) + " holes " + S((float)holesRow));
+            UnityEngine.Object.DestroyImmediate(discBox);
+
+            // N5 JITTER: the same lattice through the mod's TAA jitter (TemporalAA: the Halton (2, 3) sequence's 8 steps, a pixel
+            // wide), 40 renders: without the kept mask (each render alone) and with it (SunGlarePass.KeepShafts' still weight);
+            // the light of consecutive renders compared over the last 9, and the kept mask's mean against the renders' own.
+            Matrix4x4 proj = _camera.projectionMatrix;
+            int rowPx = Mathf.RoundToInt(os.x * Width - 0.5f - 150f / 1125f * Height), rowPy = Mathf.RoundToInt(os.y * Height - 0.5f);
+            foreach (bool keepOn in new[] { false, true })
+            {
+                var totals = new System.Collections.Generic.List<double>();
+                var rows = new System.Collections.Generic.List<double>();
+                Color[] lastImg = null, before = null;
+                double pxWorst = 0, pxSum = 0;
+                int pxN = 0;
+                for (int f = 0; f < 40; f++)
+                {
+                    Keep(keepOn && f > 0 ? _keepStill : 0f, Quaternion.identity);
+                    before = lastImg;
+                    lastImg = ShaftsJittered(shaftBuffer, glareOnly, proj, Halton(f % 8, 2) / Width, Halton(f % 8, 3) / Height);
+                    double tot = 0, row = 0;
+                    for (int i = 0; i < lastImg.Length; i++)
+                        tot += lastImg[i].g;
+                    for (int dx = -10; dx <= 10; dx++)
+                        for (int dy = -3; dy <= 3; dy++)
+                            row += lastImg[(rowPy + dy) * Width + rowPx + dx].g;
+                    totals.Add(tot);
+                    rows.Add(row);
+                    if (f == 39)
+                    {
+                        double big = 0;
+                        for (int i = 0; i < lastImg.Length; i++)
+                            big = Math.Max(big, lastImg[i].g);
+                        for (int i = 0; i < lastImg.Length; i++)
+                            if (lastImg[i].g > 0.1 * big || before[i].g > 0.1 * big)
+                            {
+                                double rel = Math.Abs(lastImg[i].g - before[i].g) / Math.Max(1e-6, 0.5 * (lastImg[i].g + before[i].g));
+                                pxWorst = Math.Max(pxWorst, rel);
+                                pxSum += rel;
+                                pxN++;
+                            }
+                    }
+                }
+
+                double tWorst = 0, rWorst = 0, tMean = 0, rMean = 0;
+                for (int f = 31; f < 40; f++)
+                {
+                    tWorst = Math.Max(tWorst, Math.Abs(totals[f] / totals[f - 1] - 1));
+                    rWorst = Math.Max(rWorst, Math.Abs(rows[f] / rows[f - 1] - 1));
+                }
+                for (int f = 32; f < 40; f++)
+                {
+                    tMean += totals[f] / 8;
+                    rMean += rows[f] / 8;
+                }
+                var series = new StringBuilder("jitterrows " + (keepOn ? "kept" : "alone"));
+                for (int f = 24; f < 40; f++)
+                    series.Append(" " + S((float)rows[f]) + "/" + S((float)totals[f]));
+                output.AppendLine(series.ToString());
+                output.AppendLine("jitter " + (keepOn ? "kept" : "alone") + " total " + S((float)tWorst) + " row " + S((float)rWorst) + " meantotal " + S((float)tMean) + " meanrow " + S((float)rMean) +
+                                  " pixels " + pxN + " worst " + S((float)pxWorst) + " mean " + S((float)(pxSum / Math.Max(1, pxN))));
+            }
+
+            // N7 PAN: the camera turned 0.15 degrees a render (24 renders, jittered, the kept mask turned with it: SunGlarePass's turn),
+            // against the same lastImg view held still for 24 renders; and the pan without the turn (the history read where it was).
+            foreach (int mode in new[] { 0, 1, 2 })
+            {
+                Aim(at0);
+                Quaternion was = _camera.transform.rotation;
+                Color[] img = null;
+                for (int f = 0; f < 24; f++)
+                {
+                    if (mode != 2)
+                        _camera.transform.Rotate(0f, 0.15f, 0f, Space.World);
+                    else if (f == 0)
+                        _camera.transform.Rotate(0f, 0.15f * 24f, 0f, Space.World);
+                    Quaternion turn = mode == 1 ? Quaternion.identity : Quaternion.Inverse(was) * _camera.transform.rotation;
+                    Keep(f > 0 ? _keepStill : 0f, turn);
+                    was = _camera.transform.rotation;
+                    img = ShaftsJittered(shaftBuffer, glareOnly, proj, Halton(f % 8, 2) / Width, Halton(f % 8, 3) / Height);
+                }
+                Vector4 ps = Sun();
+                double row = 0;
+                for (int dx = -10; dx <= 10; dx++)
+                    for (int dy = -3; dy <= 3; dy++)
+                        row += Bilinear(img, ps.x * Width - 0.5f - 150f / 1125f * Height + dx, ps.y * Height - 0.5f + dy);
+                double tot = 0;
+                foreach (Color px in img)
+                    tot += px.g;
+                output.AppendLine("pan " + (mode == 0 ? "turned" : mode == 1 ? "unturned" : "still") + " row " + S((float)row) + " total " + S((float)tot) + " finite " + AllFinite(img));
+            }
+            _camera.ResetProjectionMatrix();
+            _unjittered = null;
+
+            // N8 CUT and UNCOVERED: converged on the lattice, then the lattice gone: one render with the kept mask at the still
+            // weight (no restart: the neighbourhood clamp alone) and one with none (a restart: the mask alone).
+            Aim(at0);
+            for (int f = 0; f < 20; f++)
+            {
+                Keep(f > 0 ? _keepStill : 0f, Quaternion.identity);
+                Shafts(shaftBuffer, glareOnly, true);
+            }
             UnityEngine.Object.DestroyImmediate(lattice.gameObject);
+            Keep(_keepStill, Quaternion.identity);
+            Color[] uncovered = Shafts(shaftBuffer, glareOnly, true);
+            Keep(0f, Quaternion.identity);
+            Color[] fresh = Shafts(shaftBuffer, glareOnly, true);
+            Keep(0f, Quaternion.identity);
+            Color[] freshAgain = Shafts(shaftBuffer, glareOnly, true);
+            double uT = 0, fT = 0;
+            for (int i = 0; i < fresh.Length; i++)
+            {
+                uT += uncovered[i].g;
+                fT += fresh[i].g;
+            }
+            output.AppendLine("uncovered kept " + S((float)uT) + " alone " + S((float)fT) + " restart changed " + Changed(fresh, freshAgain));
 
             // N4 EDGE: the sun walked off the frame's left edge: the shafts' total light by its place.
             var edgeLine = new StringBuilder("shafts edge");
@@ -437,6 +535,43 @@ public static class SunGlareShaderTest
     }
 
     private static CommandBuffer _drawBuffer;
+    private static RenderTexture _hist;
+    private static Vector4 _keep = Vector4.zero;
+    private static Matrix4x4 _turn = Matrix4x4.identity;
+    private static Matrix4x4? _unjittered;
+    private static float _keepStill = 0.9f;
+
+    /// <summary>The kept mask's share and the turn since the render before (SunGlarePass.KeepShafts), this camera's projection both times.</summary>
+    private static void Keep(float weight, Quaternion turn)
+    {
+        Matrix4x4 p = _camera.projectionMatrix;
+        _keep = new Vector4(weight, p.m00, p.m11, 0f);
+        _turn = Matrix4x4.TRS(Vector3.zero, turn, Vector3.one);
+    }
+
+    private static void SetKeep()
+    {
+        // SunGlarePass.KeepShafts: the sun's place before the jitter (the test's own: the projection without the offset).
+        Matrix4x4 vp = (_unjittered ?? _camera.projectionMatrix) * _camera.worldToCameraMatrix;
+        Vector4 c = vp * new Vector4(_camera.transform.position.x + _sun.x * 500f, _camera.transform.position.y + _sun.y * 500f, _camera.transform.position.z + _sun.z * 500f, 1f);
+        Shader.SetGlobalVector("_RLShaftSun", c.w > 0f ? new Vector4(c.x / c.w * 0.5f + 0.5f, c.y / c.w * 0.5f + 0.5f, 1f, 0f) : Vector4.zero);
+        Shader.SetGlobalVector("_RLShaftKeep", _keep);
+        Shader.SetGlobalVector("_RLShaftKeepPrev", new Vector4(_keep.y, _keep.z, 0f, 0f));
+        Shader.SetGlobalMatrix("_RLShaftTurn", _turn);
+    }
+
+    /// <summary>TemporalAA.Halton.</summary>
+    private static float Halton(int index, int radix)
+    {
+        float result = 0f, fraction = 1f / radix;
+        while (index > 0)
+        {
+            result += (index % radix) * fraction;
+            index /= radix;
+            fraction /= radix;
+        }
+        return result;
+    }
     private static Vector4 _wide = new Vector4(0.5f, 0.11f, 0f, 0f), _shafts = Vector4.zero, _lattice = new Vector4(0.02f, 0.008f, 0f, 0f);
 
     /// <summary>The picture with this buffer at AfterImageEffects (Draw's globals, every row on).</summary>
@@ -466,6 +601,7 @@ public static class SunGlareShaderTest
     /// <summary>As Shafts, the projection offset by (ux, uv) of the frame (a TAA jitter).</summary>
     private static Color[] ShaftsJittered(CommandBuffer with, CommandBuffer without, Matrix4x4 proj, float ux, float uy)
     {
+        _unjittered = proj;
         Matrix4x4 m = proj;
         m.m02 += 2f * ux;
         m.m12 += 2f * uy;
@@ -481,8 +617,28 @@ public static class SunGlareShaderTest
 
     private static Color[] DrawSwapped(CommandBuffer buffer, RenderTexture rt, bool direct)
     {
-        Camera.CameraCallback pre = c => { if (c == _camera && !direct) c.targetTexture = rt; };
-        Camera.CameraCallback post = c => { if (c == _camera) c.targetTexture = _target; };
+        Camera.CameraCallback pre = c =>
+        {
+            if (c != _camera)
+                return;
+            if (!direct)
+                c.targetTexture = rt;
+            // SunGlarePass.KeepShafts: the kept mask sized to a quarter of the render, none of it after a new size.
+            int w = Math.Max(1, c.pixelWidth / 4), h = Math.Max(1, c.pixelHeight / 4);
+            bool resized = _hist != null && (_hist.width != w || _hist.height != h);
+            if (resized)
+            {
+                _hist.Release();
+                _hist.width = w;
+                _hist.height = h;
+                _hist.Create();
+            }
+            Keep(resized ? 0f : _keepStill, Quaternion.identity);
+            SetKeep();
+        };
+        // The swap-at-onPreCull emulation puts the target back at onPostRender (before the image effects and the buffers
+        // after them: their artefact); the mods' own way (direct) puts it back after Render() returns.
+        Camera.CameraCallback post = c => { if (c == _camera && !direct) c.targetTexture = _target; };
         Camera.onPreCull += pre;
         Camera.onPostRender += post;
         Shader.SetGlobalVector("_RLSunDir", new Vector4(_sun.x, _sun.y, _sun.z, 1f));
@@ -589,6 +745,7 @@ public static class SunGlareShaderTest
         Shader.SetGlobalVector("_RLSunGlareView", new Vector4(_camera.aspect, Sun().w > 0f ? Sun().w : Radius(), _weight, 0f));
         Shader.SetGlobalVector("_RLSunGlareColour", _colour);
         Shader.SetGlobalVector("_RLSunGlareRows", new Vector4(rays, flare, 0.05f, 0.3f));
+        SetKeep();
         CommandBuffer drawn = _drawBuffer ?? _buffer;
         if (glare)
             _camera.AddCommandBuffer(CameraEvent.AfterImageEffects, drawn);

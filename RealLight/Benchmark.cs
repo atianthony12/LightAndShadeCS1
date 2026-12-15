@@ -130,7 +130,7 @@ namespace RealLight
             Add("Light and Shade's haze off", Settings.TakeAir);
             Add("Glare off", Settings.Glare);
             Add("Sun glare off", Settings.SunGlare);
-            _steps.Add(new Step { Label = "Sun shafts off (the Cinematic look's)", Off = new BoolSetting[0], Float = Settings.SunShafts, FloatValue = 0f });
+            _steps.Add(new Step { Label = "Sun shafts off", Off = new BoolSetting[0], Float = Settings.SunShafts, FloatValue = 0f });
             Add("Sharpening off", Settings.Sharpening);
             Add("Tone follows the sun off", Settings.Tone);
             Add("Light and Shade's picture off", Settings.TakePicture);

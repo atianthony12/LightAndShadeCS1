@@ -71,6 +71,10 @@ namespace RealLight
         /// brightness difference between soft clouds and heaps, the shadows' fullness under thin cloud, the rain curtains'
         /// density and the streaks' brightness (multipliers), the lightning's brightness and the fog's tint (the fog itself
         /// stays the defaults': off). Every one a number the shaders take as it is: none adds work to a frame.
+        /// HELD UNTIL VOLUMETRIC WEATHER SHIPS ITS SPLIT of the cloud lift into sun and sky light (the author, 2026-12-12: "don't
+        /// ship it now until VW itself is updated"): with the split, CloudLightOvercast 60 -> 200, CloudLight 200 -> 300 and
+        /// LightInsideClouds 75 -> 100 (picked 2026-12-10 on VW's cloud bench against real-life ratios; the fixture
+        /// tools\sister-profiles\vw-light-and-shade-2026-12-10.xml). Without it (VW 1.6.1) those values wash the clouds out.
         /// LEFT AT "(new defaults)" (where the cost is, or not a colour): every switch (volumetric fog, dynamic fog, dynamic
         /// distant clouds), the cloud amount, density, size, thickness, altitude and shapes, the rain streaks' count, the fog's
         /// own rows, the wind and the wet ground. A row the installed version does not write is skipped

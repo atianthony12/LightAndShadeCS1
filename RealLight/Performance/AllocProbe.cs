@@ -120,7 +120,7 @@ namespace RealLight.Performance
         /// </summary>
         public static string Arm(string when)
         {
-            if (IntPtr.Size != 8)
+            if (IntPtr.Size != 8 || Environment.OSVersion.Platform != PlatformID.Win32NT)
                 return "64-bit Windows only";
             try
             {

@@ -108,6 +108,12 @@ namespace RealLight.UI
         /// </summary>
         public string[] ChoiceWarningKeys;
 
+        /// <summary>
+        /// Toggle rows: the language key of a warning shown as the row's tooltip, on its name and its check box (2026-12-13, the
+        /// author, for the Cubemap sky row: "a tooltip saying that cubemaps will make the visuals worse"). Rows otherwise have none.
+        /// </summary>
+        public string WarningKey;
+
         /// <summary>Choice rows whose names are made in code (the languages' own names): value -> name.</summary>
         public Func<int, string> ChoiceText;
 
@@ -281,6 +287,9 @@ namespace RealLight.UI
                 foreach (string key in HiddenChoiceKeys)
                     yield return key;
             }
+
+            if (WarningKey != null)
+                yield return WarningKey;
 
             if (ChoiceWarningKeys != null)
             {
@@ -812,7 +821,13 @@ namespace RealLight.UI
 
         private static bool SkyOn()
         {
-            return LightOn() && (Settings.TakeSky == null || Settings.TakeSky.value);
+            return LightOn() && (Settings.TakeSky == null || Settings.TakeSky.value) && !CubemapOn();
+        }
+
+        /// <summary>The sky is the game's or a cubemap mod's (Settings.CubemapSky).</summary>
+        private static bool CubemapOn()
+        {
+            return Settings.CubemapSky != null && Settings.CubemapSky.value;
         }
 
         private static bool BelowOn()
@@ -907,7 +922,7 @@ namespace RealLight.UI
         /// <summary>The anti-aliasing is Light and Shade's: not left to Render It!'s profile, and switched on (Quick settings).</summary>
         private static bool OwnAntialiasingOn()
         {
-            return AntialiasingOurs() && (Settings.AntialiasingMode == null || Settings.AntialiasingMode.value == Settings.AaTemporal);
+            return AntialiasingOurs() && (Settings.AntialiasingMode == null || Settings.AaIsTemporal(Settings.AntialiasingMode.value));
         }
 
         /// <summary>The textures' sharpness is Light and Shade's (not handed to Render It!'s profile on the Unlock tab).</summary>
@@ -1105,7 +1120,8 @@ namespace RealLight.UI
                 Bool = Settings.CamDof,
                 DefaultBool = Settings.Defaults.CamDof,
                 Enabled = LightOn,
-                AfterChange = Changed,
+                // Logged (2026-12-13): a "DoF kept showing after it was turned off" report left no trace in the log.
+                AfterChange = State("the depth of field", OnOff(Settings.CamDof)),
             });
 
             Add(new Row
@@ -1476,12 +1492,13 @@ namespace RealLight.UI
                 Panel = PanelPage.Presets,
                 Int = Settings.AntialiasingMode,
                 DefaultInt = Settings.Defaults.AntialiasingMode,
-                ChoiceValues = new[] { Settings.AaTemporal, Settings.AaGame, Settings.AaOff },
-                ChoiceKeys = new[] { "AntialiasingMode.Temporal", "AntialiasingMode.Game", "AntialiasingMode.Off" },
+                ChoiceValues = new[] { Settings.AaSmaaTemporal, Settings.AaTemporal, Settings.AaGame, Settings.AaOff },
+                ChoiceKeys = new[] { "AntialiasingMode.SmaaTemporal", "AntialiasingMode.Temporal", "AntialiasingMode.Game", "AntialiasingMode.Off" },
                 Enabled = AntialiasingOurs,
                 AfterChange = State("anti-aliasing", () => Settings.AntialiasingMode == null ? "?" :
                     Settings.AntialiasingMode.value == Settings.AaGame ? "the game's own (its SMAA as its options set it)" :
-                    Settings.AntialiasingMode.value == Settings.AaOff ? "none (the game's SMAA held off too)" : "Light and Shade's temporal"),
+                    Settings.AntialiasingMode.value == Settings.AaOff ? "none (the game's SMAA held off too)" :
+                    Settings.AntialiasingMode.value == Settings.AaSmaaTemporal ? "Light and Shade's SMAA + temporal" : "Light and Shade's temporal"),
             });
 
             Add(new Row
@@ -2625,8 +2642,23 @@ namespace RealLight.UI
                 Panel = PanelPage.Sky,
                 Bool = Settings.TakeSky,
                 DefaultBool = Settings.Defaults.TakeSky,
-                Enabled = LightOn,
+                Enabled = () => LightOn() && !CubemapOn(),
                 AfterChange = State("the sky is RealLight's", OnOff(Settings.TakeSky)),
+            });
+
+            // The fallback to a cubemap sky (2026-12-12; off the Quick settings tab since 2026-12-13, the author: "remove the option
+            // from the Quick Settings ... add next to it (not recommended) with a tooltip saying that cubemaps will make the visuals
+            // worse, and that they should rely on Volumetric Weather's distant clouds instead"); the label without
+            // "(not recommended)" since 2026-12-15 (the author: "remove the Not recommend text though, keep the tooltip").
+            Add(new Row
+            {
+                Kind = RowKind.Toggle,
+                Panel = PanelPage.Sky,
+                Bool = Settings.CubemapSky,
+                DefaultBool = Settings.Defaults.CubemapSky,
+                Enabled = LightOn,
+                WarningKey = "CubemapSky.Warning",
+                AfterChange = State("the sky is a cubemap mod's (drawn on the sky alone, the game's fog off the city, our sun over it)", OnOff(Settings.CubemapSky)),
             });
 
             Add(new Row
@@ -2731,6 +2763,20 @@ namespace RealLight.UI
                 Float = Settings.SunFlare,
                 DefaultFloat = Settings.Defaults.SunFlare,
                 Min = 0f, Max = 300f, Step = 5f,
+                Enabled = SunGlareOn,
+                AfterChange = Changed,
+            });
+
+            // The sun shafts (2026-12-10, the author: "Work on sun shafts"; built 11-20 for the Cinematic look and held there):
+            // light through what hides the sun, a radial blur of the sky seen round it (Lighting/SunGlare.cs). Drawn with the
+            // sun's glare only (its strength), so greyed with it. 100% = picture 4's fit.
+            Add(new Row
+            {
+                Kind = RowKind.Percent,
+                Panel = PanelPage.Sky,
+                Float = Settings.SunShafts,
+                DefaultFloat = Settings.Defaults.SunShafts,
+                Min = 0f, Max = 200f, Step = 5f,
                 Enabled = SunGlareOn,
                 AfterChange = Changed,
             });
@@ -2878,7 +2924,9 @@ namespace RealLight.UI
                 Panel = PanelPage.Sky,
                 Float = Settings.EdgeFade,
                 DefaultFloat = Settings.Defaults.EdgeFade,
-                Min = 0.25f, Max = 4f, Step = 0.25f,
+                // From 0 (2026-12-12, a player building to the map's very edge; the default stays 0.25 km): 0 = the map drawn
+                // to its edge, only what lies past it faded (Horizon.shader keeps at least a 1 m fade; the LUT bypass none).
+                Min = 0f, Max = 4f, Step = 0.25f,
                 Format = KilometresFine,
                 Enabled = BelowOn,
                 AfterChange = Changed,
@@ -3402,6 +3450,15 @@ namespace RealLight.UI
                 AfterChange = Changed,
             });
 
+            // The temporal solver's filters (2026-12-13): hidden, for the author's live A/B of 0.1.3's sharper solver.
+            Add(new Row
+            {
+                Kind = RowKind.Toggle,
+                Bool = Settings.TaaFilters,
+                DefaultBool = Settings.Defaults.TaaFilters,
+                AfterChange = Changed,
+            });
+
             // The violet night sky (2026-11-19): carried by the Cinematic look alone, no row shows it (the sky's
             // colour is never a setting; this look is the author's one exception). 1 = Cinematic's level.
             Add(new Row
@@ -3431,17 +3488,6 @@ namespace RealLight.UI
                 Kind = RowKind.Value,
                 Float = Settings.SkyStyle,
                 DefaultFloat = Settings.Defaults.SkyStyle,
-                Min = 0f, Max = 1f, Step = 0.05f,
-                Format = Steps,
-                AfterChange = Changed,
-            });
-
-            // Cinematic's light shafts (2026-11-20, Lighting/SunGlare.cs): carried by the Cinematic look alone, no row shows it. 1 = Cinematic's.
-            Add(new Row
-            {
-                Kind = RowKind.Value,
-                Float = Settings.SunShafts,
-                DefaultFloat = Settings.Defaults.SunShafts,
                 Min = 0f, Max = 1f, Step = 0.05f,
                 Format = Steps,
                 AfterChange = Changed,
@@ -3505,6 +3551,15 @@ namespace RealLight.UI
             {
                 Kind = RowKind.Toggle,
                 Bool = Settings.NaturalOf012,
+                DefaultBool = true,
+            });
+
+            // A file from 0.1.3 or later (Natural's sun shafts at 50%): a 0.1.2 file without it moves once if it was on
+            // 0.1.2's Natural untouched (SettingsXml's load, LookPresets.MoveToNatural013). No row.
+            Add(new Row
+            {
+                Kind = RowKind.Toggle,
+                Bool = Settings.NaturalOf013,
                 DefaultBool = true,
             });
 

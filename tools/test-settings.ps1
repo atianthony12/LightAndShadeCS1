@@ -279,7 +279,7 @@ foreach ($b in $blocks) {
 }
 Write-Host "      look rows ($($lookRows.Count)): $($lookRows -join ' ')"
 Check "the quality tier's rows (10: TextureAniso since 2026-12-09) are all shown on the light tabs and none is a look's" ("" + $tierRows.Count + " " + $tierShown.Count + " " + @($tierRows | Where-Object { $lookRows -contains $_ }).Count) "10 10 0"
-Check "the five hidden look rows are the looks' (NightSky, BlueHour, SkyStyle, SunShafts, LightStyle)" (($hiddenRows | Where-Object { $lookRows -contains $_ }) -join ' ') "NightSky BlueHour SkyStyle SunShafts LightStyle"
+Check "the four hidden look rows are the looks' (NightSky, BlueHour, SkyStyle, LightStyle; SunShafts a Sky row since 2026-12-10)" (($hiddenRows | Where-Object { $lookRows -contains $_ }) -join ' ') "NightSky BlueHour SkyStyle LightStyle"
 Check "Specular BRDF's rows are the look's (the author's example, 0.1.2): MaterialRoughness, MaterialGroundGlint, GlintBack" `
     ((@('MaterialRoughness', 'MaterialGroundGlint', 'GlintBack', 'Materials') | ForEach-Object { if ($lookRows -contains $_) { 'look' } elseif ($tierRows -contains $_) { 'tier' } else { 'none' } }) -join ' ') "look look look tier"
 Check "the master switch, the Camera / Performance / Unlock tabs and held rows are no look's" `
@@ -409,11 +409,20 @@ Check "Cinematic's sky: the purple light whole to -1.5 deg, 0.3 at -3.5, gone fr
 $v0 = $skyStyleType::Compute(0.0, -3.0, 0.18, $true); $v1 = $skyStyleType::Compute(1.0, 5.0, 0.18, $true); $v2 = $skyStyleType::Compute(1.0, -3.0, 0.18, $false)
 Check "Cinematic's sky: off at strength 0, with the sun up, and without one atmosphere's twilight (all four values 0)" `
     ("" + $v0.W + $v0.Yref + $v0.R + $v0.Tint + " " + $v1.W + $v1.Yref + $v1.R + $v1.Tint + " " + $v2.W + $v2.Yref + $v2.R + $v2.Tint) "0000 0000 0000"
-# Cinematic's light shafts (2026-11-20, SunGlare.cs): a row with no UI, 0 by default, Cinematic's HELD at 0 (phase 3 part B stopped).
+# The sun shafts (2026-11-20 for Cinematic, held; a Sky row of their own 2026-12-10): one row on the Sky page, a look's
+# (the profiles hold it), 50% by default (the author, 2026-12-10), Natural's in Cinematic too since 0.1.3 (2026-12-12).
 $shaftBlock = @($blocks | Where-Object { $_.Substring(0, $_.IndexOf('});')) -match 'Float = Settings\.SunShafts,' })
-$shaftUi = if ($shaftBlock.Count -eq 1) { $shaftBlock[0].Substring(0, $shaftBlock[0].IndexOf('});')) -match 'Panel =' } else { $true }
-Check "Cinematic's light shafts: one row with no panel page, default 0, CinematicOnly held at 0 (not shipped: the overseer decides)" `
-    ("" + $shaftBlock.Count + " " + $shaftUi + " " + [double][single](Default 'SunShafts') + " " + $cineRows.ContainsKey('SunShafts') + " " + $cine['SunShafts']) "1 False 0 True 0"
+$shaftUi = if ($shaftBlock.Count -eq 1) { $shaftBlock[0].Substring(0, $shaftBlock[0].IndexOf('});')) -match 'Panel = PanelPage\.Sky,' } else { $false }
+Check "the sun shafts: one row on the Sky page, a look's row, default 50%, Natural's in Cinematic too" `
+    ("" + $shaftBlock.Count + " " + $shaftUi + " " + ($lookRows -contains 'SunShafts') + " " + [double][single](Default 'SunShafts') + " " + $cineRows.ContainsKey('SunShafts')) "1 True True 0.5 False"
+# Cinematic on Natural's base (0.1.3, the author 2026-12-12: "Cinematic and Natural should both have the same bases -- where they
+# differ is Cinematic has that purple-ish haze and tone, the city glow dome, etc. like GTA 6"): its own rows are its style
+# alone, each off Natural's (a row at Natural's value would be a copy that a later Natural change leaves behind).
+$style = @('AirHaze', 'AirStart', 'BlueHour', 'DuskLight', 'LightStyle', 'NightColour', 'SkyStyle')
+$same = @($cineRows.Keys | Where-Object { [math]::Abs([double][single](Default $_) - $cineRows[$_]) -lt 1e-6 })
+Check "Cinematic's own rows are its style alone (the haze, the sunset, the night's violet, the blue hour, its sky, its lights), none at Natural's" `
+    ("" + ((@($cineRows.Keys | Sort-Object)) -join ' ') + " | " + ($same -join ' ')) ("" + ($style -join ' ') + " | ")
+Check "Cinematic's dusk light 72% (its 0.1.2 fit, 30% x the old shade fill 240%, on Natural's shade)" ("" + $cineRows['DuskLight']) "0.72"
 # Cinematic's way with lights (2026-11-19): the look's alone, a row with no UI as NightSky, 0 by default, Cinematic's 1.
 $styleBlock = @($blocks | Where-Object { $_.Substring(0, $_.IndexOf('});')) -match 'Float = Settings\.LightStyle,' })
 $styleUi = if ($styleBlock.Count -eq 1) { $styleBlock[0].Substring(0, $styleBlock[0].IndexOf('});')) -match 'Panel =' } else { $true }
@@ -427,7 +436,7 @@ Check "Cinematic's way with lights is Cinematic's alone: one row with no panel p
 # Cinematic (Vivid, Soft, Cinematic and Real retired 2026-11-22).
 $lookType = $asm.GetType('RealLight.UI.LookPresets', $true)
 $nsNat = [single](Default 'NightSky'); $nsCine = $nsNat
-$csNat = [single](Default 'ClearSun'); $csCine = [single]$cine['ClearSun']
+$csNat = [single](Default 'ClearSun'); $csCine = $csNat
 function Carried([int]$look, [string[]]$absent) {
     $names = New-Object 'System.Collections.Generic.List[string]'; $names.Add('NightSky'); $names.Add('ClearSun')
     $hid = New-Object 'System.Collections.Generic.List[bool]'; $hid.Add($true); $hid.Add($false)
@@ -551,7 +560,8 @@ Check "a DTD is refused" ($r.Error -is [System.FormatException]) "True"
 Write-Host ""
 $lpSource = [IO.File]::ReadAllText((Join-Path $root "UI\LookPresets.cs"))
 $table = @{}
-foreach ($m in [regex]::Matches($lpSource, 'KeyValuePair<FloatSetting, float>\(Settings\.(\w+), ([0-9.]+)f\)')) { $table[$m.Groups[1].Value] = [double]$m.Groups[2].Value }
+$oldBlock = [regex]::Match($lpSource, '> OldNatural\s*\{[\s\S]*?\n        \}').Value
+foreach ($m in [regex]::Matches($oldBlock, 'KeyValuePair<FloatSetting, float>\(Settings\.(\w+), ([0-9.]+)f\)')) { $table[$m.Groups[1].Value] = [double]$m.Groups[2].Value }
 $old011 = git -C (Join-Path $PSScriptRoot "..") show "867355d:RealLight/Settings.cs" 2>$null
 if ($LASTEXITCODE -ne 0 -or -not $old011) { Write-Host "skip  the old Natural's table: 0.1.1's source (867355d) not in this clone" }
 else {
@@ -581,6 +591,58 @@ else {
     $listedBool = @($switches.Keys | Sort-Object | ForEach-Object { "{0}={1}" -f $_, $switches[$_] })
     Check "the old Natural's switches = the look rows' bool defaults changed since 0.1.1, at 0.1.1's values" (($listedBool -join " ")) ((@($movedBool | Sort-Object)) -join " ")
 }
+# 0.1.3's move of an untouched 0.1.2 Cinematic (LookPresets.MoveToCinematic013, 2026-12-12): Cinematic012 must be exactly the
+# float look rows whose Cinematic value changed since 0.1.2 (55a3dd2, the released source), each at 0.1.2's Cinematic value
+# (a row in 0.1.2's CinematicRows at its Cine value, else 0.1.2's default); one missing would leave such a player on Custom.
+$lp012 = git -C (Join-Path $PSScriptRoot "..") show "55a3dd2:RealLight/UI/LookPresets.cs" 2>$null
+$set012 = git -C (Join-Path $PSScriptRoot "..") show "55a3dd2:RealLight/Settings.cs" 2>$null
+if ($LASTEXITCODE -ne 0 -or -not $lp012 -or -not $set012) { Write-Host "skip  0.1.2's Cinematic: 0.1.2's source (55a3dd2) not in this clone" }
+else {
+    $lp012 = $lp012 -join "`n"
+    $cine012 = @{}
+    foreach ($m in [regex]::Matches($lp012, 'public const float (\w+) = (-?[\d.]+)f;')) { $cine012[$m.Groups[1].Value] = [double]$m.Groups[2].Value }
+    $rows012 = @{}
+    foreach ($m in [regex]::Matches($lp012, 'yield return Cinematic\(Settings\.(\w+),\s*([^)]*)\);')) {
+        $v = $m.Groups[2].Value.Trim()
+        $rows012[$m.Groups[1].Value] = if ($v -match '^Cine\.(\w+)$') { $cine012[$Matches[1]] } else { [double]($v -replace 'f$', '') }
+    }
+    $def012 = @{}
+    foreach ($m in [regex]::Matches(($set012 -join "`n"), 'public const float (\w+) = ([-0-9.]+)f?;')) { $def012[$m.Groups[1].Value] = [double]$m.Groups[2].Value }
+    $changed012 = @()
+    foreach ($f in $defaults.GetFields()) {
+        if ($f.FieldType -ne [float] -or -not ($lookRows -contains $f.Name) -or -not $def012.ContainsKey($f.Name)) { continue }
+        $v012 = if ($rows012.ContainsKey($f.Name)) { $rows012[$f.Name] } else { $def012[$f.Name] }
+        $now = if ($cineRows.ContainsKey($f.Name)) { $cineRows[$f.Name] } else { [double][single]$f.GetValue($null) }
+        if ([math]::Abs($v012 - $now) -gt 1e-6) { $changed012 += ("{0}={1}" -f $f.Name, $v012) }
+    }
+    $c012Block = [regex]::Match($lpSource, '> Cinematic012\s*\{[\s\S]*?\n        \}').Value
+    $listed012 = @([regex]::Matches($c012Block, 'Was\(Settings\.(\w+), (-?[0-9.]+)f\)') | ForEach-Object { "{0}={1}" -f $_.Groups[1].Value, [double]$_.Groups[2].Value } | Sort-Object)
+    Check "0.1.2's Cinematic table = the look rows whose Cinematic value changed since 0.1.2, at 0.1.2's values" ($listed012 -join " ") ((@($changed012 | Sort-Object)) -join " ")
+
+    # The choices (0.1.3, 2026-12-13: SMAA + Temporal the default): a look's int row whose default changed since 0.1.2 needs its
+    # line in Choices012 (both looks take the default there), else an untouched 0.1.2 Natural or Cinematic reads Custom.
+    $src012 = $set012 -join "`n"
+    $sym012 = @{}
+    foreach ($m in [regex]::Matches($src012, '(Aa\w+) = (\d+)')) { $sym012[$m.Groups[1].Value] = [int]$m.Groups[2].Value }
+    $int012 = @{}
+    foreach ($m in [regex]::Matches($src012, 'public const int (\w+) = (\w+);')) {
+        $v = $m.Groups[2].Value
+        if ($v -match '^\d+$') { $int012[$m.Groups[1].Value] = [int]$v } elseif ($sym012.ContainsKey($v)) { $int012[$m.Groups[1].Value] = $sym012[$v] }
+    }
+    $changedInt = @()
+    foreach ($f in $defaults.GetFields()) {
+        if ($f.FieldType -ne [int] -or -not ($lookRows -contains $f.Name) -or -not $int012.ContainsKey($f.Name)) { continue }
+        if ([int]$f.GetValue($null) -ne $int012[$f.Name]) { $changedInt += ("{0}={1}" -f $f.Name, $int012[$f.Name]) }
+    }
+    $nowSym = @{}
+    foreach ($m in [regex]::Matches([IO.File]::ReadAllText((Join-Path $root "Settings.cs")), '(Aa\w+) = (\d+)')) { $nowSym[$m.Groups[1].Value] = [int]$m.Groups[2].Value }
+    $choiceBlock = [regex]::Match($lpSource, '> Choices012\s*\{[\s\S]*?\n        \}').Value
+    $listedInt = @([regex]::Matches($choiceBlock, 'KeyValuePair<IntSetting, int>\(Settings\.(\w+), Settings\.(\w+)\)') | ForEach-Object { "{0}={1}" -f $_.Groups[1].Value, $nowSym[$_.Groups[2].Value] } | Sort-Object)
+    Check "0.1.2's choices = the looks' int rows whose default changed since 0.1.2, at 0.1.2's values" ($listedInt -join " ") ((@($changedInt | Sort-Object)) -join " ")
+}
+Check "SettingsXml moves an untouched 0.1.2 Cinematic with the same flag as Natural's (NaturalOf013)" `
+    ([regex]::IsMatch($sxSource, 'Remove\("NaturalOf013"\)[\s\S]*MoveToNatural013\(\)[\s\S]*MoveToCinematic013\(\)[\s\S]*NaturalOf013\.value = true')) $true
+
 Check "the rows on by default since 2026-12-09 are the looks' (so the move to the new Natural reaches them)" `
     ((@('MaterialScreenReflections', 'HeadlightShadows', 'CascadeTransition', 'ShadeByPixelFast') | ForEach-Object { if ($lookRows -contains $_) { 'look' } else { 'none' } }) -join ' ') "look look look look"
 

@@ -507,6 +507,19 @@ half RLDiskShadow(float2 uv, float z, float2 plane, float4 tile, float angle, fl
 #define RL_CONTACT_MAX_STEPS 48
 // The depth buffer's relative precision the tests allow for (24 bits, reversed: ~1e-4 at 2 km).
 #define RL_DEPTH_PRECISION 2e-4
+// The thickness taken behind a surface, at most (2026-12-12, a player: thin things such as tram wire poles and tree trunks cast "an
+// additional thick and fuzzy shadow"): _RLContact.y of the depth alone is 1.5 m at 300 m, so a 0.25 m pole was taken as a wall 1.5 m
+// deep away from the camera, and that wall cast a shadow up to the reach long beside the pole's own. Now at most this many metres, or
+// this many pixels' footprint where a pixel is wider (the depth buffer tells nothing finer), whichever is more.
+#define RL_CONTACT_THIN 0.25
+#define RL_CONTACT_PIXELS 2.0
+
+/** The thickness a caster is taken to have behind its surface at eye depth z (see RL_CONTACT_THIN). */
+float RLContactThickness(float z)
+{
+	float pixel = 2.0 * z / (unity_CameraProjection._m11 * _ScreenParams.y);
+	return min(_RLContact.y * z, max(RL_CONTACT_THIN, RL_CONTACT_PIXELS * pixel));
+}
 
 /** The light's direction (toward it), from the cascades' depth axis: the same for every cascade, the sun's or the moon's. */
 float3 RLToLight()
@@ -576,7 +589,7 @@ float3 RLSurfaceNormal(float2 uv, float3 p, float2 flip)
  * stepped over), from a start turned by pixel and frame (interleaved gradient noise, Jimenez
  * 2014: the anti-aliasing averages it), its depth exact along the line (1/z runs linearly across
  * the screen). A step finds a caster where the depth buffer's surface stands in front of the ray
- * by less than the thickness (_RLContact.y of its depth, plus twice the step's own depth, so a
+ * by less than the thickness (_RLContact.y of its depth up to RL_CONTACT_THIN, plus twice the step's own depth, so a
  * thick caster is not stepped over) and lies above the receiver's own plane -- a flat surface
  * cannot shade itself, which keeps the depth buffer's own steps (a far ground seen low under a
  * low sun) from shading it. The first caster decides; its shadow fades out over the reach's last
@@ -613,7 +626,7 @@ float RLContactLit(float2 uv, float2 pixel, float2 flip, float3 toLight)
 		float front = zr - zb;
 		float above = dot(q - p, n) - 0.01 * length(q - p) - RL_DEPTH_PRECISION * zb;
 		if (all(at > 0.0) && all(at < 1.0) && front > RL_DEPTH_PRECISION * zr &&
-		    front < _RLContact.y * zr + 2.0 * abs(zr - zLast) && above > 0.0)
+		    front < RLContactThickness(zr) + 2.0 * abs(zr - zLast) && above > 0.0)
 		{
 			shade = 1.0 - smoothstep(1.0 - _RLContact.z, 1.0, s * zr * inv1);
 			break;

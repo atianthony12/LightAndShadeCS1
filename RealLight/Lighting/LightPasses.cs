@@ -50,7 +50,7 @@ namespace RealLight.Lighting
         /// </summary>
         public const float ContactReach = 0.08f;
 
-        /// <summary>Contact shadows: the thickness taken behind each surface the ray passes, a share of its depth (Bend Studio's 0.5%).</summary>
+        /// <summary>Contact shadows: the thickness taken behind each surface the ray passes, a share of its depth (Bend Studio's 0.5%), at most 0.25 m or two pixels' footprint (SunShadows.shader RL_CONTACT_THIN, 2026-12-12).</summary>
         public const float ContactThickness = 0.005f;
 
         /// <summary>Contact shadows: the share of the reach a found shadow fades out over at its end (no hard cut where the ray stops).</summary>
@@ -248,7 +248,7 @@ namespace RealLight.Lighting
             _contactReach = reach;
             Log.Msg(reach > 0f
                 ? "passes: contact shadows on -- a ray toward the light " + (reach * 100f).ToString("F1") + "% of the picture's height long in " +
-                  ContactSteps.ToString("F0") + " steps, " + (ContactThickness * 100f).ToString("F1") + "% of the depth thick, fading over its last " +
+                  ContactSteps.ToString("F0") + " steps, " + (ContactThickness * 100f).ToString("F1") + "% of the depth thick (at most 0.25 m or 2 px), fading over its last " +
                   (ContactFade * 100f).ToString("F0") + "%"
                 : "passes: contact shadows off");
         }
@@ -361,9 +361,20 @@ namespace RealLight.Lighting
         }
 
         /// <summary>Every frame while held: the frame (0-63) that turns the contact rays' start (the anti-aliasing averages it).</summary>
-        public void Tick()
+        public void Tick(bool averaged)
         {
-            Shader.SetGlobalFloat(IdFrame, Time.frameCount & 63);
+            Shader.SetGlobalFloat(IdFrame, Frame(averaged));
+        }
+
+        /// <summary>
+        /// The frame that turns every noise of Light and Shade's (the contact rays' start, the soft shadows' disc, the air's march, the
+        /// lamp spots' walks): 0-63 while Light and Shade's anti-aliasing averages it, else held at 0 (2026-12-12, the author: "Do it"):
+        /// with the game's anti-aliasing or none the noise turned every frame unaveraged, a shimmer along every soft shadow edge;
+        /// held, a still grain. The street lamps' wide walk and the faster gather held theirs so already.
+        /// </summary>
+        public static float Frame(bool averaged)
+        {
+            return averaged ? Time.frameCount & 63 : 0f;
         }
 
         /// <summary>The sun's shadows as the engine draws them now: the game sets the distance from the camera's height every frame, Render It! the bias.</summary>

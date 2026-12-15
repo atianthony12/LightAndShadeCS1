@@ -41,7 +41,7 @@ $workshop = "C:\Program Files (x86)\Steam\steamapps\workshop\content\255710"
 $addons = Join-Path $env:LOCALAPPDATA "Colossal Order\Cities_Skylines\Addons\Mods"
 
 $managed = "C:\Program Files (x86)\Steam\steamapps\common\Cities_Skylines\Cities_Data\Managed"
-if (-not $Dll) { $Dll = Join-Path $root "RealLight\bin\Workshop\Debug\LightAndShade.dll" }
+if (-not $Dll) { $Dll = Join-Path $root "RealLight\bin\Debug\LightAndShade.dll" }
 if (-not (Test-Path $Dll)) { Write-Host "FAIL  no LightAndShade.dll at $Dll (build it first, or pass -Dll)"; exit 1 }
 
 # Mono.Cecil: Skyve's copy (2881031511), else any mod's.

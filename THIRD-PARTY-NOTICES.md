@@ -13,6 +13,7 @@ own licenses, reproduced below as those licenses require.
 | Unity's [Post-processing Stack v1](https://github.com/Unity-Technologies/PostProcessing/tree/v1) temporal anti-aliasing, adapted | The anti-aliasing | MIT |
 | Playdead's [temporal](https://github.com/playdeadgames/temporal), adapted (through the Post-processing Stack) | The anti-aliasing's solver | MIT |
 | AMD [FidelityFX CAS](https://github.com/GPUOpen-Effects/FidelityFX-CAS) 1.20190610, ported | The sharpening | MIT |
+| Jimenez, Echevarria, Sousa & Gutierrez's [SMAA](https://github.com/iryoku/smaa) 2.8 (`SMAA.fxh` as copied in ReShade's [SweetFX](https://github.com/CeeJayDK/SweetFX), and its `AreaTex` / `SearchTex` lookup textures), included unchanged | "SMAA + Temporal": SMAA 1x before the anti-aliasing's solver | MIT |
 | David Hoskins' [Hash without Sine](https://www.shadertoy.com/view/4djSRW) (`hash33`, its MIT revision), ported | The street lamps' shadow noise | MIT |
 | Eric Bruneton's [precomputed atmospheric scattering](https://github.com/ebruneton/precomputed_atmospheric_scattering), ported | The atmosphere | BSD 3-clause |
 | The Hosek-Wilkie sky model 1.4a's RGB data (`ArHosekSkyModelData_RGB.h`, as distributed with [pbrt-v4](https://github.com/mmp/pbrt-v4/tree/master/src/ext/skymodel)) | The sky's color | BSD 3-clause |
@@ -158,6 +159,36 @@ NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPO
 NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES
 OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+```
+SMAA -- MIT License
+
+Copyright (C) 2013 Jorge Jimenez (jorge@iryoku.com)
+Copyright (C) 2013 Jose I. Echevarria (joseignacioechevarria@gmail.com)
+Copyright (C) 2013 Belen Masia (bmasia@unizar.es)
+Copyright (C) 2013 Fernando Navarro (fernandn@microsoft.com)
+Copyright (C) 2013 Diego Gutierrez (diegog@unizar.es)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to
+do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software. As clarification, there
+is no requirement that the copyright notice and permission be included in
+binary distributions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ```
@@ -357,7 +388,11 @@ Every paper and source the light is calculated from, by number:
     (keallu, Steam Workshop 1794015399) -- what its rows set, read off its IL, so Light and Shade's own
     light, shadows, fog, texture sharpness and anti-aliasing reproduce the author's profile without it.
     AMD, FidelityFX Contrast Adaptive Sharpening 1.20190610 (MIT; `ffx_cas.h`) -- the sharpening
-    after the anti-aliasing, ported.
+    after the anti-aliasing, ported. Jimenez, Echevarria, Sousa & Gutierrez, "SMAA: Enhanced
+    Subpixel Morphological Antialiasing", Computer Graphics Forum 31(2), Eurographics 2012 (MIT, above)
+    -- SMAA 1x on each frame before the solver ("SMAA + Temporal", since 0.1.3); Jimenez, "Filmic SMAA:
+    Sharp Morphological and Temporal Antialiasing", SIGGRAPH 2016 course, and Karis 2014 (above) -- the
+    history read by Catmull-Rom from five bilinear taps (since 0.1.3).
 20. Walter, Marschner, Li & Torrance, "Microfacet Models for Refraction through Rough Surfaces",
     EGSR 2007 -- the GGX distribution; Heitz, "Understanding the Masking-Shadowing Function in
     Microfacet-Based BRDFs", JCGT 3(2), 2014 -- the height-correlated Smith visibility; Schlick, "An
@@ -430,7 +465,9 @@ Every paper and source the light is calculated from, by number:
 35. Fritsch & Carlson, "Monotone Piecewise Cubic Interpolation", SIAM Journal on Numerical Analysis 17(2), 1980 -- the Cinematic
     look's twilight level by the sun's height, between its knots without overshoot.
 36. Mitchell, "Volumetric Light Scattering as a Post-Process", GPU Gems 3, ch. 13, 2007 -- light shafts from the sun
-    through what hides it, a radial blur of the sky seen toward the sun (built for the Cinematic look; held off: no look sets it).
+    through what hides it, a radial blur of the sky seen toward the sun (the Sky tab's "Sun shafts"); the sky seen kept
+    over the frames before as a temporal anti-aliasing's history is (Karis, "High Quality Temporal Supersampling",
+    SIGGRAPH 2014: reprojected, held inside the frame's own neighbourhood), so the TAA's jitter does not make them flicker.
 37. Krisciunas & Schaefer, "A model of the brightness of moonlight", PASP 103, 1991; the Sky Quality Meter's (Unihedron)
     sky-brightness-to-naked-eye-limit conversion; Ballesteros, "New insights into black bodies", EPL 97,
     2012; Blaauw, Gum, Pawsey & Westerhout, "The new I.A.U. system of galactic coordinates", MNRAS 121, 1960; Dravins,

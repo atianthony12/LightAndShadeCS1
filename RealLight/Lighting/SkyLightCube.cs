@@ -25,6 +25,7 @@ namespace RealLight.Lighting
         private static readonly int IdWeight = Shader.PropertyToID("_RLSkyLightCubeWeight");
 
         private readonly Material _material;
+        private readonly Material _copyMaterial;
         private readonly RenderTexture _cube;
         private readonly GameObject _object;
         private readonly Camera _capture;
@@ -34,6 +35,17 @@ namespace RealLight.Lighting
         private SkyLightCube(Shader shader)
         {
             _material = new Material(shader) { name = "RealLightSkyLightCube", hideFlags = HideFlags.HideAndDontSave };
+            Shader copy = ShaderBundle.Get(ShaderBundle.CubeCopy);
+            if (copy != null)
+                _copyMaterial = new Material(copy) { name = "RealLightCubeCopy", hideFlags = HideFlags.HideAndDontSave };
+            Shader.SetGlobalFloat(IdWeight, 0f);
+            // Drawn without a camera where that is tested (CubeFaces: the same pixels, no scene culling on the main thread).
+            if (CubeFaces.Tested)
+            {
+                _cube = CubeFaces.Make("RealLightSkyLight", Size);
+                return;
+            }
+
             _cube = new RenderTexture(Size, Size, 16, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear)
             {
                 name = "RealLightSkyLight",
@@ -73,21 +85,61 @@ namespace RealLight.Lighting
             get { return _held; }
         }
 
+        /// <summary>
+        /// Under the Cubemap sky the published cube can hold the environment cubemap itself (RealLight/CubeCopy) only where the
+        /// faces are drawn without a camera, and with that shader loaded.
+        /// </summary>
+        public bool CanCopy
+        {
+            get { return _capture == null && _copyMaterial != null; }
+        }
+
+        private static readonly int IdEnvironment = Shader.PropertyToID("_EnvironmentCubemap");
+        private static readonly int IdCopy = Shader.PropertyToID("_RLCubeCopy");
+        private bool _copying;
+
         /// <summary>By day, every frame while wanted: the cube re-drawn when due, published with its weight.</summary>
         public void Hold(double weight)
         {
+            Hold(weight, false);
+        }
+
+        /// <summary>
+        /// As <see cref="Hold(double)"/>; with <paramref name="copy"/> (the Cubemap sky, 2026-12-13, the author: "the sea becomes
+        /// instantly too dark"; only where <see cref="CanCopy"/>) the environment cubemap copied in, so Real Glass's water reflects
+        /// the sky that is shown, read at the mip of its own size so a big cube does not alias into this one.
+        /// </summary>
+        public void Hold(double weight, bool copy)
+        {
+            copy &= CanCopy;
             float now = Time.realtimeSinceStartup;
-            if (now >= _next || !_held)
+            if (now >= _next || !_held || copy != _copying)
             {
                 _next = now + Interval;
-                _capture.RenderToCubemap(_cube);
+                if (copy)
+                {
+                    Texture env = Shader.GetGlobalTexture(IdEnvironment);
+                    float lod = env != null ? Mathf.Max(0f, Mathf.Log((float)env.width / Size, 2f)) : 0f;
+                    _copyMaterial.SetVector(IdCopy, new Vector4(lod, 0f, 0f, 0f));
+                    CubeFaces.Draw(_copyMaterial, _cube);
+                }
+                else if (_capture != null)
+                    _capture.RenderToCubemap(_cube);
+                else
+                    CubeFaces.Draw(_material, _cube);
             }
+
+            if (copy != _copying && _held)
+                Log.Msg(copy
+                    ? "water: the cubemap sky's cube published for Real Glass's water in place of the real sky's light (the sky that is shown)"
+                    : "water: the real sky's light published for Real Glass's water again");
+            _copying = copy;
 
             Shader.SetGlobalTexture(IdCube, _cube);
             Shader.SetGlobalFloat(IdWeight, Mathf.Clamp01((float)weight));
             if (!_held)
-                Log.Msg("water: the real sky's light published for Real Glass's water (_RLSkyLightCube, a " + Size + " px cube re-drawn every " +
-                        Interval.ToString("F2") + " s)");
+                Log.Msg("water: " + (copy ? "the cubemap sky's cube" : "the real sky's light") + " published for Real Glass's water (_RLSkyLightCube, a " + Size +
+                        " px cube re-drawn every " + Interval.ToString("F2") + " s " + (_capture != null ? "by a hidden camera" : "without a camera") + ")");
             _held = true;
         }
 
@@ -116,10 +168,13 @@ namespace RealLight.Lighting
         public void Destroy()
         {
             Release();
-            Object.Destroy(_object);
+            if (_object != null)
+                Object.Destroy(_object);
             _cube.Release();
             Object.Destroy(_cube);
             Object.Destroy(_material);
+            if (_copyMaterial != null)
+                Object.Destroy(_copyMaterial);
         }
     }
 }

@@ -21,6 +21,12 @@ namespace RealLight.Lighting
     /// setting Sharpening: the history's softness taken back where the contrast allows.
     /// The see-through queue is drawn un-jittered (see TaaEffect), the depth texture with the jitter:
     /// for that queue alone the depth texture is un-jittered too (<see cref="DepthUnjitter"/>).
+    /// 0.1.3 (2026-12-13): the Quick settings' "SMAA + Temporal" (<see cref="Smaa"/>, the default) runs SMAA 1x (Jimenez et
+    /// al.'s SMAA 2.8, the shader's passes 7-9) on each jittered frame and gives its picture to the solver: smoother edges where
+    /// the history is thrown away (a car, which has no motion vectors here, a fast turn) and a calmer stipple, for a softer
+    /// still picture (tools\test-taa-shader.ps1). Not the game's own "SMAA" component: that is an older, much smaller filter
+    /// that sizes itself from the screen (wrong under Dynamic Resolution / Lumina) and copies the picture through 8-bit
+    /// targets. And the solver reads its history by Catmull-Rom (<see cref="Filters"/>): sharper in motion, the same still.
     /// </summary>
     public sealed class TemporalAA
     {
@@ -60,6 +66,11 @@ namespace RealLight.Lighting
         private Camera _gameHeldOn;
 
         private float _movingBlend = (float)Independence.TaaMovingBlend;
+
+        // SMAA before the solver (the Quick settings' "SMAA + Temporal") and the solver's filters (the hidden TaaFilters).
+        private bool _smaaOn;
+        private bool _filters = true;
+        private readonly Texture2D _smaaArea, _smaaSearch;
 
         /// <summary>The camera asked for motion vectors before ours did (another effect's): left on when ours goes.</summary>
         private bool _motionWasOn;
@@ -121,6 +132,125 @@ namespace RealLight.Lighting
             _depthBack.SetGlobalTexture(IdDepth, _depthCopy != null ? new RenderTargetIdentifier(_depthCopy) : new RenderTargetIdentifier(BuiltinRenderTextureType.Depth));
             _depthBack.DrawMesh(_clipQuad, Matrix4x4.identity, _material, 0, 5);
             _depthBack.ReleaseTemporaryRT(IdUnjittered);
+
+            SmaaTextures(out _smaaArea, out _smaaSearch);
+        }
+
+        /// <summary>
+        /// SMAA's two lookup textures (Jimenez et al., MIT; tools\make-smaa-textures.ps1) from the DLL's raw bytes: the area
+        /// (160 x 560, its R and G) filtered bilinear as SMAA reads it, the search (64 x 16, R) point. RGBA32, linear, no mips.
+        /// Both null if a resource is missing (SMAA then stands down: <see cref="SmaaReady"/>).
+        /// </summary>
+        private static void SmaaTextures(out Texture2D area, out Texture2D search)
+        {
+            area = Lookup("RealLight.Resources.SmaaArea.bytes", 160, 560, 2, FilterMode.Bilinear, "RealLight SMAA area");
+            search = Lookup("RealLight.Resources.SmaaSearch.bytes", 64, 16, 1, FilterMode.Point, "RealLight SMAA search");
+            if (area == null || search == null)
+            {
+                Log.Warn("anti-aliasing: SMAA's lookup textures are missing from the DLL; SMAA + Temporal draws the temporal alone");
+                if (area != null)
+                    UnityEngine.Object.Destroy(area);
+                if (search != null)
+                    UnityEngine.Object.Destroy(search);
+                area = search = null;
+            }
+        }
+
+        private static Texture2D Lookup(string resource, int width, int height, int channels, FilterMode filter, string name)
+        {
+            byte[] raw;
+            using (System.IO.Stream stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream(resource))
+            {
+                if (stream == null)
+                    return null;
+                raw = new byte[stream.Length];
+                int read = 0;
+                while (read < raw.Length)
+                {
+                    int n = stream.Read(raw, read, raw.Length - read);
+                    if (n <= 0)
+                        break;
+                    read += n;
+                }
+
+                if (read != width * height * channels)
+                    return null;
+            }
+
+            var rgba = new byte[width * height * 4];
+            for (int i = 0; i < width * height; i++)
+            {
+                rgba[i * 4] = raw[i * channels];
+                rgba[i * 4 + 1] = channels > 1 ? raw[i * channels + 1] : (byte)0;
+                rgba[i * 4 + 3] = 255;
+            }
+
+            var texture = new Texture2D(width, height, TextureFormat.RGBA32, false, true)
+            {
+                name = name,
+                filterMode = filter,
+                wrapMode = TextureWrapMode.Clamp,
+                anisoLevel = 0,
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+            texture.LoadRawTextureData(rgba);
+            texture.Apply(false, true);
+            return texture;
+        }
+
+        /// <summary>SMAA can draw: its lookup textures were made.</summary>
+        /// <summary>
+        /// SMAA's lookup textures are there and the shader has its passes: a bundle built before 0.1.3 (the Mac and Linux ones
+        /// until the release builds every platform) has 7, and a Blit to a pass it lacks draws nothing.
+        /// </summary>
+        private bool SmaaReady
+        {
+            get { return _smaaArea != null && _smaaSearch != null && _material != null && _material.passCount > TaaEffect.SmaaBlendPass; }
+        }
+
+        /// <summary>The settings this holds handed to a new pass.</summary>
+        private void Configure(TaaEffect effect)
+        {
+            effect.Material = _material;
+            effect.DepthCopy = _depthCopy;
+            effect.SharpenPeak = _sharpenPeak;
+            effect.MovingBlend = _movingBlend;
+            effect.Smaa = _smaaOn && SmaaReady;
+            effect.SmaaArea = _smaaArea;
+            effect.SmaaSearch = _smaaSearch;
+            effect.Filters = _filters;
+        }
+
+        /// <summary>
+        /// The Quick settings' "SMAA + Temporal" (true) or "Temporal" (false): SMAA 1x on each frame before the solver, at the
+        /// render's size (Dynamic Resolution / Lumina's too), the picture's own format kept.
+        /// </summary>
+        public void Smaa(bool on)
+        {
+            if (on != _smaaOn)
+                Log.Msg(on ? "anti-aliasing: SMAA (Jimenez et al.'s SMAA 1x, high preset) on each frame before the temporal solve" +
+                             (SmaaReady ? "" : " -- NOT drawn: its lookup textures are missing or the shader bundle has no SMAA passes")
+                           : "anti-aliasing: temporal alone (no SMAA before it)");
+            _smaaOn = on;
+            if (_effect != null)
+                _effect.Smaa = on && SmaaReady;
+        }
+
+        /// <summary>The solver's filter (the hidden TaaFilters): the history by Catmull-Rom, or PPv1's bilinear read.</summary>
+        public void Filters(bool on)
+        {
+            if (on != _filters)
+                Log.Msg(on ? "anti-aliasing: the solver's history read by Catmull-Rom"
+                           : "anti-aliasing: the solver's history read bilinear as PPv1's (TaaFilters off)");
+            _filters = on;
+            if (_effect != null)
+                _effect.Filters = on;
+        }
+
+        /// <summary>For the log: SMAA before the solver or not, and the filters.</summary>
+        public string SmaaLine
+        {
+            get { return (_smaaOn && SmaaReady ? "SMAA + temporal" : "temporal alone") + (_filters ? ", history by Catmull-Rom" : ", history bilinear (PPv1)"); }
         }
 
         /// <summary>The depth un-jittered for the see-through queue is drawn (RFloat at the picture's size, a read of four texels a pixel).</summary>
@@ -181,10 +311,7 @@ namespace RealLight.Lighting
 
                 UnityEngine.Object.Destroy(_effect);
                 _effect = camera.gameObject.AddComponent<TaaEffect>();
-                _effect.Material = _material;
-                _effect.DepthCopy = _depthCopy;
-                _effect.SharpenPeak = _sharpenPeak;
-                _effect.MovingBlend = _movingBlend;
+                Configure(_effect);
                 Log.Msg("anti-aliasing: back after the image effects, after " + after);
                 return;
             }
@@ -194,10 +321,7 @@ namespace RealLight.Lighting
             _motionWasOn = (camera.depthTextureMode & DepthTextureMode.MotionVectors) != 0;
             camera.depthTextureMode |= DepthTextureMode.Depth | DepthTextureMode.MotionVectors;
             _effect = camera.gameObject.AddComponent<TaaEffect>();
-            _effect.Material = _material;
-            _effect.DepthCopy = _depthCopy;
-            _effect.SharpenPeak = _sharpenPeak;
-            _effect.MovingBlend = _movingBlend;
+            Configure(_effect);
             if (DepthUnjitter)
             {
                 camera.AddCommandBuffer(CameraEvent.BeforeForwardAlpha, _depthUnjitter);
@@ -207,7 +331,7 @@ namespace RealLight.Lighting
             Log.Msg("anti-aliasing: Light and Shade's (temporal: jitter " + Independence.TaaJitter.ToString("F2") + ", blending " +
                     Independence.TaaStillBlend.ToString("F2") + " still / " + Independence.TaaMovingBlend.ToString("F2") + " moving, sharpen " +
                     Independence.TaaSharpen.ToString("F2") + ") on '" + camera.name + "' after its image effects (" + Effects(camera) + ")" +
-                    (_smaa != null ? "; the game's SMAA held off (it was " + (_smaaWasOn ? "on" : "off") + ")" : "") + "; its picture " + SharpenLine +
+                    (_smaa != null ? "; the game's SMAA held off (it was " + (_smaaWasOn ? "on" : "off") + ")" : "") + "; " + SmaaLine + "; its picture " + SharpenLine +
                     (DepthUnjitter ? "; the depth texture and buffer un-jittered for the see-through queue (BeforeForwardAlpha / AfterForwardAlpha)" +
                      (_depthCopy != null ? ", the camera's depth bound back from a copy (" + SystemInfo.graphicsDeviceType + ")" : "") : "; no RFloat here: the see-through queue reads the jittered depth"));
         }
@@ -352,6 +476,10 @@ namespace RealLight.Lighting
 
             UnityEngine.Object.Destroy(_clipQuad);
             UnityEngine.Object.Destroy(_material);
+            if (_smaaArea != null)
+                UnityEngine.Object.Destroy(_smaaArea);
+            if (_smaaSearch != null)
+                UnityEngine.Object.Destroy(_smaaSearch);
         }
 
         private void HoldSmaa()
@@ -430,6 +558,14 @@ namespace RealLight.Lighting
         private static readonly int IdOwn = Shader.PropertyToID("_RLTaaOwn");
         private static readonly int IdOwnPrev = Shader.PropertyToID("_RLTaaOwnPrev");
         private static readonly int IdReproject = Shader.PropertyToID("_RLTaaReproject");
+        private static readonly int IdFilters = Shader.PropertyToID("_RLTaaFilters");
+        private static readonly int IdSmaaMetrics = Shader.PropertyToID("_SmaaMetrics");
+        private static readonly int IdSmaaArea = Shader.PropertyToID("_SmaaArea");
+        private static readonly int IdSmaaSearch = Shader.PropertyToID("_SmaaSearch");
+        private static readonly int IdSmaaBlend = Shader.PropertyToID("_SmaaBlend");
+
+        /// <summary>The shader's passes for SMAA: the edges, the blending weights, the blend.</summary>
+        public const int SmaaEdgesPass = 7, SmaaWeightsPass = 8, SmaaBlendPass = 9;
 
         // The last render's camera, for the camera's own motion (OwnMotion).
         private Matrix4x4 _lastView;
@@ -451,6 +587,13 @@ namespace RealLight.Lighting
 
         /// <summary>The history's blend while the picture moves (Quick settings' "clearer in motion"); Independence's by default.</summary>
         public float MovingBlend = (float)Independence.TaaMovingBlend;
+
+        /// <summary>SMAA 1x on the frame before the solver (passes 7-9), with its lookup textures.</summary>
+        public bool Smaa;
+        public Texture2D SmaaArea, SmaaSearch;
+
+        /// <summary>The solver's filter: the history read by Catmull-Rom; false = PPv1's bilinear read.</summary>
+        public bool Filters = true;
 
         private readonly RenderBuffer[] _targets = new RenderBuffer[2];
         private Camera _camera;
@@ -564,6 +707,11 @@ namespace RealLight.Lighting
                 return;
             }
 
+            // SMAA on this (jittered) frame first; the solver then takes SMAA's picture as the frame.
+            RenderTexture smoothed = Smaa && SmaaArea != null && SmaaSearch != null ? SmaaFrame(Material, source, SmaaArea, SmaaSearch) : null;
+            RenderTexture frame = smoothed != null ? smoothed : source;
+            Material.SetVector(IdFilters, Filters ? new Vector4(1f, 0f, 0f, 0f) : Vector4.zero);
+
             if (_history == null || _history.width != source.width || _history.height != source.height)
             {
                 if (_history != null)
@@ -571,14 +719,14 @@ namespace RealLight.Lighting
 
                 _history = RenderTexture.GetTemporary(source.width, source.height, 0, source.format);
                 _history.name = "RealLight TAA history";
-                Graphics.Blit(source, _history, Material, 1);
+                Graphics.Blit(frame, _history, Material, 1);
             }
 
             Material.SetVector(IdSharpen, new Vector4((float)Independence.TaaSharpen, 0f, 0f, 0f));
             // The shader clamps the weight between the two, so a moving blend above the still one would read as the still one.
             float still = (float)Independence.TaaStillBlend;
             Material.SetVector(IdBlend, new Vector4(still, Mathf.Min(MovingBlend, still), MotionAmplification, 0f));
-            Material.SetTexture(IdMainTex, source);
+            Material.SetTexture(IdMainTex, frame);
             Material.SetTexture(IdHistory, _history);
 
             // PPv1 writes the picture and the next history in one pass, two targets; the picture to a
@@ -608,6 +756,40 @@ namespace RealLight.Lighting
 
             RenderTexture.ReleaseTemporary(_history);
             _history = next;
+            if (smoothed != null)
+                RenderTexture.ReleaseTemporary(smoothed);
+        }
+
+        /// <summary>
+        /// SMAA 1x (Jimenez et al. 2012, SMAA 2.8's three passes) on a frame at its own size (the render's: Dynamic Resolution's
+        /// and Lumina's too, never the screen's): the edges and the blending weights in 8-bit linear targets, the blend into
+        /// the frame's own format (values over 1 kept). Returns a temporary the caller releases.
+        /// </summary>
+        public static RenderTexture SmaaFrame(Material material, RenderTexture source, Texture2D area, Texture2D search)
+        {
+            int w = source.width, h = source.height;
+            material.SetVector(IdSmaaMetrics, new Vector4(1f / w, 1f / h, w, h));
+            material.SetTexture(IdSmaaArea, area);
+            material.SetTexture(IdSmaaSearch, search);
+
+            RenderTexture edges = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+            edges.filterMode = FilterMode.Bilinear;
+            edges.name = "RealLight SMAA edges";
+            Graphics.Blit(source, edges, material, SmaaEdgesPass);
+
+            RenderTexture weights = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+            weights.filterMode = FilterMode.Bilinear;
+            weights.name = "RealLight SMAA weights";
+            Graphics.Blit(edges, weights, material, SmaaWeightsPass);
+            RenderTexture.ReleaseTemporary(edges);
+
+            RenderTexture smoothed = RenderTexture.GetTemporary(w, h, 0, source.format);
+            smoothed.filterMode = FilterMode.Bilinear;
+            smoothed.name = "RealLight SMAA picture";
+            material.SetTexture(IdSmaaBlend, weights);
+            Graphics.Blit(source, smoothed, material, SmaaBlendPass);
+            RenderTexture.ReleaseTemporary(weights);
+            return smoothed;
         }
 
         private void OnDisable()

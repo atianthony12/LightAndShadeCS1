@@ -16,9 +16,11 @@
 // blend modes' "Screen"): its constants are shares of the headroom the reference left, so the clipped core
 // comes out its size over any sky; alpha untouched.
 //
-// The Cinematic look (2026-11-20): a wide skirt in pass 1 (_RLSunGlareWide, SunGlare.Wide), and light shafts through what
-// hides the sun (passes 3-6, only in the buffer while SunShafts is on: SunGlarePass.Build): a quarter-size mask of the
-// sky seen round the sun, a radial blur toward it in two passes, screened onto the picture in the sun's colour.
+// The Cinematic look (2026-11-20): a wide skirt in pass 1 (_RLSunGlareWide, SunGlare.Wide). The sun shafts (2026-12-10, a
+// row of their own, SunShafts; first built 11-20 for the Cinematic look and held): light through what hides the sun
+// (passes 3-8, only in the buffer while SunShafts is on: SunGlarePass.Build): a quarter-size mask of the sky seen round the
+// sun, kept over the renders before it (passes 7, 8: the mask's history, turned with the camera; without it two TAA frames
+// half a pixel apart differed 11%), a radial blur toward the sun in two passes, screened onto the picture in its colour.
 //
 // Positions: the screen's (0..1, v up), as ComputeScreenPos gives them and as the depth texture is read. The
 // SUN'S PLACE comes from the same matrices and ComputeScreenPos as the pixels' (the vertex stage projects
@@ -237,30 +239,76 @@ Shader "RealLight/SunGlare"
     // x: the wide term's height (SunGlare.WideAt0 x SkyStyle; 0: none -- unset, the glow to the bit); y: its e-fold (H).
     float4 _RLSunGlareWide;
 
-    // ---- The Cinematic look's light shafts (passes 3-6; SunGlare.Shaft*; K. Mitchell, "Volumetric Light Scattering as a
-    // Post-Process", GPU Gems 3, ch. 13, 2007) --------------------------------------------------------------------
+    // ---- The sun shafts (passes 3-8; SunGlare.Shaft*; K. Mitchell, "Volumetric Light Scattering as a Post-Process", GPU
+    // Gems 3, ch. 13, 2007; the mask's history as a temporal anti-aliasing's: B. Karis, "High Quality Temporal
+    // Supersampling", SIGGRAPH 2014) --------------------------------------------------------------------------------
     // x: the gain x SunShafts (0: none); y: the mask's radius round the sun (H); z: the kernel's e-fold (H); w: its reach.
     float4 _RLSunShafts;
     // rgb: the shafts' colour (the sun's at unit luminance) x the glare's strength.
     float4 _RLSunShaftsColour;
-    // What the pass reads: the mask (pass 4), the first blur (pass 5), the second (pass 6).
+    // What the pass reads: the sky seen (pass 7), it kept (pass 8: r) and the mask from it (pass 4: g), the first blur
+    // (pass 5), the second (pass 6).
     sampler2D _RLShaftSrc;
+    // The mask kept from the render before (SunGlarePass's own texture, a quarter of the render's size).
+    sampler2D _RLShaftHistory;
+    // x: the share of the kept mask this render (0: none -- the first render, a cut, a new size); yz: this render's
+    // projection _m00, _m11; w unused.
+    float4 _RLShaftKeep;
+    // xy: the render before's projection _m00, _m11.
+    float4 _RLShaftKeepPrev;
+    // xy: the sun on the screen (0..1, v up) as the camera stood before the TAA's jitter (SunGlarePass.KeepShafts, in
+    // onPreCull); z: 1 when it is ahead, 0 for none given (then the sun of this render's own matrices).
+    float4 _RLShaftSun;
+    // The turn from this render's view to the render before's (z ahead; the camera's rotation only: the sky's mask is far).
+    float4x4 _RLShaftTurn;
 
     #define SHAFT_TAPS 32
     #define SHAFT_MASK_TAPS 4
     #define SHAFT_EDGE 0.05
+    // Past this (H) from the sun the mask is under e^-10 of its middle (SunGlare.ShaftMaskCut), and past this the shafts
+    // are under a code (SunGlare.ShaftCut): nothing read there.
+    #define SHAFT_MASK_CUT 0.3
+    #define SHAFT_CUT 0.75
 
-    // Pass 3: the mask at a quarter size: the sky seen (as the glare's share is: the depth at the far plane, x what the
-    // clouds leave) over the texel's 4 x 4 full-size pixels (offsets from the screen uv's own derivatives: no size read),
-    // x e^-r / radius round the sun.
+    // The sun the shafts are drawn toward: un-jittered when given (the radial blur's lines then stay put while the TAA's
+    // jitter moves the raster under them: aimed at the jittered sun, two renders a pixel apart differed 10% along a row
+    // through a tree, the mask kept or not), else this render's.
+    float2 ShaftSunUv(v2f i)
+    {
+        return _RLShaftSun.z > 0.5 ? _RLShaftSun.xy : SunUv(i.sun);
+    }
+
+    // Whether the sun is ahead (the given sun's flag, else this render's w).
+    bool ShaftSunAhead(v2f i)
+    {
+        return _RLShaftSun.z > 0.5 || i.sun.w > 0.0;
+    }
+
+    // How far inside the frame the sun is (H; <= 0: on its edge or off it, the shafts faded to none: SunGlare.ShaftEdgeFade).
+    float SunInside(float2 su)
+    {
+        return min(min(su.x, 1.0 - su.x) * _RLSunGlareView.x, min(su.y, 1.0 - su.y));
+    }
+
+    // This pixel's distance from the sun (H).
+    float FromSun(float2 uv, float2 su)
+    {
+        return length(float2((uv.x - su.x) * _RLSunGlareView.x, uv.y - su.y));
+    }
+
+    // Pass 3: the sky seen at a quarter size (as the glare's share is: the depth at the far plane, x what the clouds leave)
+    // over the texel's 4 x 4 full-size pixels (offsets from the screen uv's own derivatives: no size read). The falloff
+    // round the sun comes after it is kept (pass 7): kept with it, the falloff's steep slope made the neighbourhood clamp
+    // drag a tree's history away near the sun.
     float4 fragShaftMask(v2f i) : SV_Target
     {
         float m = 0.0;
         float2 uv = i.screen.xy / i.screen.w;
         float2 du = ddx(uv);
         float2 dv = ddy(uv);
+        float2 su = ShaftSunUv(i);
         [branch]
-        if (_RLSunShafts.x > 0.0 && i.sun.w > 0.0)
+        if (_RLSunShafts.x > 0.0 && ShaftSunAhead(i) && SunInside(su) > 0.0 && FromSun(uv, su) < SHAFT_MASK_CUT + 0.05)
         {
             float seen = 0.0;
             [unroll]
@@ -273,22 +321,68 @@ Shader "RealLight/SunGlare"
                     seen += SeenAt(uv + o);
                 }
             }
-            float aspect = _RLSunGlareView.x;
-            float2 su = SunUv(i.sun);
-            float2 d = float2((uv.x - su.x) * aspect, uv.y - su.y);
-            m = seen / (SHAFT_MASK_TAPS * SHAFT_MASK_TAPS) * exp(-length(d) / _RLSunShafts.y);
+            m = seen / (SHAFT_MASK_TAPS * SHAFT_MASK_TAPS);
         }
         return float4(m, m, m, 1.0);
+    }
+
+    // Pass 7: the sky seen, kept: the share kept from the render before, read where this pixel's direction was then (the
+    // camera's turn; the mask is the sky's, far), held inside this render's 3 x 3 neighbourhood (what moved or was uncovered
+    // is not dragged along), blended in by _RLShaftKeep.x. r: the share kept (pass 8 keeps it); g: the mask, x e^-r / radius
+    // round the sun (the blur's). Every value that is no number dropped (the kept texture is new and unwritten after a
+    // resize: the weight is 0 then, and 0 x NaN would still be a NaN).
+    float4 fragShaftKeep(v2f i) : SV_Target
+    {
+        float2 uv = i.screen.xy / i.screen.w;
+        float2 du = ddx(uv);
+        float2 dv = ddy(uv);
+        float now = tex2Dlod(_RLShaftSrc, float4(uv, 0.0, 0.0)).r;
+        float o = now;
+        float2 su = ShaftSunUv(i);
+        float r = FromSun(uv, su);
+        [branch]
+        if (_RLShaftKeep.x > 0.0 && ShaftSunAhead(i) && SunInside(su) > 0.0 && r < SHAFT_MASK_CUT + 0.05)
+        {
+            float lo = now, hi = now;
+            [unroll]
+            for (int a = -1; a <= 1; a++)
+            {
+                [unroll]
+                for (int b = -1; b <= 1; b++)
+                {
+                    float v = tex2Dlod(_RLShaftSrc, float4(uv + a * du + b * dv, 0.0, 0.0)).r;
+                    lo = min(lo, v);
+                    hi = max(hi, v);
+                }
+            }
+
+            float3 dir = float3((uv.x * 2.0 - 1.0) / max(_RLShaftKeep.y, 1e-6), (uv.y * 2.0 - 1.0) / max(_RLShaftKeep.z, 1e-6), 1.0);
+            float3 was = mul((float3x3)_RLShaftTurn, dir);
+            float2 back = float2(_RLShaftKeepPrev.x * was.x, _RLShaftKeepPrev.y * was.y) / max(was.z, 1e-4) * 0.5 + 0.5;
+            float onFrame = step(1e-4, was.z) * step(0.0, back.x) * step(back.x, 1.0) * step(0.0, back.y) * step(back.y, 1.0);
+            float kept = ZeroNonFinite(tex2Dlod(_RLShaftHistory, float4(saturate(back), 0.0, 0.0)).rrr).x;
+            o = lerp(now, clamp(kept, lo, hi), saturate(_RLShaftKeep.x) * onFrame);
+        }
+        o = ZeroNonFinite(float3(o, o, o)).x;
+        float m = r < SHAFT_MASK_CUT ? o * exp(-r / max(_RLSunShafts.y, 1e-6)) : 0.0;
+        return float4(o, m, 0.0, 1.0);
+    }
+
+    // Pass 8: the sky seen, kept, into the history (SunGlarePass's own texture, any size: read by the screen's uv).
+    float4 fragShaftCopy(v2f i) : SV_Target
+    {
+        float v = tex2Dlod(_RLShaftSrc, float4(i.screen.xy / i.screen.w, 0.0, 0.0)).r;
+        return float4(v, v, v, 1.0);
     }
 
     // Passes 4 and 5: the radial blur toward the sun: SHAFT_TAPS taps of the kernel e^-t/decay at steps of `step` (H),
     // none past the sun; pass 5's step is pass 4's / SHAFT_TAPS, so the two give SHAFT_TAPS^2 taps; pass 5 x its step
     // (the integral, H).
-    float ShaftBlur(v2f i, float step)
+    float ShaftBlur(v2f i, float step, float4 channel)
     {
         float2 uv = i.screen.xy / i.screen.w;
         float aspect = _RLSunGlareView.x;
-        float2 su = SunUv(i.sun);
+        float2 su = ShaftSunUv(i);
         float2 toward = float2((su.x - uv.x) * aspect, su.y - uv.y);
         float dist = length(toward);
         float2 dir = dist > 1e-6 ? toward / max(dist, 1e-6) : float2(0.0, 0.0);
@@ -298,18 +392,26 @@ Shader "RealLight/SunGlare"
         {
             float t = k * step;
             float2 at = uv + float2(dir.x / aspect, dir.y) * t;
-            float v = tex2Dlod(_RLShaftSrc, float4(at, 0.0, 0.0)).r;
+            float v = dot(tex2Dlod(_RLShaftSrc, float4(at, 0.0, 0.0)), channel);
             sum += t <= dist ? v * exp(-t / _RLSunShafts.z) : 0.0;
         }
         return sum;
+    }
+
+    // Whether the blur and the shafts are drawn at this pixel: the shafts on, the sun ahead and inside the frame, the pixel
+    // within SHAFT_CUT of it.
+    bool ShaftsHere(v2f i)
+    {
+        float2 su = ShaftSunUv(i);
+        return _RLSunShafts.x > 0.0 && ShaftSunAhead(i) && SunInside(su) > 0.0 && FromSun(i.screen.xy / i.screen.w, su) < SHAFT_CUT;
     }
 
     float4 fragShaftBlur1(v2f i) : SV_Target
     {
         float s = 0.0;
         [branch]
-        if (_RLSunShafts.x > 0.0 && i.sun.w > 0.0)
-            s = ShaftBlur(i, _RLSunShafts.w / SHAFT_TAPS);
+        if (ShaftsHere(i))
+            s = ShaftBlur(i, _RLSunShafts.w / SHAFT_TAPS, float4(0.0, 1.0, 0.0, 0.0));
         return float4(s, s, s, 1.0);
     }
 
@@ -317,30 +419,27 @@ Shader "RealLight/SunGlare"
     {
         float s = 0.0;
         [branch]
-        if (_RLSunShafts.x > 0.0 && i.sun.w > 0.0)
+        if (ShaftsHere(i))
         {
             float step = _RLSunShafts.w / (SHAFT_TAPS * SHAFT_TAPS);
-            s = ShaftBlur(i, step) * step;
+            s = ShaftBlur(i, step, float4(1.0, 0.0, 0.0, 0.0)) * step;
         }
         return float4(s, s, s, 1.0);
     }
 
-    // Pass 6: the shafts onto the finished picture by the screen blend, in the sun's colour, x the share of the disc seen
-    // (the glare's) x the fade as the sun nears the frame's edge.
+    // Pass 6: the shafts onto the finished picture by the screen blend, in the sun's colour, x the fade as the sun nears the
+    // frame's edge. NOT x the share of the disc seen (2026-12-10): with the disc behind a trunk or a leaf the light still
+    // comes through the gaps round it (the mask: the sky seen near the sun, through the clouds) -- the shafts' best case.
     float4 fragShafts(v2f i) : SV_Target
     {
         float3 o = float3(0.0, 0.0, 0.0);
-        float seen = tex2Dlod(_RLSunGlareVis, float4(0.5, 0.5, 0.0, 0.0)).r;
         [branch]
-        if (_RLSunShafts.x > 0.0 && seen > 0.0 && i.sun.w > 0.0)
+        if (ShaftsHere(i))
         {
             float2 uv = i.screen.xy / i.screen.w;
-            float2 su = SunUv(i.sun);
-            float aspect = _RLSunGlareView.x;
-            float inside = min(min(su.x, 1.0 - su.x) * aspect, min(su.y, 1.0 - su.y));
-            float fade = smoothstep(0.0, SHAFT_EDGE, inside);
+            float fade = smoothstep(0.0, SHAFT_EDGE, SunInside(ShaftSunUv(i)));
             float s = tex2Dlod(_RLShaftSrc, float4(uv, 0.0, 0.0)).r;
-            o = _RLSunShaftsColour.rgb * (_RLSunShafts.x * s * seen * fade);
+            o = _RLSunShaftsColour.rgb * (_RLSunShafts.x * s * fade);
             o = saturate(KeepFinite(o));
         }
         return float4(o, 0.0);
@@ -412,7 +511,7 @@ Shader "RealLight/SunGlare"
             ENDCG
         }
 
-        // 3: the light shafts' mask, at a quarter size (the Cinematic look's).
+        // 3: the sky seen round the sun (the shafts' mask before its falloff), at a quarter size.
         Pass
         {
             CGPROGRAM
@@ -452,5 +551,26 @@ Shader "RealLight/SunGlare"
             #pragma fragment fragShafts
             #pragma target 3.5
             ENDCG
-        }    }
+        }
+
+        // 7: the sky seen kept over the renders before (its history, turned with the camera), and the mask from it.
+        Pass
+        {
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment fragShaftKeep
+            #pragma target 3.5
+            ENDCG
+        }
+
+        // 8: the sky seen kept into the history texture.
+        Pass
+        {
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment fragShaftCopy
+            #pragma target 3.5
+            ENDCG
+        }
+    }
 }

@@ -79,8 +79,8 @@ $deployedDll = Join-Path $deployed "LightAndShade.dll"
 $offlineTests = @("light", "settings", "localization", "capture", "game-light", "stars", "performance-probe", "performance-verdict", "sister-profiles", "profiles")
 # Every test that draws in the Unity 5.6 editor: run on Direct3D 11, then on OpenGL Core.
 $unityTests = @("dr-camera", "depth-binds", "motion-vectors",
-    "tone-shader", "glare-shader", "sun-glare", "lens", "picture-shader", "lut-shader", "horizon-shader", "sky-shader", "stars-shader",
-    "reflection-shader", "surface-shader", "material-shader", "ground-glint", "relief", "taa-shader", "taa-jitter-timing", "depth-unjitter", "cascade-edges",
+    "tone-shader", "glare-shader", "sun-glare", "lens", "picture-shader", "lut-shader", "horizon-shader", "sky-shader", "cubemap-sky", "stars-shader",
+    "reflection-shader", "cube-faces", "surface-shader", "material-shader", "ground-glint", "relief", "taa-shader", "taa-jitter-timing", "depth-unjitter", "cascade-edges",
     "prop-instance-shader", "performance-instancing", "atmosphere",
     "light-passes", "shade-probe", "shade-pixel", "shade-halo", "bounce", "shine", "city-height", "contact-shadows", "lamp-bench")
 $apis = @("D3D11", "GLCore")
@@ -196,12 +196,14 @@ if ($AfterRun) {
     else {
         $o = @(Get-Content $outLog)
         # An exception's message line ("NullReferenceException: ..."), not a stack frame naming a type with the word in it;
-        # its stack runs to the next blank line.
+        # its stack runs to the next blank line or the next timestamped log line ("341,087ms | ...": 2026-12-10, a
+        # thread's exception printed with no blank line after it ran into Light and Shade's own log lines and was
+        # counted as ours).
         $exc = @(); $ours = @()
         for ($i = 0; $i -lt $o.Count; $i++) {
             if ($o[$i] -notmatch '^\s' -and $o[$i] -cmatch '\w*Exception\b' -and $o[$i] -notmatch '^\(Filename') {
                 $exc += $o[$i]
-                $j = $i + 1; while ($j -lt $o.Count -and $j -lt $i + 40 -and $o[$j].Trim()) { $j++ }
+                $j = $i + 1; while ($j -lt $o.Count -and $j -lt $i + 40 -and $o[$j].Trim() -and $o[$j] -notmatch '^\d[\d,.]*ms \| ') { $j++ }
                 if (($o[$i..($j - 1)] -join "`n") -match 'RealLight') { $ours += $o[$i] }
             }
         }

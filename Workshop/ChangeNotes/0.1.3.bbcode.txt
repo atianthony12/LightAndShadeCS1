@@ -1,0 +1,14 @@
+[h1]Version 0.1.3 (alpha)[/h1]
+[list]
+[*][b]Mac:[/b] fixed a crash when loading a city. Found and fixed by [url=https://github.com/thedevdavid]thedevdavid[/url] on GitHub, thank you!
+[*][b]New default anti-aliasing, SMAA + Temporal:[/b] smoother edges where the temporal one alone could not help: moving cars, citizens and trains, fast camera turns, and what the camera has just uncovered. The still picture is a little softer; if you prefer it sharper, pick "Temporal (sharper)" in Quick settings. If you were on Natural or Cinematic and had changed nothing, you get it automatically; if you had changed any row, your settings stay exactly as they are.
+[*][b]Sun shafts:[/b] sunlight streaming through trees, between buildings and through gaps in the clouds while the sun is in the picture. New row "Sun shafts (radial blur)" on the Atmosphere tab, 50% by default, up to 200%.
+[*][b]Better performance, the same picture:[/b] "Shade by pixel" does about half the graphics card work it did by day (about 7 ms less a frame at 4K, where the graphics card is the limit) and a little less at night. The sky's reflections also cost the processor less on Windows and Linux.
+[*][b]Cinematic:[/b] now built on Natural's light, with more contrast between sun and shade by day. Its haze, sunset, blue hour and night keep their style. If you were on Cinematic and had changed nothing, you move to the new one automatically.
+[*][b]Cubemap sky:[/b] new switch on the Atmosphere tab for skybox mods (Dynamic Cubemaps, Cubemap Replacer): their sky is shown instead of Light and Shade's, and Real Glass's water reflects it too. Off by default.
+[*][b]Spanish, French and Simplified Chinese:[/b] the mod follows the game's language, or the one you pick on its options page. Made with AI, corrections are welcome.
+[*][b]Contact shadows:[/b] thin things such as poles and tree trunks cast much less of a second, blurrier shadow beside their own.
+[*][b]Less shimmer without temporal anti-aliasing:[/b] with the game's anti-aliasing or none, the grain along soft shadow edges now stays still.
+[*][b]Map edge:[/b] "Map edge fade distance" now goes down to 0 km, for cities built right up to the map's edge.
+[*][b]Info views:[/b] the light and the picture now switch together when you open or close one.
+[/list]

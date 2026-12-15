@@ -1,0 +1,506 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Light and Shade: every text a player reads, in French, translated from en.xml (the source for
+  every translation). Made with AI: corrections from native speakers are welcome.
+
+  To translate: copy en.xml, name it with the game's code for your language (de.xml, es.xml,
+  fr.xml, ko.xml, pl.xml, pt.xml, ru.xml, zh.xml), set code and name below, and translate the
+  text between the tags. Leave the keys alone.
+
+  - {0}, {1}... are filled in by the mod (a number, a name). Keep every one of them.
+  - A long text can be wrapped over several lines here: the break reads as one space.
+  - \n is a real line break (used in the dialogs).
+  - A key missing from a translation shows in English, so a partial translation works.
+
+  The in-game panel keeps the technical terms (as en.xml does); a panel label fits about 30
+  characters. The options page and the Quick settings tab use plain words.
+  The game's own words: asset = élément, info view = vue d'information, Snapshot tool = outil
+  de capture, prop = accessoire.
+-->
+<Language code="fr" name="Français">
+
+  <!-- ==================== The mod ==================== -->
+
+  <String key="Mod.Description">Mod graphique tout-en-un</String>
+
+  <String key="Tab.Presets">Réglages rapides</String>
+  <String key="Tab.Light">Éclairage</String>
+  <String key="Tab.Sky">Atmosphère</String>
+  <String key="Tab.Picture">Post-FX</String>
+  <String key="Tab.Camera">Caméra</String>
+  <String key="Tab.Performance">Performances</String>
+  <String key="Tab.Unlock">Déverrouiller</String>
+
+  <String key="Key.Press">Appuyez sur une touche</String>
+
+  <!-- ==================== The alpha notice ==================== -->
+
+  <String key="Alpha.Options">Ce mod est en alpha : les réglages peuvent changer d'une mise à jour à l'autre.</String>
+
+  <!-- ==================== The camera popup (the C key) ==================== -->
+
+  <String key="Camera.Title">Caméra</String>
+  <String key="Camera.Zoom">Zoom</String>
+  <String key="Camera.FieldOfView">FOV</String>
+  <String key="Camera.Reset">Réinitialiser</String>
+
+  <!-- ==================== The status line (top of the Lighting tab) ==================== -->
+
+  <String key="Status.Waiting">En attente du premier DayNightProperties.Refresh.</String>
+  <String key="Status.Off">Désactivé : éclairage et post-traitement d'origine.</String>
+  <String key="Status.InfoView">Vue d'information active : pipeline d'origine jusqu'à sa fermeture.</String>
+  <String key="Status.Snapshot">Outil de capture actif : pipeline d'origine.</String>
+  <String key="Status.NoHarmony">Inactif : CitiesHarmony absent ou désactivé.</String>
+  <String key="Status.Failed">Arrêté sur une exception (voir LightAndShade.log) : pipeline d'origine.</String>
+  <String key="Status.Day">Élévation du soleil {0}°. Rapport éclairé/ombre {1}x (origine {2}x).</String>
+  <String key="Status.Night">Élévation du soleil {0}° : modèle crépuscule/nuit.</String>
+
+  <!-- ==================== Panel: Presets, then Lighting ==================== -->
+
+  <String key="LightEnabled.Label">Activé</String>
+
+  <String key="Look.Label">Préréglage de rendu</String>
+  <String key="Look.Natural">Naturel</String>
+  <String key="Look.Cinematic">Cinématique</String>
+  <String key="Look.Custom">Personnalisé</String>
+
+  <String key="Performance.Label">Niveau de qualité</String>
+  <String key="Performance.Low">Bas</String>
+  <String key="Performance.Medium">Moyen</String>
+  <String key="Performance.High">Élevé</String>
+  <String key="Performance.Ultra">Ultra</String>
+  <String key="Performance.Custom">Personnalisé</String>
+
+  <String key="SunIntensity.Label">Intensité du soleil</String>
+  <String key="PictureGamma.Label">Luminosité (gamma)</String>
+  <String key="PictureContrast.Label">Contraste</String>
+  <String key="PictureSaturation.Label">Intensité des couleurs</String>
+  <String key="PictureWarmth.Label">Chaleur (- froid, + chaud)</String>
+  <String key="AntialiasingMode.Label">Anticrénelage</String>
+  <String key="AntialiasingMode.SmaaTemporal">SMAA + temporel</String>
+  <String key="AntialiasingMode.Temporal">Temporel (plus net)</String>
+  <String key="AntialiasingMode.Game">Celui du jeu</String>
+  <String key="AntialiasingMode.Off">Désactivé</String>
+  <String key="AntialiasingMotion.Label">Plus net en mouvement</String>
+  <String key="Sharpening.Label">Accentuer l'image</String>
+  <String key="SharpeningStrength.Label">Netteté</String>
+
+  <!-- The profile bar: Volumetric Weather's words where they fit. -->
+  <String key="Profiles.Label">Profil</String>
+  <String key="Profile.Label">Profil choisi</String>
+  <String key="Profiles.UnsavedProfile">(profil non enregistré)</String>
+  <String key="Profiles.Save">Enregistrer</String>
+  <String key="Profiles.Revert">Rétablir</String>
+  <String key="Profiles.Reverted">Rétabli !</String>
+  <String key="Profiles.NewName">Profil {0}</String>
+  <String key="Profiles.Naming">Entrez un nom. Entrée valide, Échap annule.</String>
+  <String key="Profiles.Added">Nouveau profil enregistré.</String>
+  <String key="Profiles.Saved">Enregistré.</String>
+  <String key="Profiles.Unsaved">Non enregistré</String>
+  <String key="Profiles.Unreadable">Fichier illisible. Voir le journal.</String>
+  <String key="Profiles.Failed">Échec. Voir le journal.</String>
+  <String key="Profiles.Confirm.Discard">
+    Vos modifications de « {0} » ne sont pas enregistrées.\n\n
+    Choisir quand même « {1} » ? Elles seront perdues. Pour les garder, cliquez sur Non puis sur Enregistrer.
+  </String>
+  <String key="Profiles.Confirm.Replace">
+    Vos réglages actuels ne sont enregistrés dans aucun profil.\n\n
+    Choisir quand même « {0} » ? Vos réglages seront remplacés. Pour les garder, cliquez sur Non puis enregistrez-les.
+  </String>
+  <String key="Profiles.Confirm.Remove">
+    Supprimer le profil « {0} » ?\n\n
+    Seul son fichier sera supprimé : les réglages actuels restent inchangés.
+  </String>
+  <String key="Profiles.Invalid.Empty">Entrez d'abord un nom.</String>
+  <String key="Profiles.Invalid.Long">Le nom ne peut dépasser 40 caractères.</String>
+  <String key="Profiles.Invalid.Character">Le nom ne peut contenir &lt; &gt; : " / \ | ? *.</String>
+  <String key="Profiles.Invalid.Dot">Le nom ne peut commencer ni finir par un point.</String>
+  <String key="Profiles.Invalid.Reserved">Ce nom est réservé par Windows.</String>
+  <String key="Profiles.Invalid.Parentheses">Les noms entre parenthèses sont réservés aux entrées de la liste.</String>
+  <String key="Profiles.Invalid.Exists">Un profil porte déjà ce nom.</String>
+
+  <String key="Group.Sun">Lumière directionnelle (soleil)</String>
+
+  <String key="SunCurve.Label">Intensité/CCT selon la hauteur</String>
+  <String key="LowSun.Label">Intensité min. (horizon)</String>
+  <String key="ClearSun.Label">Échelle du soleil ciel clair</String>
+  <String key="TakeSun.Label">Irradiance directe SPCTRAL2</String>
+  <String key="SunStrength.Label">Échelle d'irradiance directe</String>
+
+  <String key="Group.Shade">Ambiant</String>
+
+  <String key="TakeFill.Label">Ambiant propre (ciel+sol)</String>
+  <String key="ShadeFill.Label">Échelle d'irradiance ambiante</String>
+  <String key="ShadeBlue.Label">Chroma du ciel ambiant</String>
+  <String key="ShadeByDirection.Label">Sonde ambiante SH</String>
+  <String key="ShadeByPixel.Label">GTAO + GI par horizon</String>
+  <String key="ShadeByPixelStrength.Label">Intensité GTAO/GI</String>
+  <String key="ShadeByPixelSize.Label">Résolution GTAO/GI</String>
+  <String key="ShadeByPixelSize.Full">1/1</String>
+  <String key="ShadeByPixelSize.Half">1/2 (bilatéral joint)</String>
+  <String key="ShadeByPixelFast.Label">GTAO : pyramide prof. (exp.)</String>
+  <String key="BounceColour.Label">SSIL (radiance reprojetée)</String>
+  <String key="CitySky.Label">Occlusion du ciel par hauteurs</String>
+  <String key="BentNormals.Label">Bent normals + GTSO</String>
+  <String key="GroundBounce.Label">Albédo du sol</String>
+  <String key="Buildings.Label">Rapport H/L du canyon urbain</String>
+
+  <String key="Group.Surfaces">BRDF spéculaire</String>
+
+  <String key="Materials.Label">Couche spéculaire GGX</String>
+  <String key="MaterialRoughness.Label">Rugosité de la couche</String>
+  <String key="MaterialStrength.Label">Échelle spéculaire couche</String>
+  <String key="MaterialGlints.Label">Spéculaire solaire couche</String>
+  <String key="MaterialGroundGlint.Label">Spéculaire solaire sol/réseau</String>
+  <String key="MaterialGroundRoughness.Label">Rugosité sol/réseau</String>
+  <String key="MaterialsByPixel.Label">Ports de matériaux par pixel</String>
+  <String key="MaterialPixelStrength.Label">Échelle spéculaire des ports</String>
+  <String key="MaterialRelief.Label">Bump mapping par dérivées</String>
+  <String key="MaterialScreenReflections.Label">Réflexions écran (SSR)</String>
+  <String key="MaterialsFar.Label">Ports : bâtiments LOD</String>
+  <String key="MaterialsOther.Label">Ports : autres shaders bâti.</String>
+  <String key="MaterialsVehicles.Label">Ports : shaders de véhicules</String>
+  <String key="MaterialsProps.Label">Ports : shaders d'accessoires</String>
+
+  <String key="Group.Air">Aérosols</String>
+
+  <String key="Visibility.Label">Visibilité météorologique</String>
+  <String key="CloudLight.Label">Irradiance selon la nébulosité</String>
+
+  <String key="Group.Night">Nuit</String>
+  <String key="Group.Vehicles">Feux des véhicules</String>
+
+  <String key="NightLevel.Label">Échelle de l'ambiant nocturne</String>
+  <String key="DuskLight.Label">Irradiance crépusculaire</String>
+  <String key="CityGlow.Label">Irradiance du halo urbain</String>
+  <String key="NightColour.Label">Teinte de l'ambiant nocturne</String>
+  <String key="LampFade.Label">Atténuation carré inverse</String>
+  <String key="LampBrightness.Label">Intensité des lampes</String>
+  <String key="LampColour.Label">Chroma des lampes</String>
+  <String key="CarLights.Label">Intensité des feux véhicules</String>
+  <String key="CarReach.Label">Portée des phares</String>
+  <String key="CarLightDistance.Label">Distance d'affichage des feux</String>
+  <String key="HighBeams.Label">Portée des feux de route</String>
+  <String key="HeadlightVariety.Label">CCT des phares par véhicule</String>
+  <String key="HeadlightWarm.Label">Part halogène</String>
+  <String key="HeadlightLed.Label">Part LED (reste xénon)</String>
+  <String key="TailLights.Label">Intensité des feux arrière</String>
+  <String key="BrakeLights.Label">Intensité des feux stop</String>
+  <String key="TailReach.Label">Portée des feux arrière</String>
+  <String key="BrakeFade.Label">Rampe des feux stop</String>
+  <String key="LampReach.Label">Portée des lampes</String>
+  <String key="SpotEdge.Label">Atténuation du cône du spot</String>
+  <String key="SpotSpill.Label">Fuite hors du cône</String>
+  <String key="LampShadows.Label">Ombres SS des spots</String>
+  <String key="StreetLampShadows.Label">Ombres SS point/spot large</String>
+  <String key="HeadlightShadows.Label">Ombres SS des phares</String>
+
+  <String key="Group.Shadows">Ombres</String>
+
+  <String key="SunPass.Label">Passe lumière + collecteur</String>
+  <String key="ContactShadows.Label">Ombres de contact (écran)</String>
+  <String key="ContactShadowLength.Label">Longueur du rayon de contact</String>
+  <String key="SoftShadows.Label">Taille de la lumière PCSS</String>
+  <String key="ShadowFit.Label">Cascades ajustées au focus</String>
+  <String key="CascadeTransition.Label">Transition des cascades</String>
+  <String key="SoftSunCloud.Label">Part de soleil diffus (nuages)</String>
+  <String key="SunCreases.Label">Occlusion solaire GTAO</String>
+  <String key="LeafGlow.Label">Transmission du feuillage</String>
+  <String key="Glints.Label">Spéculaire solaire/matériau</String>
+  <String key="GlintRoughness.Label">Rugosité spéculaire</String>
+  <String key="GlintSpread.Label">Part de la traîne GTR</String>
+  <String key="GlintBack.Label">Lobe spéculaire rétrodiffusé</String>
+  <String key="CityShadows.Label">Ombres par champ de hauteurs</String>
+  <String key="SunShadows.Label">Force d'ombre par élévation</String>
+  <String key="LowSunShadows.Label">Force d'ombre soleil bas</String>
+  <String key="TakeShadows.Label">Config. d'ombres propre</String>
+  <String key="ShadowStrength.Label">Force des ombres</String>
+  <String key="ShadowQuality.Label">Résolution de la shadow map</String>
+  <String key="ShadowQuality.Low">Basse</String>
+  <String key="ShadowQuality.Medium">Moyenne</String>
+  <String key="ShadowQuality.High">Haute</String>
+  <String key="ShadowQuality.VeryHigh">Très haute</String>
+
+  <!-- ==================== Panel: Atmosphere ==================== -->
+
+  <String key="TakeSky.Label">Ciel propre</String>
+  <String key="CubemapSky.Label">Ciel cubemap</String>
+  <String key="CubemapSky.Warning">Les cubemaps dégradent le rendu. Pour des nuages au loin, utilisez plutôt les nuages lointains de Volumetric Weather.</String>
+  <String key="OneAtmosphere.Label">Ciel précalculé Bruneton</String>
+  <String key="AtmosphereTwilight.Label">Diffusion jusqu'à -12°</String>
+  <String key="TwilightBrightness.Label">Radiance crépusculaire</String>
+  <String key="AtmosphereShade.Label">Ambiant des LUT de diffusion</String>
+  <String key="SkyAtSunset.Label">Modèle de ciel jusqu'à 0°</String>
+
+  <String key="Group.SunDisc">Disque solaire</String>
+
+  <String key="SunDiscBrightness.Label">Radiance du disque</String>
+  <String key="SunDiscSize.Label">Rayon angulaire du disque</String>
+  <String key="SunGlare.Label">Éblouissement (PSF + ghosts)</String>
+  <String key="SunRays.Label">Aigrettes de diffraction</String>
+  <String key="SunFlare.Label">Ghosts d'objectif</String>
+  <String key="SunShafts.Label">Rayons solaires (flou radial)</String>
+
+  <String key="Group.Moon">Lune</String>
+
+  <String key="Moon.Label">Lune (phase, Lommel-Seeliger)</String>
+  <String key="MoonBrightness.Label">Radiance de la lune</String>
+  <String key="MoonSize.Label">Rayon angulaire de la lune</String>
+
+  <String key="Group.Stars">Étoiles</String>
+
+  <String key="Stars.Label">Étoiles BSC + Voie lactée</String>
+  <String key="StarBrightness.Label">Échelle de radiance stellaire</String>
+  <String key="LightPollution.Label">Pollution lumineuse (SQM)</String>
+  <String key="StarTwinkle.Label">Scintillation</String>
+  <String key="MilkyWay.Label">Radiance de la Voie lactée</String>
+
+  <String key="Group.CityDome">Dôme de halo urbain (Garstang)</String>
+
+  <String key="CityDomeBrightness.Label">Radiance du dôme</String>
+  <String key="CityDomeSpread.Label">Seuil FAR du dôme</String>
+
+  <String key="Group.Below">Sous l'horizon</String>
+
+  <String key="SkyBelow.Label">Remplissage au-delà du bord</String>
+  <String key="SkyBelowLook.Label">Mode de remplissage</String>
+  <String key="SkyBelowLook.Haze">Sol + brume</String>
+  <String key="SkyBelowLook.Sky">Prolongement du ciel</String>
+  <String key="EdgeFade.Label">Fondu au bord de la carte</String>
+
+  <String key="Group.Reflections">Réflexions</String>
+
+  <String key="SkyReflections.Label">Cubemap de réflexion dynamique</String>
+  <String key="SkyReflectionStrength.Label">Intensité des réflexions</String>
+
+  <String key="Group.Distance">Perspective aérienne</String>
+
+  <String key="TakeAir.Label">Brouillard (Koschmieder)</String>
+  <String key="AirHaze.Label">Échelle d'extinction</String>
+  <String key="AirStart.Label">Distance de début de brume</String>
+  <String key="HazeColour.Label">Décalage CCT de la brume</String>
+  <String key="CityShafts.Label">Ombre volumétrique (hauteurs)</String>
+  <String key="CityShaftStrength.Label">Force de l'ombre volumétrique</String>
+
+  <!-- ==================== Panel: Post-FX ==================== -->
+
+  <String key="Group.Tone">Tone mapping</String>
+
+  <String key="Tone.Label">Courbe tonale par élévation</String>
+  <String key="ToneStrength.Label">Force de la courbe tonale</String>
+  <String key="ToneColour.Label">Étalonnage split-tone</String>
+  <String key="DuskTone.Label">Split-tone nocturne</String>
+  <String key="Definition.Label">Contraste local (fine échelle)</String>
+  <String key="DefinitionTrees.Label">Contraste local du feuillage</String>
+  <String key="ColouredLights.Label">Préserver le chroma émissif</String>
+
+  <String key="Group.Sharpness">Netteté des textures</String>
+  <String key="TextureAniso.Label">Filtrage anisotrope</String>
+  <String key="TextureAniso.Off">Désactivé</String>
+  <String key="TextureAniso.X2">2x</String>
+  <String key="TextureAniso.X4">4x</String>
+  <String key="TextureAniso.X8">8x</String>
+  <String key="TextureAniso.X16">16x</String>
+  <String key="TextureMipBias.Label">Biais de mip</String>
+  <String key="Group.Glare">Bloom</String>
+  <String key="Glare.Label">Bloom PSF (sans seuil)</String>
+  <String key="GlareStrength.Label">Part d'énergie du bloom</String>
+
+  <!-- ==================== Panel: Camera ==================== -->
+  <String key="Group.View">Vue</String>
+  <String key="RealisticCamera.Label">Caméra réaliste</String>
+  <String key="ZoomPopup.Label">Fenêtre zoom/FOV (touche C)</String>
+  <String key="Group.Exposure">Exposition</String>
+  <String key="CamExposureComp.Label">Compensation EV</String>
+  <String key="CamAdapt.Label">Exposition automatique</String>
+  <String key="CamAdaptAim.Label">Décalage EV cible</String>
+  <String key="CamAdaptLimit.Label">Plage de limite EV</String>
+  <String key="CamAdaptBright.Label">Vitesse d'adaptation (hausse)</String>
+  <String key="CamAdaptDark.Label">Vitesse d'adaptation (baisse)</String>
+  <String key="Group.Focus">Profondeur de champ</String>
+  <String key="CamDof.Label">DoF lentille mince</String>
+  <String key="CamFocusAuto.Label">Autofocus au centre</String>
+  <String key="CamFStop.Label">Nombre d'ouverture</String>
+  <String key="CamSensor.Label">Hauteur du capteur</String>
+  <String key="CamLensScale.Label">Échelle du CoC</String>
+  <String key="CamFocusEase.Label">Lissage de la mise au point</String>
+  <String key="CamBlades.Label">Lamelles du diaphragme</String>
+  <String key="Group.Motion">Flou de mouvement</String>
+  <String key="CamMotion.Label">Flou de mouvement caméra</String>
+  <String key="CamShutter.Label">Angle d'obturateur</String>
+  <String key="CamMotionCap.Label">Longueur max. du flou</String>
+  <String key="CamStars.Label">Étoile (starburst)</String>
+  <String key="CamDirt.Label">Saleté d'objectif</String>
+  <String key="Group.Lens">Objectif</String>
+  <String key="CamFlare.Label">Lens flare (ghosts + halo)</String>
+  <String key="CamVignette.Label">Vignettage</String>
+  <String key="CamAberration.Label">Aberration chromatique</String>
+  <String key="CamDistortion.Label">Distorsion radiale (Brown)</String>
+  <String key="CamPanini.Label">Projection Panini</String>
+
+  <String key="NightAir.Label">Halo nocturne + halos lampes</String>
+
+  <String key="TakePicture.Label">Tonemapper propre</String>
+  <String key="Exposure.Label">Exposition (EV)</String>
+  <String key="Contrast.Label">Contraste</String>
+  <String key="Saturation.Label">Saturation</String>
+
+  <String key="Group.WhiteBalance">Balance des blancs</String>
+
+  <String key="Temperature.Label">Décalage CCT</String>
+  <String key="Tint.Label">Teinte (vert/magenta)</String>
+
+  <!-- ==================== Panel: Performance ==================== -->
+
+  <String key="BatchProps.Label">Batching accessoires (16/draw)</String>
+  <String key="InstanceProps.Label">Instancing indirect (access.)</String>
+  <String key="InstanceTrees.Label">Instancing GPU des arbres</String>
+  <String key="GpuTrees.Label">Culling GPU arbres (compute)</String>
+  <String key="TreeLoop.Label">Boucle des arbres multithread</String>
+  <String key="FastBuildings.Label">Voie rapide bâtiments loin.</String>
+  <String key="FastBuildingProps.Label">Cache des accessoires</String>
+  <String key="ShadowBudget.Label">Culling des projeteurs d'ombre</String>
+  <String key="FarMarkings.Label">Marquages IMT au-delà de 1 km</String>
+  <String key="StutterProbe.Label">Sonde d'à-coups d'image</String>
+  <String key="StutterSampler.Label">Échantillonneur de piles</String>
+  <String key="AllocProbe.Label">Sonde d'allocations</String>
+
+  <!-- ==================== Panel: Unlock ==================== -->
+
+  <String key="Unlock.Status">Désactivé : Light and Shade contrôle l'état. Activé : le jeu ou d'autres mods le contrôlent.</String>
+
+  <String key="KeepGameLut.Label">Déverrouiller : LUT couleur</String>
+  <String key="RenderItLight.Label">Déverr. : soleil/lune/expo.</String>
+  <String key="RenderItShadows.Label">Déverr. : config. des ombres</String>
+  <String key="RenderItFog.Label">Déverrouiller : brouillard</String>
+  <String key="RenderItTextures.Label">Déverr. : aniso + biais de mip</String>
+  <String key="RenderItAntialiasing.Label">Déverr. : anticrénelage</String>
+  <String key="RenderItEffects.Label">Déverr. : AO/bloom/étalonnage</String>
+
+  <!-- ==================== The game's options page ==================== -->
+
+  <String key="Group.Language">Langue</String>
+
+  <String key="Language.Label">Afficher ce mod en</String>
+  <String key="Language.Game">Comme le jeu</String>
+
+  <String key="Group.Panel">Panneau en jeu</String>
+
+  <String key="PanelKey.Label">Ouvrir ce panneau</String>
+  <String key="ToggleKey.Label">Activer ou désactiver Light and Shade</String>
+
+  <String key="PanelSkin.Label">Apparence de l'interface (alpha : Frosted seulement)</String>
+  <String key="PanelSkin.Frosted">Frosted</String>
+  <String key="PanelSkin.SeeThrough">SeeThrough</String>
+  <String key="PanelSkin.GameBlue">GameBlue</String>
+  <String key="PanelSkin.Vanilla">Vanilla</String>
+
+  <String key="UseUnifiedUI.Label">Afficher le bouton dans Unified UI</String>
+
+  <String key="Group.Diagnostics">Diagnostic</String>
+
+  <String key="DetailedLogging.Label">Journal détaillé</String>
+
+  <String key="Benchmark.NoCity">Chargez d'abord une ville. Puis orientez la caméra vers une vue typique et lancez la mesure d'ici.</String>
+  <String key="Benchmark.Waiting">Light and Shade va mesurer : la mesure commence 5 secondes après la fermeture de cette page. Ne touchez à rien, s'il vous plaît.</String>
+  <String key="Benchmark.Running">Light and Shade mesure, étape {0} sur {1} : {2}. Ne touchez à rien, s'il vous plaît.</String>
+  <String key="Benchmark.Done">
+    Terminé : vos réglages sont revenus tels qu'ils étaient.\n\n
+    Les résultats sont enregistrés ici :\n{0}
+  </String>
+  <String key="Benchmark.Stopped">
+    La mesure s'est arrêtée ({1}) : vos réglages sont revenus tels qu'ils étaient.\n\n
+    Ce qui a été mesuré jusqu'ici est enregistré ici :\n{0}
+  </String>
+
+  <String key="Group.StartingOver">Recommencer</String>
+
+  <String key="ResetAll.Label">Réinitialiser tous les réglages</String>
+  <String key="ResetAll.Confirm">
+    Remettre tous les réglages comme à l'installation du mod ?\n\n
+    Cela efface tout ce que vous avez ajusté, y compris les changements faits dans le panneau en jeu.\n\n
+    Vos préréglages enregistrés sont conservés.
+  </String>
+
+  <!-- ==================== No row in either UI (the settings file's comments) ==================== -->
+
+  <String key="HudButtonX.Label">Bouton du HUD X, px (sans Unified UI)</String>
+  <String key="HudButtonY.Label">Bouton du HUD Y, px (sans Unified UI)</String>
+  <String key="CameraFieldOfView.Label">FOV vertical de la caméra, degrés (fenêtre C ; celui du jeu : 33.7)</String>
+  <String key="CameraZoom.Label">Facteur de zoom de la caméra (fenêtre C ; appliqué seulement quand elle est ouverte)</String>
+  <String key="LookCapture.Label">Capture de comparaison DLSS 5, Ctrl+F10 (outil de l'auteur ; lu au chargement d'une ville)</String>
+  <String key="ReliefOwnGate.Label">Seuil du relief : combien la normal map propre d'un élément coupe le relief (0 à 1 ; l'A/B de l'auteur)</String>
+  <String key="ReliefOwnFrom.Label">Seuil du relief : inclinaison de la normale propre où cela commence (0 à 1)</String>
+  <String key="ReliefOwnTo.Label">Seuil du relief : inclinaison de la normale propre où cela est complet (0 à 1)</String>
+  <String key="ReliefLitGate.Label">Seuil du relief : combien une zone éclairée (carte d'illumination) coupe le relief (0 à 1)</String>
+  <String key="ReliefDebug.Label">Débogage des seuils du relief : magenta là où les seuils ont retiré le relief</String>
+  <String key="TaaFilters.Label">TAA : historique Catmull-Rom</String>
+  <String key="NightSky.Label">Niveau du ciel nocturne violet (aucune ligne, aucun rendu ne le règle ; 1 = celui de Cinématique, 0 = désactivé)</String>
+  <String key="LightStyle.Label">Cinématique : lavage des murs par les spots + style Light Maker (aucune ligne : réglé par le rendu ; 1 = celui de Cinématique, 0 = désactivé)</String>
+  <String key="BlueHour.Label">Cinématique : étalonnage de l'heure bleue de 0 à -6° d'élévation du soleil, disparu à -12 (aucune ligne : réglé par le rendu ; 1 = celui de Cinématique, 0 = désactivé)</String>
+  <String key="SkyStyle.Label">Cinématique : courbe de contraste crépusculaire, lumière pourpre, ciel nocturne bleu marine (aucune ligne : réglé par le rendu ; 1 = celui de Cinématique, 0 = désactivé)</String>
+  <String key="PanelOpenGroups.Label">Groupes du panneau dépliés, séparés par des virgules</String>
+  <String key="RealGlassProfileSet.Label">Profil RG appliqué</String>
+  <String key="WeatherProfileSet.Label">Profil VW appliqué</String>
+  <String key="WeatherProfileOf012.Label">Profil VW de la 0.1.2 appliqué</String>
+  <String key="NaturalOf012.Label">Naturel de la 0.1.2 appliqué</String>
+  <String key="NaturalOf013.Label">Naturel de la 0.1.3 appliqué</String>
+  <String key="LookBase.Label">Cible de la réinitialisation : rendu</String>
+  <String key="PerformanceBase.Label">Cible de la réinitialisation : niveau de qualité</String>
+
+  <!-- ==================== Slider readouts ==================== -->
+
+  <String key="Unit.Percent">{0}%</String>
+  <String key="Unit.Stops">{0} EV</String>
+  <String key="Unit.Kilometres">{0} km</String>
+  <String key="Unit.Seconds">{0} s</String>
+  <String key="Unit.Degrees">{0}°</String>
+  <String key="Unit.FStop">f/{0}</String>
+  <String key="Unit.Millimetres">{0} mm</String>
+  <String key="Unit.Times">{0}x</String>
+  <String key="Unit.PerSecond">{0}/s</String>
+  <String key="Unit.Round">circulaire</String>
+  <String key="Unit.Blades">{0} lamelles</String>
+  <String key="Unit.Angle">{0}°</String>
+
+  <!-- ==================== The settings file (LightAndShade.xml) ==================== -->
+
+  <!-- One line of the file per \n. -->
+  <String key="File.Header">
+    Réglages de Light and Shade (ALPHA : le format peut changer).\n
+    \n
+    Rechargé à chaud : une modification enregistrée s'applique en 1 s et les panneaux suivent.\n
+    \n
+    - Séparateur décimal : un point (0.5, jamais 0,5).\n
+    - Les pourcentages s'écrivent comme sur le curseur : 47 = 47 %.\n
+    - Une valeur hors plage est ramenée dans la plage. Une valeur illisible ou un nom inconnu est
+    ignoré (indiqué dans LightAndShade.log).\n
+    - Un élément absent garde sa valeur actuelle (au démarrage, sa valeur par défaut).\n
+    - Si le fichier est illisible, il est laissé intact et l'erreur est journalisée.\n
+    - Le mod réécrit ce fichier, commentaires inclus, à chaque changement : les notes écrites à la main sont perdues.\n
+    - Supprimez le fichier jeu fermé pour revenir à toutes les valeurs par défaut.
+  </String>
+  <String key="File.PresetHeader">
+    Préréglage Light and Shade : les lignes d'éclairage du panneau, enregistrées par nom.\n
+    \n
+    Choisi dans l'onglet Réglages rapides (Profil). Pour le partager, copiez ce fichier dans le
+    dossier « LightAndShade presets » d'un autre joueur, à côté de son LightAndShade.xml.\n
+    \n
+    - Séparateur décimal : un point ; pourcentages écrits comme sur le curseur.\n
+    - Un réglage absent de ce fichier reste inchangé au chargement.
+  </String>
+  <String key="File.Section.Panel">Panneau : onglet {0}</String>
+  <String key="File.Section.Options">Page des options</String>
+  <String key="File.Section.None">Aucune ligne dans l'interface</String>
+  <String key="File.Section.Held">Mis de côté dans cette version : enregistré, inutilisé</String>
+  <String key="File.Percent">{0}, en %. De {1} à {2}, défaut {3}.</String>
+  <String key="File.Number">{0}. De {1} à {2}{3}, défaut {4}.</String>
+  <String key="File.AnyNumber">{0}. Défaut {1}.</String>
+  <String key="File.Readout">(curseur : {0} à {1})</String>
+  <String key="File.Toggle">{0}. Booléen (true/false), défaut {1}.</String>
+  <String key="File.Choice">{0}. Une valeur parmi {1} ; défaut {2}.</String>
+  <String key="File.Key">{0}. Touche (par ex. F10, Shift+F10) ou None ; défaut {1}.</String>
+  <String key="File.Text">{0}. Texte, peut être vide.</String>
+  <String key="File.Confirm">Mis à true ici, la confirmation en jeu est ignorée.</String>
+
+</Language>

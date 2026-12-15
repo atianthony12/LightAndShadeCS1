@@ -39,6 +39,17 @@ namespace RealLight.Lighting
         private ReflectionCube(Shader shader)
         {
             _material = new Material(shader) { name = "RealLightSkyReflection", hideFlags = HideFlags.HideAndDontSave };
+            // Drawn without a camera where that is tested (CubeFaces: the same pixels, no scene culling on the main thread).
+            if (CubeFaces.Tested)
+            {
+                _cube = CubeFaces.Make("RealLightSkyReflection", Size);
+                _preCull = PreCull;
+                _postRender = PostRender;
+                Camera.onPreCull += _preCull;
+                Camera.onPostRender += _postRender;
+                return;
+            }
+
             _cube = new RenderTexture(Size, Size, 16, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear)
             {
                 name = "RealLightSkyReflection",
@@ -116,7 +127,7 @@ namespace RealLight.Lighting
                 return;
 
             _next = now + Interval;
-            _drawn = _capture.RenderToCubemap(_cube) || _drawn;
+            _drawn = (_capture != null ? _capture.RenderToCubemap(_cube) : CubeFaces.Draw(_material, _cube)) || _drawn;
         }
 
         /// <summary>Stands in on this camera (the main one) from its next frame; moves over if the main camera changed.</summary>
@@ -134,7 +145,7 @@ namespace RealLight.Lighting
             Detach();
             _camera = camera;
             Log.Msg("reflections: the real sky in the game's reflections on " + Where + " (a " + Size + " px cube re-drawn every " +
-                    Interval.ToString("F2") + " s, in the map theme's cubemap's place while the camera draws; the theme's was '" +
+                    Interval.ToString("F2") + " s " + (_capture != null ? "by a hidden camera" : "without a camera") + ", in the map theme's cubemap's place while the camera draws; the theme's was '" +
                     Name(Shader.GetGlobalTexture(IdEnvironment)) + "')");
         }
 
@@ -155,7 +166,8 @@ namespace RealLight.Lighting
             Detach();
             Camera.onPreCull -= _preCull;
             Camera.onPostRender -= _postRender;
-            UnityEngine.Object.Destroy(_object);
+            if (_object != null)
+                UnityEngine.Object.Destroy(_object);
             _cube.Release();
             UnityEngine.Object.Destroy(_cube);
             UnityEngine.Object.Destroy(_material);

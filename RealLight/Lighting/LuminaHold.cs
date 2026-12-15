@@ -54,7 +54,7 @@ namespace RealLight.Lighting
         private readonly List<Row> _late = new List<Row>();
         private DayNightProperties _game;
         private Camera _camera;
-        private bool _skyHeld, _lateHeld;
+        private bool _skyHeld, _lateHeld, _lateCubemap;
 
         /// <summary>Before Refresh: the sky's tonemapping, Rayleigh, Mie.</summary>
         public void HoldSky(DayNightProperties game)
@@ -80,7 +80,7 @@ namespace RealLight.Lighting
         }
 
         /// <summary>LateUpdate, after every Update (Lumina's among them): the camera's tonemapper, the cubemap.</summary>
-        public void HoldLate(Camera camera)
+        public void HoldLate(Camera camera, bool holdCubemap)
         {
             if (camera == null)
             {
@@ -88,10 +88,13 @@ namespace RealLight.Lighting
                 return;
             }
 
-            if (!_lateHeld || camera != _camera)
+            // holdCubemap false under the Cubemap sky (2026-12-12): the theme's cube taken once and written back every frame would
+            // undo a cubemap mod's pick (Dynamic Cubemaps changes RenderProperties.m_cubemap and the global through the day).
+            if (!_lateHeld || camera != _camera || holdCubemap != _lateCubemap)
             {
                 GiveBackLate();
                 _lateHeld = true;
+                _lateCubemap = holdCubemap;
                 _camera = camera;
                 _late.Clear();
 
@@ -112,7 +115,7 @@ namespace RealLight.Lighting
                 }
 
                 RenderProperties render = UnityEngine.Object.FindObjectOfType<RenderProperties>();
-                if (render != null && render.m_cubemap != null)
+                if (holdCubemap && render != null && render.m_cubemap != null)
                 {
                     Texture theme = render.m_cubemap;
                     Add(_late, "cubemap", () => Shader.GetGlobalTexture(IdEnvironment), v => Shader.SetGlobalTexture(IdEnvironment, (Texture)v), theme);
@@ -124,7 +127,7 @@ namespace RealLight.Lighting
                                         ", boost " + scene.Boost.ToString("F2") + "; found " + Text(_late[0].Theirs) + " / " + Text(_late[2].Theirs) +
                                         " / " + Text(_late[1].Theirs)
                                       : "no tonemapper on it") +
-                        "), the cubemap the theme's " + (render != null && render.m_cubemap != null ? "'" + render.m_cubemap.name + "'" : "(none found: left)") +
+                        "), the cubemap " + (!holdCubemap ? "left to the game and the cubemap mods (Cubemap sky)" : "the theme's " + (render != null && render.m_cubemap != null ? "'" + render.m_cubemap.name + "'" : "(none found: left)")) +
                         " (" + _late.Count + " values held)");
             }
 

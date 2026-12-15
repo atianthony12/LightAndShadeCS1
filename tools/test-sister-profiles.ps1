@@ -6,6 +6,8 @@
 #
 # - The fixture tools\sister-profiles\vw-light-and-shade-2026-12-09.xml is the author's own "Light and Shade" profile as
 #   their Volumetric Weather saved it (2026-12-09 22:51). (vw-profile-0.1.0.xml, their old Default, is kept beside it.)
+#   vw-light-and-shade-2026-12-10.xml (CloudLightOvercast 200, LightInsideClouds 100, CloudLight 300) is the one for
+#   Volumetric Weather's split of the cloud light: HELD until VW ships it (the author, 2026-12-12); then point -Fixture at it.
 # - WeatherLook: the values are that profile's row for row, AND every row of it that is not at the default its comment
 #   states is in WeatherLook: so the profile made from "(new defaults)" + WeatherLook = theirs, every row. Every name is a
 #   look row (brightness, opacity, tint, halos...), none a switch, amount, density, size or count (where the cost is).

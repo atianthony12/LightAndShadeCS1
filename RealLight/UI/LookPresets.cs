@@ -6,8 +6,10 @@ namespace RealLight.UI
 {
     /// <summary>
     /// The Look row's presets (Presets tab, beside Quality; the player's own are <see cref="MyPresets"/>):
-    /// Natural is the author's look, the defaults; Cinematic is Natural with its own rows moved -- the sun's strength,
-    /// the light in the shade and its blue, the air and its haze, the tone -- and its own (the sunset, the sky, the lights).
+    /// Natural is the author's look, the defaults; Cinematic is Natural's base with its own style on top (0.1.3, the author
+    /// 2026-12-12: "Cinematic and Natural should both have the same bases -- where they differ is Cinematic has that purple-ish
+    /// haze and tone, the city glow dome, etc. like GTA 6"): the haze, the sunset's silhouette, the night light's violet, the
+    /// blue hour, its sky (the twilight grade, the purple light, the navy night, the city's glow dome) and its way with lights.
     /// (2026-11-22, the author kept two looks, Natural and this one -- named Cinematic 2026-11-23 -- and retired Vivid, Soft, the old
     /// Cinematic (3) and Real, their numbers kept and never reused; a file holding one reads as the look its rows match, else
     /// Custom, its values kept: <see cref="FromRetired"/>.)
@@ -34,6 +36,8 @@ namespace RealLight.UI
     ///                (2026-11-20: Cinematic's sky, SkyStyle, no row: the twilight sky through a contrast curve,
     ///                the purple light after sunset, a navy night sky; the blue hour's violet floor no longer drawn)
     ///                (Night light colour 50%: the night reference picture, 2026-11-19).
+    ///                0.1.3 (2026-12-12): the day's light is Natural's (its high-key day -- the clear sun 50%, the light
+    ///                in the shade 240%, its blue 20% -- and its sun shafts off went), the style rows stay (<see cref="CinematicRows"/>).
     /// Values in each setting's stored units (a percent row as a fraction, km as km; a switch 0 or 1, a choice its number).
     /// </remarks>
     public static class LookPresets
@@ -61,35 +65,26 @@ namespace RealLight.UI
                 yield return Settings.NightSky;
                 yield return Settings.BlueHour;
                 yield return Settings.SkyStyle;
-                yield return Settings.SunShafts;
                 yield return Settings.LightStyle;
             }
         }
 
         /// <summary>
-        /// Cinematic's own values (<see cref="Cine"/>); every other row a look owns is Natural's, the default, in Cinematic too:
-        /// its night is Natural's but for the night light's colour, and every street lamp's shadow is the default's in both.
+        /// Cinematic's own values (<see cref="Cine"/>), its style; every other row a look owns is Natural's, the default, in
+        /// Cinematic too (0.1.3: the base is the same in both looks, so whatever goes into Natural goes into Cinematic): the
+        /// sun, the shade, the materials, the shadows, the tone, the glare, the sun shafts, the stars, the lamps.
         /// </summary>
         private static IEnumerable<KeyValuePair<FloatSetting, float>> CinematicRows
         {
             get
             {
-                yield return Cinematic(Settings.ClearSun,      Cine.ClearSun);
-                yield return Cinematic(Settings.ShadeFill,     Cine.ShadeFill);
-                yield return Cinematic(Settings.ShadeBlue,     Cine.ShadeBlue);
                 yield return Cinematic(Settings.AirHaze,       Cine.AirHaze);
                 yield return Cinematic(Settings.AirStart,      Cine.AirStart);
-                yield return Cinematic(Settings.HazeColour,    0f);
-                yield return Cinematic(Settings.ToneStrength,  Cine.ToneStrength);
-                yield return Cinematic(Settings.ToneColour,    Cine.ToneColour);
-                yield return Cinematic(Settings.Definition,    Cine.Definition);
-                yield return Cinematic(Settings.GlareStrength, Cine.GlareStrength);
                 // the reference's own rows (2026-11-19)
                 yield return Cinematic(Settings.DuskLight,     Cine.DuskLight);
                 yield return Cinematic(Settings.LightStyle,    Cine.LightStyle);
                 yield return Cinematic(Settings.BlueHour,      Cine.BlueHour);
                 yield return Cinematic(Settings.SkyStyle,      Cine.SkyStyle);
-                yield return Cinematic(Settings.SunShafts,     Cine.SunShafts);
                 yield return Cinematic(Settings.NightColour,   Cine.NightColour);
             }
         }
@@ -196,20 +191,10 @@ namespace RealLight.UI
         /// </summary>
         private static class Cine
         {
-            // The day (sun 55 degrees; a white wall whose sunlit face reads the reference's white building, Y 0.63):
-            // sunlit : shaded on screen 2.2 : 1 (the reference 1.57; Natural 13.9 : 1), 3.9 : 1 for a wall whose
-            // sunlit face reads Y 0.32 (the reference 2.8; Natural 29.9); a white card in full sun #F4F4F1 (never
-            // clipped, -0.15 stops; the reference's brightest tenth #DE..#F3); a 2% surface in shade Y 0.033 (Cinematic's
-            // darkest tenth #23..#3C); the shade .35/.33/.32 (the reference .345/.335/.320). The tone, its colour, the
-            // definition and the glare stay Natural's: a stronger tone (100%) reached the ratio too but
-            // darkened the sky's own pixels by 7-9%.
-            public const float ClearSun = 0.5f;
-            public const float ShadeFill = 2.4f;
-            public const float ShadeBlue = 0.2f;
-            public const float ToneStrength = 0.45f;
-            public const float ToneColour = 0.45f;
-            public const float Definition = 0.6f;
-            public const float GlareStrength = 0.04f;
+            // The day: Natural's since 0.1.3 (2026-12-12, the same base in both looks). Until then Cinematic's own high-key day,
+            // fitted 2026-11-19 (sun 55 degrees, a white wall whose sunlit face reads the reference's white building, Y 0.63):
+            // sunlit : shaded on screen 2.2 : 1 (the reference 1.57; Natural 13.9 : 1) from the clear sun 50%, the light in the
+            // shade 240% and its blue 20% (Cinematic012 keeps them for the move of an untouched 0.1.2 Cinematic).
 
             // The far air: a shaded facade (Y 0.12 near) 1.9 times as bright 4 km away, .25/.29/.46 (Cinematic
             // x2, .286/.323/.392), the visibility left as it is.
@@ -217,8 +202,11 @@ namespace RealLight.UI
             public const float AirStart = 0.5f;
 
             // The sunset: an unlit downtown wall (15%) at sun 0 Y 0.017, level ground 0.059 (Cinematic's city
-            // 0.020; Natural's wall 0.032).
-            public const float DuskLight = 0.3f;
+            // 0.020; Natural's wall 0.032), fitted at 30% with the light in the shade at 240%. The dusk's light is DuskLight x
+            // the shade's fill under the sky (LightFrame: FillUnderCloud, 1 + (ShadeFill - 1) x the beam's gain, 2.4 at a clear
+            // sunset then): with Natural's shade (100%, 0.1.3) 72% keeps it as it was fitted under a clear sky (0.3 x 2.4);
+            // 30% would have darkened it to under half. Under cloud the old fill was less, so it is a little brighter there now.
+            public const float DuskLight = 0.72f;
 
             // The night (2026-11-19, the author's night reference picture, measured: the sky as dark as ours, Y 0.006 for
             // 0.004; unlit walls at our level or a little under; the unlit city NEUTRAL with a hint of magenta,
@@ -242,12 +230,7 @@ namespace RealLight.UI
             // stay). No row.
             public const float SkyStyle = 1f;
 
-            // Cinematic's light shafts (2026-11-20, Lighting/SunGlare.cs: picture 4, a low sun through trees): built, HELD at 0 --
-            // in the editor they flicker by 11% of their light between two TAA frames half a pixel apart: the overseer's call.
-            // (The other reason given then, the glare drawn into the camera's own target under Dynamic Resolution, was an
-            // artefact of swapping the target at onPreCull: drawn the mods' way it lands right, tools\test-dr-camera.ps1, 12-02.)
-            // No row.
-            public const float SunShafts = 0f;
+            // The sun shafts: Natural's since 0.1.3 (held at 0 here from 2026-11-20 for their TAA flicker, fixed 2026-12-10).
 
             // Cinematic's way with lights (2026-11-19, docs\cinematic\lights.md): narrow spots wash the walls they graze far down
             // (Lamps.Wash), and Light Maker's glows and warning lights take the same style (_RLLightStyle). No row.
@@ -522,7 +505,52 @@ namespace RealLight.UI
                 yield return new KeyValuePair<FloatSetting, float>(Settings.StarBrightness, 1f);
                 yield return new KeyValuePair<FloatSetting, float>(Settings.MaterialScreenReflections, 0f);
                 yield return new KeyValuePair<FloatSetting, float>(Settings.HeadlightShadows, 0f);
+                yield return new KeyValuePair<FloatSetting, float>(Settings.SunShafts, 0f);
             }
+        }
+
+        /// <summary>
+        /// Natural in 0.1.2, where it differs from today's: the sun shafts, 0 until the author picked 50% (2026-12-10).
+        /// </summary>
+        private static IEnumerable<KeyValuePair<FloatSetting, float>> Natural012
+        {
+            get
+            {
+                yield return new KeyValuePair<FloatSetting, float>(Settings.SunShafts, 0f);
+            }
+        }
+
+        /// <summary>
+        /// Cinematic in 0.1.2, where it differs from today's (0.1.3, 2026-12-12: Natural's base in both looks): its high-key
+        /// day's three rows, the sun shafts it kept off, and the sunset's dusk light re-sized for Natural's shade.
+        /// </summary>
+        private static IEnumerable<KeyValuePair<FloatSetting, float>> Cinematic012
+        {
+            get
+            {
+                yield return Was(Settings.ClearSun, 0.5f);
+                yield return Was(Settings.ShadeFill, 2.4f);
+                yield return Was(Settings.ShadeBlue, 0.2f);
+                yield return Was(Settings.SunShafts, 0f);
+                yield return Was(Settings.DuskLight, 0.3f);
+            }
+        }
+
+        /// <summary>
+        /// The choices both looks held in 0.1.2 where today's differ (0.1.3, 2026-12-13): the anti-aliasing was Temporal before
+        /// SMAA + Temporal became the default (the author: "that would be the default").
+        /// </summary>
+        private static IEnumerable<KeyValuePair<IntSetting, int>> Choices012
+        {
+            get
+            {
+                yield return new KeyValuePair<IntSetting, int>(Settings.AntialiasingMode, Settings.AaTemporal);
+            }
+        }
+
+        private static KeyValuePair<FloatSetting, float> Was(FloatSetting setting, float value)
+        {
+            return new KeyValuePair<FloatSetting, float>(setting, value);
         }
 
         /// <summary>
@@ -538,11 +566,19 @@ namespace RealLight.UI
         }
 
         /// <summary>A look row's value in Natural before 0.1.2, when it differs from today's.</summary>
-        private static bool OldNaturalOf(Row row, Dictionary<FloatSetting, float> old, Dictionary<BoolSetting, bool> oldSwitches, out float was)
+        private static bool OldNaturalOf(Row row, Dictionary<FloatSetting, float> old, Dictionary<BoolSetting, bool> oldSwitches,
+                                         Dictionary<IntSetting, int> oldChoices, out float was)
         {
             bool on;
+            int choice;
             if (row.Float != null && old.TryGetValue(row.Float, out was))
                 return true;
+            if (row.Int != null && oldChoices.TryGetValue(row.Int, out choice))
+            {
+                was = choice;
+                return true;
+            }
+
             if (row.Bool != null && oldSwitches.TryGetValue(row.Bool, out on))
             {
                 was = on ? 1f : 0f;
@@ -560,29 +596,69 @@ namespace RealLight.UI
         /// </summary>
         public static List<Row> MoveToNewNatural()
         {
+            return MoveLook(Settings.LookNatural, OldNatural, OldNaturalSwitches, new KeyValuePair<IntSetting, int>[0], "0.1.2's", "Natural");
+        }
+
+        /// <summary>
+        /// A file from 0.1.2 (SettingsXml's load, no NaturalOf013): when its profile is the built-in Natural and every row
+        /// a look owns holds 0.1.2's Natural (<see cref="Natural012"/>'s rows at theirs), those rows take today's. A player
+        /// who picked a profile of their own, or changed a row, keeps theirs.
+        /// </summary>
+        public static List<Row> MoveToNatural013()
+        {
+            if (Settings.Profile != null && Settings.Profile.value != Profiles.NaturalId)
+                return new List<Row>();
+            return MoveLook(Settings.LookNatural, Natural012, new KeyValuePair<BoolSetting, bool>[0], Choices012, "0.1.3's", "Natural");
+        }
+
+        /// <summary>
+        /// A file from 0.1.2 (SettingsXml's load, no NaturalOf013), the same for Cinematic (0.1.3, 2026-12-12: Natural's base in
+        /// both looks): when its profile is the built-in Cinematic and every row a look owns holds 0.1.2's Cinematic
+        /// (<see cref="Cinematic012"/>'s rows at theirs), those rows take today's. Anyone else keeps theirs.
+        /// </summary>
+        public static List<Row> MoveToCinematic013()
+        {
+            if (Settings.Profile != null && Settings.Profile.value != Profiles.CinematicId)
+                return new List<Row>();
+            return MoveLook(Settings.LookCinematic, Cinematic012, new KeyValuePair<BoolSetting, bool>[0], Choices012, "0.1.3's", "Cinematic");
+        }
+
+        private static List<Row> MoveLook(int look, IEnumerable<KeyValuePair<FloatSetting, float>> table,
+                                          IEnumerable<KeyValuePair<BoolSetting, bool>> switches,
+                                          IEnumerable<KeyValuePair<IntSetting, int>> choices, string which, string name)
+        {
             var changed = new List<Row>();
-            if (Settings.Look == null || Settings.Look.value != Settings.LookNatural)
+            if (Settings.Look == null || Settings.Look.value != look)
                 return changed;
 
             var old = new Dictionary<FloatSetting, float>();
-            foreach (KeyValuePair<FloatSetting, float> o in OldNatural)
+            foreach (KeyValuePair<FloatSetting, float> o in table)
             {
                 if (o.Key != null)
                     old[o.Key] = o.Value;
             }
 
             var oldSwitches = new Dictionary<BoolSetting, bool>();
-            foreach (KeyValuePair<BoolSetting, bool> o in OldNaturalSwitches)
+            foreach (KeyValuePair<BoolSetting, bool> o in switches)
             {
                 if (o.Key != null)
                     oldSwitches[o.Key] = o.Value;
             }
 
-            int natural = IndexOf(Settings.LookNatural);
+            var oldChoices = new Dictionary<IntSetting, int>();
+            foreach (KeyValuePair<IntSetting, int> o in choices)
+            {
+                if (o.Key != null)
+                    oldChoices[o.Key] = o.Value;
+            }
+
+            int index = IndexOf(look);
+            if (index < 0)
+                return changed;
             foreach (Entry e in Entries)
             {
                 float was;
-                float want = OldNaturalOf(e.Row, old, oldSwitches, out was) ? was : e.Values[natural];
+                float want = OldNaturalOf(e.Row, old, oldSwitches, oldChoices, out was) ? was : e.Values[index];
                 if (!Holds(e.Row, want))
                     return changed;
             }
@@ -590,15 +666,15 @@ namespace RealLight.UI
             foreach (Entry e in Entries)
             {
                 float was;
-                if (!OldNaturalOf(e.Row, old, oldSwitches, out was) || Holds(e.Row, e.Values[natural]))
+                if (!OldNaturalOf(e.Row, old, oldSwitches, oldChoices, out was) || Holds(e.Row, e.Values[index]))
                     continue;
 
-                Set(e.Row, e.Values[natural]);
+                Set(e.Row, e.Values[index]);
                 changed.Add(e.Row);
             }
 
             if (changed.Count > 0)
-                Log.Msg("setting: the old Natural, untouched: moved to 0.1.2's (" + changed.Count + " rows)");
+                Log.Msg("setting: the old " + name + ", untouched: moved to " + which + " (" + changed.Count + " rows)");
             return changed;
         }
 

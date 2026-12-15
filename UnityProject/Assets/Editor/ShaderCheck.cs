@@ -23,6 +23,7 @@ public static class ShaderCheck
         "Assets/RealLight/Horizon.shader",
         "Assets/RealLight/SkyCover.shader",
         "Assets/RealLight/SkyLightCube.shader",
+        "Assets/RealLight/CubeCopy.shader",
         "Assets/RealLight/Surface.shader",
         "Assets/RealLight/SunLight.shader",
         "Assets/RealLight/SunShadows.shader",
@@ -53,13 +54,14 @@ public static class ShaderCheck
     // air on the picture as shown (an image effect since 10-24), the light shafts at half size and
     // their blur. Taa: the solver,
     // the history's start, the sharpening, the depth un-jittered for the see-through queue and its
-    // writes into the depth buffer and back, and the copy of the camera's depth bound back after the queue. Indirect: the gather, the blur, the composite, the
+    // writes into the depth buffer and back, the copy of the camera's depth bound back after the queue, and SMAA's edges, weights and blend. Indirect: the gather, the blur, the composite, the
     // bounce's history and the depth pyramid's first and further levels. Atmosphere: Bruneton's precomputation, its sums and the slice copy. Glare:
     // down, up, onto the picture. Tone: the tone and the definition, the definition's mean at a
-    // quarter size, its blur. SunGlare: the share of the sun seen (1 x 1, eased), the glare onto the picture, the share kept.
+    // quarter size, its blur. SunGlare: the share of the sun seen (1 x 1, eased), the glare onto the picture, the share kept, the sun shafts' mask,
+    // their two blurs, onto the picture, the mask kept and its copy into the history.
     // Lamps: the game's lamps, one pass as theirs. Materials: the layer and the ground glint on the ground's stencil bit.
     // Stars: the Milky Way and the stars (Lighting/StarOverlay.cs).
-    private static readonly int[] Passes = { 6, 3, 1, 2, 1, 3, 1, 1, 2, 1, 6, 4, 1, 7, 2, 10, 4, 14, 7, 1, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3 };
+    private static readonly int[] Passes = { 7, 3, 1, 2, 1, 3, 1, 1, 1, 2, 1, 6, 4, 1, 10, 2, 10, 4, 14, 9, 1, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3 };
 
     public static void Run()
     {

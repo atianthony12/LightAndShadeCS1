@@ -149,7 +149,7 @@ else {
     Write-Host ("night sky (pass 4): {0}; knots (scene) horizon {1:F4} {2:F4} {3:F4} / 30 deg {4:F4} {5:F4} {6:F4} / zenith {7:F4} {8:F4} {9:F4}; the model x{10:F4} under the floor" -f `
         $ngGot[0], $ngKnots.Horizon.R, $ngKnots.Horizon.G, $ngKnots.Horizon.B, $ngKnots.Mid.R, $ngKnots.Mid.G, $ngKnots.Mid.B, $ngKnots.High.R, $ngKnots.High.G, $ngKnots.High.B, $ngWeight)
     if ($ngGot | Where-Object { $_ -like "EXCEPTION*" }) { Write-Host ("FAIL  " + (($ngGot | Where-Object { $_ -like "EXCEPTION*" }) -join ' ')); $failed++ }
-    if ($ngGot[0] -notlike "*passes=6*") { Write-Host "FAIL  the sky shader has not 6 passes"; $failed++ }
+    if ($ngGot[0] -notlike "*passes=7*") { Write-Host "FAIL  the sky shader has not 7 passes"; $failed++ }
     function NgParse($row, [int]$at) { $qq = $row.Split(' '); return [double[]]@([double]::Parse($qq[$at], $inv), [double]::Parse($qq[$at + 1], $inv), [double]::Parse($qq[$at + 2], $inv)) }
     function NgRel($a, $b) { $w = 0.0; foreach ($kk in 0..2) { $w = [Math]::Max($w, [Math]::Abs($a[$kk] - $b[$kk]) / [Math]::Max(2e-3, [Math]::Abs($b[$kk]))) }; return $w }
     $nightRows = @($ngGot | Where-Object { $_ -like "night *" }); $floorRows = @($ngGot | Where-Object { $_ -like "floor *" }); $modelRows = @($ngGot | Where-Object { $_ -like "model *" })
@@ -280,7 +280,7 @@ else {
     $ssGot = Get-Content $ssOut
     Write-Host ("Cinematic's sky (pass 0 graded, pass 5 the night base): {0}; the grade w {1} Yref {2:F4} R {3:F4} purple {4}; base share {5}" -f $ssGot[0], $ssV.W, $ssV.Yref, $ssV.R, $ssV.Tint, $ssShare)
     if ($ssGot | Where-Object { $_ -like "EXCEPTION*" }) { Write-Host ("FAIL  " + (($ssGot | Where-Object { $_ -like "EXCEPTION*" }) -join ' ')); $failed++ }
-    if ($ssGot[0] -notlike "*passes=6*") { Write-Host "FAIL  the sky shader has not 6 passes"; $failed++ }
+    if ($ssGot[0] -notlike "*passes=7*") { Write-Host "FAIL  the sky shader has not 7 passes"; $failed++ }
     function SsRel($a, $b) { $w = 0.0; foreach ($kk in 0..2) { $w = [Math]::Max($w, [Math]::Abs($a[$kk] - $b[$kk]) / [Math]::Max(2e-3, [Math]::Abs($b[$kk]))) }; return $w }
     $rows = @{}; foreach ($kind in 'graded', 'off', 'base', 'floor', 'dome') { $rows[$kind] = @($ssGot | Where-Object { $_ -like "$kind *" }) }
     $worst = @{ graded = 0.0; off = 0.0; base = 0.0; floor = 0.0; dome = 0.0 }; $negative = 0; $domeMost = 0.0

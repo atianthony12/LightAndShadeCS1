@@ -16,7 +16,12 @@
 // (_RLDepthUnjitter.xy, uv), so a soft particle's fade compares like with like: raw depth is affine
 // in the screen on a plane, so the four texels' bilinear is exact there; where they are not one
 // surface (their eye depths more than 2% apart) the nearest of them. Passes 4 and 5: that copy into
-// the depth buffer for the queue's depth test, and the camera's own depth back after it.
+// the depth buffer for the queue's depth test, and the camera's own depth back after it. Pass 6: the
+// jittered depth copied (OpenGL). Passes 7-9 (2026-12-13, "SMAA + Temporal"): SMAA 1x on the frame before
+// the solver -- Jimenez et al.'s SMAA 2.8 (Smaa.cginc, MIT) through SmaaUnity.cginc: the edges, the
+// blending weights, the blend; the solver then takes SMAA's picture as its frame. And the solver's filter
+// (_RLTaaFilters.x; 0 = PPv1's read, as before): the history read by Catmull-Rom from 5 bilinear taps
+// (Jimenez 2016, Karis 2014) -- the box and the blend unchanged. Nothing that is not finite is kept.
 Shader "RealLight/Taa"
 {
     Properties
@@ -51,6 +56,10 @@ Shader "RealLight/Taa"
     float4 _RLTaaOwn;
     float4 _RLTaaOwnPrev;
     float4x4 _RLTaaReproject;
+
+    // The solver's filter (TaaEffect.Filters): x > 0.5 the history read by Catmull-Rom. 0: PPv1's bilinear read, bit
+    // for bit. (A 3 x 3 Gaussian rebuild of the frame was tried too, 2026-12-13: softer when still at every width.)
+    float4 _RLTaaFilters;
 
     struct Attributes
     {
@@ -150,6 +159,49 @@ Shader "RealLight/Taa"
         return uv - uvp;
     }
 
+    // A value that is not finite read as 0, by its bits (the integer mask: OpenGL's mix() keeps a NaN through a select).
+    float4 TaaFinite(float4 v)
+    {
+        uint4 bits = asuint(v);
+        uint4 keep = min(0x7F800000u - (bits & 0x7F800000u), 1u) * 0xFFFFFFFFu;
+        return asfloat(bits & keep);
+    }
+
+    float4 HistoryTap(float2 uv)
+    {
+        float2 k = _MainTex_TexelSize.xy;
+        return TaaFinite(tex2Dlod(_HistoryTex, float4(clamp(uv, 0.5 * k, 1.0 - 0.5 * k), 0.0, 0.0)));
+    }
+
+    // The history at uv by Catmull-Rom: its 4 x 4 texels as 5 bilinear taps (the corners' small weights left out, the sum
+    // renormalised). Bilinear re-blurs the history every frame the camera moves; still, both read the texel itself.
+    // Catmull-Rom overshoots: nothing below 0 kept (the box clip then holds it to this frame's neighbourhood).
+    float4 HistoryCatmullRom(float2 uv)
+    {
+        float2 size = _MainTex_TexelSize.zw;
+        float2 k = _MainTex_TexelSize.xy;
+        float2 pos = uv * size;
+        float2 t1 = floor(pos - 0.5) + 0.5;
+        float2 f = pos - t1;
+        float2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+        float2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+        float2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+        float2 w3 = f * f * (-0.5 + 0.5 * f);
+        float2 w12 = w1 + w2;
+        float2 t0 = (t1 - 1.0) * k;
+        float2 t3 = (t1 + 2.0) * k;
+        float2 t12 = (t1 + w2 / max(w12, 1e-6)) * k;
+
+        float a = w12.x * w0.y, b = w0.x * w12.y, c = w12.x * w12.y, d = w3.x * w12.y, e = w12.x * w3.y;
+        float4 sum = HistoryTap(float2(t12.x, t0.y)) * a
+                   + HistoryTap(float2(t0.x, t12.y)) * b
+                   + HistoryTap(t12) * c
+                   + HistoryTap(float2(t3.x, t12.y)) * d
+                   + HistoryTap(float2(t12.x, t3.y)) * e;
+        float4 h = sum / max(a + b + c + d + e, 1e-6);
+        return float4(max(h.rgb, 0.0), saturate(h.a));
+    }
+
     OutputSolver FragSolver(VaryingsSolver input)
     {
         // (w: the bench's check without the motion vectors.)
@@ -180,6 +232,9 @@ Shader "RealLight/Taa"
         color = FastToneMap(color);
 
         float4 history = tex2D(_HistoryTex, input.uv.zw - motion);
+        UNITY_BRANCH
+        if (_RLTaaFilters.x > 0.5)
+            history = HistoryCatmullRom(input.uv.zw - motion);
 
         float2 luma = float2(Luminance(average.rgb), Luminance(color.rgb));
         float nudge = 4.0 * abs(luma.x - luma.y);
@@ -187,6 +242,7 @@ Shader "RealLight/Taa"
         float4 maximum = max(topLeft, bottomRight) + nudge;
 
         history = FastToneMap(history);
+
         history = ClipToAABB(history, history.a, minimum.xyz, maximum.xyz);
 
         // The pixel's motion, kept in the history's alpha.
@@ -195,6 +251,9 @@ Shader "RealLight/Taa"
         float weight = clamp(lerp(_FinalBlendParameters.x, _FinalBlendParameters.y, length(motion) * _FinalBlendParameters.z),
                              _FinalBlendParameters.y, _FinalBlendParameters.x);
         color = FastToneUnmap(lerp(color, history, weight));
+        // Nothing that is not finite goes out or back into the history (a NaN from anywhere in the game stayed in it for
+        // good before 0.1.3, and Catmull-Rom's wider reads would spread it); the identity on every finite value.
+        color = TaaFinite(color);
 
         OutputSolver output;
         output.destination = color;
@@ -392,6 +451,39 @@ Shader "RealLight/Taa"
             #pragma target 3.5
             #pragma vertex VertDefault
             #pragma fragment FragCopyDepth
+            ENDCG
+        }
+
+        // 7: SMAA's edges (SmaaUnity.cginc).
+        Pass
+        {
+            CGPROGRAM
+            #pragma target 3.5
+            #pragma vertex VertSmaaEdges
+            #pragma fragment FragSmaaEdges
+            #include "SmaaUnity.cginc"
+            ENDCG
+        }
+
+        // 8: SMAA's blending weights.
+        Pass
+        {
+            CGPROGRAM
+            #pragma target 3.5
+            #pragma vertex VertSmaaWeights
+            #pragma fragment FragSmaaWeights
+            #include "SmaaUnity.cginc"
+            ENDCG
+        }
+
+        // 9: SMAA's blend of the frame.
+        Pass
+        {
+            CGPROGRAM
+            #pragma target 3.5
+            #pragma vertex VertSmaaBlend
+            #pragma fragment FragSmaaBlend
+            #include "SmaaUnity.cginc"
             ENDCG
         }
     }

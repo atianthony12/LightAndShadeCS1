@@ -84,7 +84,8 @@
   <String key="PictureSaturation.Label">Color intensity</String>
   <String key="PictureWarmth.Label">Warmth (- cold, + warm)</String>
   <String key="AntialiasingMode.Label">Anti-aliasing</String>
-  <String key="AntialiasingMode.Temporal">Temporal (best)</String>
+  <String key="AntialiasingMode.SmaaTemporal">SMAA + Temporal</String>
+  <String key="AntialiasingMode.Temporal">Temporal (sharper)</String>
   <String key="AntialiasingMode.Game">Game's own</String>
   <String key="AntialiasingMode.Off">Off</String>
   <String key="AntialiasingMotion.Label">Clearer in motion</String>
@@ -234,6 +235,8 @@
   <!-- ==================== Panel: Atmosphere ==================== -->
 
   <String key="TakeSky.Label">Sky override</String>
+  <String key="CubemapSky.Label">Cubemap sky</String>
+  <String key="CubemapSky.Warning">Cubemaps make the visuals worse. For clouds in the distance, use Volumetric Weather's distant clouds instead.</String>
   <String key="OneAtmosphere.Label">Bruneton precomputed sky</String>
   <String key="AtmosphereTwilight.Label">Scattering to -12° (twilight)</String>
   <String key="TwilightBrightness.Label">Twilight radiance scale</String>
@@ -247,6 +250,7 @@
   <String key="SunGlare.Label">Sun glare (PSF + ghosts)</String>
   <String key="SunRays.Label">Diffraction spikes</String>
   <String key="SunFlare.Label">Lens ghosts</String>
+  <String key="SunShafts.Label">Sun shafts (radial blur)</String>
 
   <String key="Group.Moon">Moon</String>
 
@@ -448,16 +452,17 @@
   <String key="ReliefOwnTo.Label">Relief gate: own normal tilt where that is complete (0 to 1)</String>
   <String key="ReliefLitGate.Label">Relief gate: how much a lit area (illumination map) turns the relief off (0 to 1)</String>
   <String key="ReliefDebug.Label">Relief gate debug: magenta where the gates took the relief away</String>
+  <String key="TaaFilters.Label">TAA: Catmull-Rom history</String>
   <String key="NightSky.Label">Violet night sky level (no row, no look sets it; 1 = Cinematic's, 0 = off)</String>
   <String key="LightStyle.Label">Cinematic: spot wall wash + Light Maker style (no row: set by the look; 1 = Cinematic's, 0 = off)</String>
   <String key="BlueHour.Label">Cinematic: blue-hour grade from 0 to -6 deg sun elevation, gone by -12 (no row: set by the look; 1 = Cinematic's, 0 = off)</String>
   <String key="SkyStyle.Label">Cinematic: twilight contrast curve, purple light, navy night sky (no row: set by the look; 1 = Cinematic's, 0 = off)</String>
-  <String key="SunShafts.Label">Cinematic: radial-blur light shafts (no row: set by the look; 1 = Cinematic's, 0 = off)</String>
   <String key="PanelOpenGroups.Label">Expanded panel groups, comma-separated</String>
   <String key="RealGlassProfileSet.Label">RG profile applied</String>
   <String key="WeatherProfileSet.Label">VW profile applied</String>
   <String key="WeatherProfileOf012.Label">VW profile of 0.1.2 applied</String>
   <String key="NaturalOf012.Label">Natural of 0.1.2 applied</String>
+  <String key="NaturalOf013.Label">Natural of 0.1.3 applied</String>
   <!-- What the reset icons put back: the look / quality tier last picked or matched. -->
   <String key="LookBase.Label">Reset target: look</String>
   <String key="PerformanceBase.Label">Reset target: quality tier</String>

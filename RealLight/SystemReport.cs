@@ -29,7 +29,7 @@ namespace RealLight
                 // Every switch that can replace what is drawn, whatever the logging level.
                 Log.Msg("features: RealLight=" + On(Settings.LightEnabled, Settings.Defaults.LightEnabled) +
                         " | shade=" + On(Settings.TakeFill, Settings.Defaults.TakeFill) +
-                        " sky=" + On(Settings.TakeSky, Settings.Defaults.TakeSky) +
+                        " sky=" + On(Settings.TakeSky, Settings.Defaults.TakeSky) + " cubemap=" + On(Settings.CubemapSky, Settings.Defaults.CubemapSky) +
                         " at sunset=" + On(Settings.SkyAtSunset, Settings.Defaults.SkyAtSunset) +
                         " one atmosphere=" + On(Settings.OneAtmosphere, Settings.Defaults.OneAtmosphere) +
                         " its twilight=" + On(Settings.AtmosphereTwilight, Settings.Defaults.AtmosphereTwilight) +
@@ -81,7 +81,7 @@ namespace RealLight
                         " city glow dome " + Percent(Settings.CityDomeBrightness, Settings.Defaults.CityDomeBrightness) +
                         " spread " + Percent(Settings.CityDomeSpread, Settings.Defaults.CityDomeSpread) +
                         " sun shafts " + (Settings.SunShafts != null && Settings.SunShafts.value > 0f
-                            ? Percent(Settings.SunShafts, Settings.Defaults.SunShafts) + " (the Cinematic look's light shafts, no row)"
+                            ? Percent(Settings.SunShafts, Settings.Defaults.SunShafts) + " (Sky tab, Sun shafts)"
                             : "off") +
                         " light style " + (Settings.LightStyle != null && Settings.LightStyle.value > 0f
                             ? Percent(Settings.LightStyle, Settings.Defaults.LightStyle) + " (the Cinematic look's way with lights, no row)"

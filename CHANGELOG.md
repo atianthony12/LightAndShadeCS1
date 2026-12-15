@@ -3,6 +3,105 @@
 All notable changes to Light and Shade. The version is `Mod.Version` in `RealLight/Mod.cs`, shown after
 the mod's name in the game.
 
+## 0.1.3 (alpha) — 2026-12-15
+
+### Spanish, French and Chinese
+
+- The mod now speaks Spanish, French and Simplified Chinese, as Real Glass and Volumetric Weather do: it follows the
+  game's language, or the one picked under "Show this mod in" on its options page. Made with AI: corrections from native
+  speakers are welcome. The in-game panel keeps its technical terms (TAA, SMAA, GTAO, PCSS...).
+
+### Mac: no crash when loading a city
+
+- Loading a city on a Mac crashed the game: the load's timing (the memory reading at its start) called a Windows-only
+  function (macOS has another of the same name). That reading now runs on Windows only, as its once-a-second sampler already
+  did; the Allocation probe row says it is Windows only too. Found and fixed by
+  [thedevdavid](https://github.com/thedevdavid) ([LightAndShadeCS1#1](https://github.com/atianthony12/LightAndShadeCS1/pull/1)), thank you.
+
+### Anti-aliasing: SMAA + Temporal, the new default
+
+- **Anti-aliasing** (Quick settings) has a new mode, **SMAA + Temporal**, now the default: SMAA (Jimenez et al.'s
+  subpixel morphological anti-aliasing) smooths each frame's edges before the temporal anti-aliasing averages them. It
+  helps most where the temporal one cannot: moving cars, citizens and trains (about 13% less error on their edges in the
+  test), what the camera has just uncovered, and fast turns; the fine dotted noise of soft shadows is calmer too. The
+  still picture is a little softer than with **Temporal (sharper)** alone (its edges about 30% further from the true
+  ones, still half as far as with no anti-aliasing), so Temporal stays in the list for anyone who prefers it.
+- About 0.1 ms a frame at 1080p and 0.4 ms at 4K (measured on the author's graphics card). Light and Shade's own SMAA,
+  not the game's: the game's is an older, smaller filter sized from the screen, wrong with Dynamic Resolution or Lumina.
+- **Temporal** now reads its history more sharply (Catmull-Rom): moving edges about 4% sharper, the still picture
+  exactly as before. A single broken pixel (not a number) from any shader can no longer stay in the history for good.
+- A player on Natural or Cinematic who changed nothing gets SMAA + Temporal once at the update; anyone with their own
+  settings or profile keeps theirs (pick the look again, or the mode, to get it).
+
+### Cinematic: Natural's light with its own style
+
+- **Cinematic** now starts from Natural's light: the same sun, shade, materials, shadows, tone, glare and sun shafts, so
+  whatever Natural gets from now on, Cinematic gets too. What makes it Cinematic stays: the haze over the distance, the
+  city as a silhouette at sunset, the violet blue hour and night light, its twilight sky with the purple light and the
+  navy night, the city's glow dome, and its way with lights.
+- Its day was high-key until now (a weaker sun and a much brighter, less blue shade): it now has Natural's contrast
+  between sun and shade. Its sunset's light was re-sized for that shade, so the city at sunset stays as dark as before
+  under a clear sky (a little brighter under cloud).
+- A player on Cinematic who changed nothing gets the new one once at the update; anyone with their own settings or
+  profile keeps theirs.
+
+### Faster shade by pixel, the same picture
+
+- **Shade by pixel** (the shade, bounce and city shadows worked out per pixel, on at Medium and above) does about
+  half the graphics card work it did by day and a little less at night, for the same picture: on a 4K screen about 7 ms
+  less a frame by day and about 1 ms less at night, measured in a city with the graphics card as the limit. Two
+  pieces of work were done and then thrown away: the sun on the faces the screen cannot show, and the shade of samples
+  too far away to hide anything. At most 0.07% of a pixel's brightness changes, on a few hundred pixels of a 4K screen.
+- **At night**, the work that keeps clouds and smoke over the sky in step with the color LUT (four full-screen
+  passes) now stops once Light and Shade's sky is no longer drawn: nothing uses it then. About 1 ms less a frame at night
+  on a 4K screen, and the same picture.
+- **The sky's two small cube pictures** (the one reflections read and the one that carries the sky's light) are now
+  drawn straight into their textures on Windows and Linux, instead of by two hidden cameras. Each camera cost the
+  processor 0.3 to 0.6 ms a frame at a light view and 1.0 to 1.3 ms over a city, because a camera looks through the
+  whole city for things to draw even when it is told to draw none. The pictures are the same to within 1/1000
+  (compared face by face in the Unity editor, on Direct3D 11 and OpenGL). On a Mac running Metal the cameras stay.
+
+### Map edge and info views
+
+- **Map edge fade distance** (Atmosphere tab) now goes down to 0 km, for cities built to the map's very edge: the map is then
+  drawn right up to its edge and only what lies past it fades into the distance. The default stays 0.25 km.
+- **Info views**: Light and Shade still hands the picture to the game in an info view; it now does it in one step each
+  way (before, the light went first and the rest up to a quarter second later).
+
+### Contact shadows of thin things
+
+- **Screen-space contact shadows**: a thin thing such as a tram wire pole or a tree trunk casts much less of a second,
+  thicker and blurrier shadow beside its own, from about 50 m away and further. The contact shadows took every surface to be 0.5% of its distance deep
+  (1.5 m at 300 m, several times a pole), so a pole stood in for a wall reaching away from the camera, and that wall
+  cast a shadow. Now at most 0.25 m deep, or two pixels' worth where a pixel is wider. Shadows falsely cast into the
+  light are halved on the test scenes; the shadows the contact shadows give back next to things are unchanged.
+
+- **With the game's anti-aliasing or none** (Quick settings), the grain along soft shadow edges, at the end of contact
+  shadows, in the air's light shafts and in the lamps' spots now stays still instead of changing every frame: Light
+  and Shade's own anti-aliasing is what smooths it, and without it the edges shimmered. With Light and Shade's
+  anti-aliasing (the default) nothing changes.
+
+### A cubemap sky, for skybox mods
+
+- **Cubemap sky**, a new switch on the Atmosphere tab after Sky override: the sky is a cubemap mod's
+  (Dynamic Cubemaps, Cubemap Replacer) instead of Light and Shade's. Its tooltip says what to know first: cubemaps make
+  the visuals worse, and Volumetric Weather's distant clouds are the better way to get clouds in the distance.
+  Light and Shade draws the cubemap on the sky itself, as the game's classic fog would, without that fog's gray over the
+  city. Real Glass's water reflects the cubemap, so the sea matches the sky shown. Light and Shade's sun stays in the sky
+  as a plain disc, behind the clouds, without its glow and rays (a cubemap may be cloudy). The light, the shade and the
+  haze stay Light and Shade's, worked out from its own sky, so they may not match the cubemap's, and a cubemap with a
+  sun painted in it shows two. No look or profile changes it. Off by default.
+
+### Sun shafts
+
+- New row on the Atmosphere tab, **Sun shafts (radial blur)**, after Lens ghosts: the sun's light streaming through what
+  hides it (trees, the edges of buildings, gaps in the clouds), drawn round the sun while it is in the picture. 50% by
+  default (Natural and Cinematic); up to 200%. It needs **Sun glare** on. A player on Natural or Cinematic who changed
+  nothing gets 50% once at the update; anyone with their own settings or profile keeps theirs.
+- They no longer flicker with the temporal anti-aliasing (the reason they were held back): the sky seen round the sun
+  is kept over the frames before, turned with the camera.
+- They now come through the gaps of a tree even with the sun's disc itself hidden behind a leaf or a trunk.
+
 ## 0.1.2 (alpha) — 2026-12-10
 
 ### Natural is the author's look, and a look sets every light setting

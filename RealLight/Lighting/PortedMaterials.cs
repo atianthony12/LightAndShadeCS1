@@ -74,6 +74,9 @@ namespace RealLight.Lighting
         private readonly List<Swapped>[] _swapped = new List<Swapped>[Parts];
         private readonly bool[] _attached = new bool[Parts];
         private readonly HashSet<Material> _seen = new HashSet<Material>();
+        // Each shader's name read once (2026-12-12): Shader.name makes a new string at every call, and a part's scan asked it
+        // twice for each of up to ~5000 materials at every swap -- an info view swaps everything back and again.
+        private readonly Dictionary<Shader, string> _names = new Dictionary<Shader, string>();
         private Dictionary<string, Shader> _shaders;
         private AssetBundle _bundle;
         private bool _failed;
@@ -306,23 +309,43 @@ namespace RealLight.Lighting
             }
         }
 
+        private string NameOf(Shader shader)
+        {
+            string name;
+            if (!_names.TryGetValue(shader, out name))
+            {
+                name = shader.name;
+                _names[shader] = name;
+            }
+            return name;
+        }
+
         private void Swap(Part part, Material material)
         {
-            if (material == null || !_seen.Add(material) || material.shader == null)
+            if (material == null || !_seen.Add(material))
                 return;
-            string name = material.shader.name;
-            if (Belongs(part, name))
-                Move(part, material);
+            Shader own = material.shader;
+            if (own == null)
+                return;
+            if (Belongs(part, NameOf(own)))
+                Move(part, material, own);
         }
 
         private void Move(Part part, Material material)
         {
+            Shader own = material.shader;
+            if (own != null)
+                Move(part, material, own);
+        }
+
+        private void Move(Part part, Material material, Shader own)
+        {
             Shader shader;
-            if (!_shaders.TryGetValue(material.shader.name, out shader) || material.shader == shader)
+            if (!_shaders.TryGetValue(NameOf(own), out shader) || own == shader)
                 return;
 
             int queue = material.renderQueue;
-            _swapped[(int)part].Add(new Swapped { Material = material, Shader = material.shader, Queue = queue });
+            _swapped[(int)part].Add(new Swapped { Material = material, Shader = own, Queue = queue });
             material.shader = shader;
             material.renderQueue = queue;
         }
@@ -332,6 +355,7 @@ namespace RealLight.Lighting
             if (!_attached[(int)part])
                 return;
 
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             List<Swapped> list = _swapped[(int)part];
             foreach (Swapped s in list)
             {
@@ -340,7 +364,7 @@ namespace RealLight.Lighting
                 s.Material.shader = s.Shader;
                 s.Material.renderQueue = s.Queue;
             }
-            Log.Msg("materials by pixel: " + part + ": " + list.Count + " materials given back to the game's shaders");
+            Log.Msg("materials by pixel: " + part + ": " + list.Count + " materials given back to the game's shaders, in " + watch.ElapsedMilliseconds + " ms");
             list.Clear();
             _attached[(int)part] = false;
         }

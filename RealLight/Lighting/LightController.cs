@@ -83,7 +83,7 @@ namespace RealLight.Lighting
 
         private DaylightTable _table;
         private readonly LightParams _params = new LightParams();
-        private bool _takeSun, _takeFill, _takeSky, _skyAtSunset = true;
+        private bool _takeSun, _takeFill, _takeSky, _cubemapSky, _wantDisc, _skyAtSunset = true;
 
         private string _state;
         private bool _linearIntensity;
@@ -266,8 +266,9 @@ namespace RealLight.Lighting
         // The Quick settings' grade (Lighting/Grade.cs), drawn at the end of the tone pass: it keeps the pass on (by night too,
         // the tone switched off too) while not neutral. And their anti-aliasing switch.
         private double _gradeContrast = 1.0, _gradeGamma = 1.0, _gradeSaturation = 1.0, _gradeWarmth;
-        private int _aaMode = Settings.AaTemporal;
+        private int _aaMode = Settings.Defaults.AntialiasingMode;
         private double _aaMotion;
+        private bool _taaFilters = Settings.Defaults.TaaFilters;
 
         // The Quick settings' sun (Settings.SunIntensity): x the drawn sun's light, with ClearSun's share.
         private double _sunIntensity = 1.0;
@@ -862,6 +863,7 @@ namespace RealLight.Lighting
         private void GiveBackAll()
         {
             _wantOverlay = false;
+            _wantDisc = false;
             _wantAir = false;
             _wantPicture = false;
             _wantSkyLut = false;
@@ -918,7 +920,11 @@ namespace RealLight.Lighting
                 if (_skyLut != null)
                     _skyLut.GiveBack();
                 if (_overlay != null)
+                {
                     _overlay.Detach();
+                    _overlay.DetachDiscOnly();
+                    _overlay.DetachCubemap();
+                }
                 if (_sunGlare != null)
                     _sunGlare.Detach();
                 SunGlarePass.SetWash(0.0, 0.0);
@@ -975,6 +981,7 @@ namespace RealLight.Lighting
                 // The overlays come off and the picture and the LUT's shader go back in Update (a
                 // quarter second); the fog's fields and the shadows now.
                 _wantOverlay = false;
+                _wantDisc = false;
                 _wantAir = false;
                 _wantPicture = false;
                 _wantSkyLut = false;
@@ -1397,6 +1404,9 @@ namespace RealLight.Lighting
             double cover = RealSky.Cover(f.SunElevation, _skyAtSunset, twilight);
             _wantOverlay = sky && weight > 0.0;
             _wantAir = air && weight > 0.0;
+            // The Cubemap sky (2026-12-12, the author: "our sun disappears with cubemaps on"): Light and Shade's sun's disc (no glare)
+            // over the game's or a cubemap mod's sky, on the real sky's weight (the uniforms are set below as for the sky).
+            _wantDisc = _cubemapSky && _overlay != null && weight > 0.0;
 
             // Volumetric Weather's clouds in the sun this sky is drawn for (GameAmbient, CloudLight):
             // the light as it now stands, whoever wrote it last -- read from CloudLight.HoldFrom up and
@@ -1476,9 +1486,11 @@ namespace RealLight.Lighting
             // the LUT off the sky" row went). The clouds over that sky take Light and Shade's picture by day,
             // the sky's curve through the twilight (CloudLight.PictureShare).
             bool offSky = sky && _skyLut != null;
-            _wantSkyLut = offSky;
+            // Under the Cubemap sky held too, with nothing kept off the LUT (the cube is the game's sky, coloured as the game colours
+            // it), for the clouds' coverage it reads: the disc is drawn only through what they leave.
+            _wantSkyLut = offSky || (_wantDisc && _skyLut != null);
             _lutBypass = offSky && _wantOverlay ? weight : 0.0;
-            SkyLut.SetBypass(_lutBypass, CloudLight.PictureShare(f.SunElevation));
+            SkyLut.SetBypass(_lutBypass, offSky ? CloudLight.PictureShare(f.SunElevation) : 0.0);
 
             // The Cinematic look's navy night base (SkyStyle, Sky pass 5): wanted by its share of the sun's height, the sky and the
             // picture Light and Shade's (its knots are solved through the picture), on the game's own skybox in HDR.
@@ -1491,7 +1503,7 @@ namespace RealLight.Lighting
                 NightBaseOverlay.Fits(_mainCamera, out _baseWhyNot);
             _wantNightBase = _baseWhyNot == null && !_failed;
 
-            if (!_wantOverlay && !_wantAir)
+            if (!_wantOverlay && !_wantAir && !_wantDisc)
             {
                 // No real sky drawn: no grade on it.
                 PublishSkyStyle(default(SkyStyle.Values));
@@ -1546,7 +1558,7 @@ namespace RealLight.Lighting
                 style = SkyStyle.Compute(_skyStyle, f.SunElevation, yref, true);
             }
             PublishSkyStyle(style);
-            if (_wantOverlay)
+            if (_wantOverlay || _wantDisc)
                 _overlay.SetDisc(f.Sun, f.SunElevation, _sunDiscSize, _sunDiscBrightness);
             PublishCloudFade(_wantOverlay ? CloudFadeAtSun(game.sunDir) : 0.0);
             UpdateSunGlare(game, f, weight);
@@ -1591,6 +1603,8 @@ namespace RealLight.Lighting
         /// </summary>
         private void UpdateSunGlare(DayNightProperties game, LightFrame f, double weight)
         {
+            // Not under the Cubemap sky (2026-12-12, the author, seeing the plain disc over a cloudy cube: "it actually makes sense,
+            // because some cubemaps are cloudy ... the best solution to stay like this"): the disc alone, no glow, rays or shafts.
             _wantSunGlare = _sunGlareOn && _sunGlare != null && _wantOverlay && !_failed && weight > 0.0;
             double card = SunGlare.ClearCard(f);
             // The wash only while Light and Shade's picture holds the camera (RealLight/Camera shows the sky): with the
@@ -1607,7 +1621,7 @@ namespace RealLight.Lighting
 
             double strength = SunGlare.Strength(discShare, weight, _sunDiscBrightness, Settings.Defaults.SunDiscBrightness);
             _sunGlare.Set(f.Sun, strength, _sunRays, _sunFlare, SkyOverlay.DiscOuter * Math.Max(0.05, _sunDiscSize));
-            // The Cinematic look's: the wide skirt (SkyStyle) and the light shafts (SunShafts), both 0 otherwise.
+            // The Cinematic look's wide skirt (SkyStyle, 0 otherwise) and the sun shafts (SunShafts, their own row since 2026-12-10).
             _sunGlare.SetStyle(_skyStyle * SunGlare.WideAt0, _sunShafts, f.Sun, strength);
             _sunGlareStrength = strength;
         }
@@ -1628,6 +1642,10 @@ namespace RealLight.Lighting
             {
                 if (WaterByRealGlass() && _wantOverlay)
                     _skyLightCube.Hold(opacity);
+                // The Cubemap sky (2026-12-13): the water reflects the cube that is shown, day and night, at full weight (Real Glass
+                // reads the published cube as it is, without its water light: the shown sky x the water's reflectance).
+                else if (WaterByRealGlass() && _cubemapSky && _skyLightCube.CanCopy && _overlay != null && _overlay.CubemapOn)
+                    _skyLightCube.Hold(1.0, true);
                 else
                     _skyLightCube.Release();
             }
@@ -1663,7 +1681,7 @@ namespace RealLight.Lighting
             }
 
             // The LUT keeps off the faded edge as off the sky it fades into.
-            SkyLut.SetEdgeFade(_wantBelow ? _edgeFade : double.NaN);
+            SkyLut.SetEdgeFade(_wantBelow ? Math.Max(_edgeFade, 1.0) : double.NaN); // at 0 km the 1 m the horizon draws too (0 = no fade)
         }
 
         /// <summary>Real Glass's Water tab holds the map's water (<see cref="MapWater.HeldByRealGlass"/>); logged when it changes.</summary>
@@ -1710,17 +1728,43 @@ namespace RealLight.Lighting
                 return;
 
             _state = state;
+            // The overlays, the picture and the ported shaders follow at the next frame's tick, not up to a quarter second
+            // later (2026-12-12, a player: an info view "turns off temporarily then turns back on"): the light went at once, the
+            // rest a few frames after it -- two steps on the screen, each way.
+            _nextStatus = 0f;
             Log.Msg("light: " + state + (state == "on"
                 ? " (sun " + Switch(Scope.Sun, Settings.TakeSun) +
                   (Scope.Sun && (Settings.TakeSun == null || Settings.TakeSun.value) ? ""
                    : Settings.SunCurve == null || Settings.SunCurve.value ? " on the real sun's curve" : " as it is") +
                   ", shade " + Switch(true, Settings.TakeFill) +
-                  ", sky " + Switch(true, Settings.TakeSky) +
+                  ", sky " + (Settings.CubemapSky != null && Settings.CubemapSky.value ? "the game's or a cubemap mod's (Cubemap sky: the game's fog and night sky too)" : Switch(true, Settings.TakeSky)) +
                   ", air " + Switch(Scope.Air, Settings.TakeAir) +
                   ", picture and exposure " + Switch(Scope.Picture, Settings.TakePicture) +
                   ", lighting pass and shadow collector " + Switch(Settings.SunPass == null || Settings.SunPass.value) +
                   "; " + OwnLine() + ")"
                 : state == "off" ? " -- the game's own light and picture are drawn" : " -- the game's own light and picture while it lasts"));
+        }
+
+        // The classic fog's state under the Cubemap sky, logged when it changes (2026-12-12): since 2026-12-13 Light and Shade draws
+        // the cube on the sky itself (SkyOverlay.HoldCubemap) and the classic fog should be off, as the game has it in a day/night city
+        // (FogProperties.OnEnable); on (Render It!'s "Static Fog", another mod), its grey lies over the city again: this line says so.
+        private int _loggedClassicFog = -1;
+
+        private void LogClassicFog(Camera main)
+        {
+            if (!_cubemapSky || main == null)
+            {
+                _loggedClassicFog = -1;
+                return;
+            }
+            FogEffect classic = main.GetComponent<FogEffect>();
+            int now = classic == null ? 2 : classic.enabled ? 1 : 0;
+            if (now == _loggedClassicFog)
+                return;
+            _loggedClassicFog = now;
+            Log.Msg("sky: Cubemap sky -- the game's classic fog (which draws the environment cubemap as the sky) is " +
+                    (now == 2 ? "not on the camera" : now == 1 ? "ON (another mod's or Render It!'s Static Fog: its grey over the city too)" : "off, as wanted (Light and Shade draws the cube on the sky)") +
+                    "; the cubemap now '" + (Shader.GetGlobalTexture("_EnvironmentCubemap") != null ? Shader.GetGlobalTexture("_EnvironmentCubemap").name : "none") + "'");
         }
 
         private static string Switch(bool on)
@@ -1791,6 +1835,9 @@ namespace RealLight.Lighting
 
         private void ReadSettings()
         {
+            // The cubemap sky (2026-12-12) first, as the rows below read it: the real sky off as with Sky override off, the game's fog
+            // and night sky its own.
+            _cubemapSky = Settings.CubemapSky != null && Settings.CubemapSky.value;
             _dirty = false;
 
             // A group this version holds off (Scope) is the game's whatever its switch says. The
@@ -1850,7 +1897,8 @@ namespace RealLight.Lighting
             _gradeGamma = Math.Max(0.5, Math.Min(2.0, Value(Settings.PictureGamma, Settings.Defaults.PictureGamma)));
             _gradeSaturation = Math.Max(0.0, Math.Min(2.0, Value(Settings.PictureSaturation, Settings.Defaults.PictureSaturation)));
             _gradeWarmth = Math.Max(-1.0, Math.Min(1.0, Value(Settings.PictureWarmth, Settings.Defaults.PictureWarmth)));
-            _aaMode = Settings.AntialiasingMode != null ? Settings.AntialiasingMode.value : Settings.AaTemporal;
+            _aaMode = Settings.AntialiasingMode != null ? Settings.AntialiasingMode.value : Settings.Defaults.AntialiasingMode;
+            _taaFilters = Settings.TaaFilters != null ? Settings.TaaFilters.value : Settings.Defaults.TaaFilters;
             _aaMotion = Value(Settings.AntialiasingMotion, Settings.Defaults.AntialiasingMotion);
             _sunIntensity = Math.Max(0.25, Math.Min(2.0, Value(Settings.SunIntensity, Settings.Defaults.SunIntensity)));
             _duskToneRow = Value(Settings.DuskTone, Settings.Defaults.DuskTone);
@@ -1861,7 +1909,7 @@ namespace RealLight.Lighting
             // Cinematic's sky (SkyStyle) takes the blue hour's violet floor out (3-10x too bright against the reference's clear twilight
             // pictures, 2026-11-20); the blue hour's light and tone stay.
             _skyStyle = Math.Max(0.0, Math.Min(1.0, Value(Settings.SkyStyle, Settings.Defaults.SkyStyle)));
-            _sunShafts = Math.Max(0.0, Math.Min(1.0, Value(Settings.SunShafts, Settings.Defaults.SunShafts)));
+            _sunShafts = Math.Max(0.0, Math.Min(SunGlare.ShaftsMost, Value(Settings.SunShafts, Settings.Defaults.SunShafts)));
             _nightSkyBlue = nightSkyRow <= 0.0 && _blueHour > 0.0 && !(_skyStyle > 0.0);
             _nightSkyLevel = _nightSkyBlue ? _blueHour : nightSkyRow;
             _definition = Value(Settings.Definition, Settings.Defaults.Definition);
@@ -1879,7 +1927,8 @@ namespace RealLight.Lighting
             _moonOn = Settings.Moon == null || Settings.Moon.value;
             _moonBrightness = Value(Settings.MoonBrightness, Settings.Defaults.MoonBrightness);
             _moonSize = Value(Settings.MoonSize, Settings.Defaults.MoonSize);
-            _starsOn = Settings.Stars == null || Settings.Stars.value;
+            // Under a cubemap sky the game's night sky shows (a cubemap mod's night cube is its space cube): no stars hiding it.
+            _starsOn = (Settings.Stars == null || Settings.Stars.value) && !_cubemapSky;
             _starBrightness = Value(Settings.StarBrightness, Settings.Defaults.StarBrightness);
             _lightPollution = Value(Settings.LightPollution, Settings.Defaults.LightPollution);
             _starTwinkle = Value(Settings.StarTwinkle, Settings.Defaults.StarTwinkle);
@@ -1899,7 +1948,7 @@ namespace RealLight.Lighting
             _relief = Value(Settings.MaterialRelief, Settings.Defaults.MaterialRelief);
             TakeReliefGates();
             _screenReflections = Value(Settings.MaterialScreenReflections, Settings.Defaults.MaterialScreenReflections);
-            _takeSky =Settings.TakeSky == null || Settings.TakeSky.value;
+            _takeSky = (Settings.TakeSky == null || Settings.TakeSky.value) && !_cubemapSky;
             _skyAtSunset = Settings.SkyAtSunset == null || Settings.SkyAtSunset.value;
             _oneAtmosphere = Settings.OneAtmosphere == null || Settings.OneAtmosphere.value;
             _atmosphereTwilight = Settings.AtmosphereTwilight == null || Settings.AtmosphereTwilight.value;
@@ -1925,6 +1974,8 @@ namespace RealLight.Lighting
             bool renderIt = OtherMods.RenderItOn;
             _ownLight = Independence.Owned(Chosen(Settings.RenderItLight), renderIt);
             _ownShadows = Independence.Owned(Chosen(Settings.RenderItShadows), renderIt);
+            // Under the Cubemap sky the fog rows stay Light and Shade's, the classic fog off as the game has it (since 2026-12-13: the
+            // cube is drawn on the sky by SkyOverlay.HoldCubemap).
             _ownFog = Independence.Owned(Chosen(Settings.RenderItFog), renderIt);
             _ownTextures = Independence.Owned(Chosen(Settings.RenderItTextures), renderIt);
             _ownAa = Independence.Owned(Chosen(Settings.RenderItAntialiasing), renderIt);
@@ -2043,7 +2094,7 @@ namespace RealLight.Lighting
             {
                 if (_wantCity)
                 {
-                    Shader.SetGlobalFloat(IdFrame, Time.frameCount & 63);
+                    Shader.SetGlobalFloat(IdFrame, LightPasses.Frame(_taa != null && _taa.Attached));
                     _city.Tick(_citySunDir, _citySunUp, _cityWantSky, _cityShafts, _cityWantShadows, _cityStrength, _cityPublish);
                 }
                 else
@@ -2064,7 +2115,7 @@ namespace RealLight.Lighting
             if (_camera != null && !_failed)
                 _camera.KeepOn();
             if (_passes != null && _passes.Held)
-                _passes.Tick();
+                _passes.Tick(_taa != null && _taa.Attached);
             if (_lens != null && _lens.Attached)
                 _lens.Frame(Time.deltaTime);
             TickAtmosphere();
@@ -2078,7 +2129,7 @@ namespace RealLight.Lighting
                 {
                     _gameFog.HoldAgain();
                     if (OtherMods.LuminaOn)
-                        _lumina.HoldLate(_mainCamera != null ? _mainCamera : GameCamera.Get());
+                        _lumina.HoldLate(_mainCamera != null ? _mainCamera : GameCamera.Get(), !_cubemapSky);
                     else
                         _lumina.GiveBackLate();
                 }
@@ -2148,8 +2199,18 @@ namespace RealLight.Lighting
                 {
                     if (_wantOverlay && !_failed)
                         _overlay.Attach(main);
+                    else if (_wantDisc && !_failed && _skyLut != null && _skyLut.CoversOn(main))
+                        _overlay.AttachDiscOnly(main);
                     else
+                    {
                         _overlay.Detach();
+                        _overlay.DetachDiscOnly();
+                    }
+
+                    // The Cubemap sky: the cube on the sky alone, day and night, while the light is on (the classic fog off: 2026-12-13).
+                    bool cubeSky = _cubemapSky && !_failed && _state == "on" && (Settings.LightEnabled == null || Settings.LightEnabled.value);
+                    _overlay.HoldCubemap(cubeSky ? main : null, Singleton<RenderManager>.exists && Singleton<RenderManager>.instance.m_properties != null
+                        ? Singleton<RenderManager>.instance.m_properties.m_fogHeight : 5000f);
                 }
 
                 // The Cinematic look's navy night base right after the real sky at the same event (it keeps itself after it, the
@@ -2187,6 +2248,7 @@ namespace RealLight.Lighting
                 // the anti-aliasing after the air, before the tone (each keeps its place).
                 bool lightOn = (Settings.LightEnabled == null || Settings.LightEnabled.value) && !_failed;
                 _stack.Hold(main, _ownAa && lightOn, _ownEffects && lightOn);
+                LogClassicFog(main);
 
                 // The Post-FX tab's two rows (2026-12-09): read on every tick, applied again when they move (at most twice a second).
                 if (_ownTextures && lightOn)
@@ -2207,11 +2269,13 @@ namespace RealLight.Lighting
                 {
                     // The Quick settings' anti-aliasing: ours (the game's SMAA held off by it), the game's own, or none (the
                     // SMAA held off with ours detached). One holder of the SMAA at a time: the other lets go first.
-                    if (_ownAa && lightOn && _aaMode == Settings.AaTemporal)
+                    if (_ownAa && lightOn && Settings.AaIsTemporal(_aaMode))
                     {
                         _taa.GiveBackGame();
                         _taa.Sharpen(_sharpen, _sharpenStrength);
                         _taa.Motion(_aaMotion);
+                        _taa.Smaa(_aaMode == Settings.AaSmaaTemporal);
+                        _taa.Filters(_taaFilters);
                         _taa.Attach(main);
                     }
                     else
@@ -2291,7 +2355,7 @@ namespace RealLight.Lighting
                 if (_skyLut != null)
                 {
                     if (_wantSkyLut && !_failed)
-                        _skyLut.Hold(main);
+                        _skyLut.Hold(main, _wantOverlay || _wantDisc);
                     else
                         _skyLut.GiveBack();
                 }
@@ -2548,7 +2612,7 @@ namespace RealLight.Lighting
                    ", shadows " + (_shadows.Taken ? "held" : "not held") +
                    ", fog " + (_gameFog.OwnRows ? "held" : "not held") +
                    ", textures " + (_textures.Held ? _textures.Count + " held" : "not held") +
-                   ", anti-aliasing " + (_taa == null ? "no shader" : _taa.Attached ? "Light and Shade's on " + _taa.Where + ", " + _taa.SharpenLine : _aaMode == Settings.AaOff ? "none (Quick settings)" : _aaMode == Settings.AaGame ? "the game's (Quick settings)" : "not Light and Shade's") +
+                   ", anti-aliasing " + (_taa == null ? "no shader" : _taa.Attached ? "Light and Shade's on " + _taa.Where + ", " + _taa.SmaaLine + ", " + _taa.SharpenLine : _aaMode == Settings.AaOff ? "none (Quick settings)" : _aaMode == Settings.AaGame ? "the game's (Quick settings)" : "not Light and Shade's") +
                    ", camera work " + (_lens != null && _lens.Attached ? _lens.Line : "none") +
                    (_lensHost != null && _lensHost.Attached ? ", lens " + _lensShape.Describe() : "") +
                    (_starsShare > 0.0 || _dirtShare > 0.0 ? ", glare stars " + (_starsShare * 100.0).ToString("F0") + "% (" + _blades + " blades), dirt " + (_dirtShare * 100.0).ToString("F0") + "%" : "") +
@@ -2905,7 +2969,7 @@ namespace RealLight.Lighting
                 line.Append(", its stars' cube x").Append(skybox.GetFloat("_OuterSpaceIntensity").ToString("F3"));
             line.Append("; the city's glow dome ").Append(DomeLine());
             line.Append("; the sun's glare: a wide skirt ").Append((_skyStyle * SunGlare.WideAt0).ToString("F3")).Append(" of the headroom at it, e-fold ")
-                .Append(SunGlare.WideScale.ToString("F2")).Append(" H; light shafts ").Append((_sunShafts * 100.0).ToString("F0")).Append("% (")
+                .Append(SunGlare.WideScale.ToString("F2")).Append(" H; sun shafts ").Append((_sunShafts * 100.0).ToString("F0")).Append("% (")
                 .Append(_sunGlare != null && _sunGlare.ShaftsBuilt ? "in the glare's buffer" : "not built").Append(_wantSunGlare ? ", the glare at strength " + _sunGlareStrength.ToString("F2") : ", the glare not drawn").Append(")");
             return line.ToString();
         }

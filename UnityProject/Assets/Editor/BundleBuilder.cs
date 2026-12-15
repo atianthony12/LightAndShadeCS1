@@ -29,6 +29,7 @@ public static class BundleBuilder
         "Assets/RealLight/Horizon.shader",
         "Assets/RealLight/SkyCover.shader",
         "Assets/RealLight/SkyLightCube.shader",
+        "Assets/RealLight/CubeCopy.shader",
         "Assets/RealLight/Surface.shader",
         "Assets/RealLight/SunLight.shader",
         "Assets/RealLight/SunShadows.shader",

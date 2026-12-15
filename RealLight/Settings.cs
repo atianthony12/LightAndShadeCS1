@@ -84,6 +84,9 @@ namespace RealLight
         /// </summary>
         public static BoolSetting NaturalOf012 { get; private set; }
 
+        /// <summary>A file from 0.1.3 or later (Natural with the sun shafts at 50%; Cinematic on Natural's base, 2026-12-12). No row.</summary>
+        public static BoolSetting NaturalOf013 { get; private set; }
+
 
         /// <summary>
         /// The picked profile (UI/Profiles.cs, 0.1.2, the author: "it should behave how profiles behave in VW/RealGlass"):
@@ -363,9 +366,10 @@ namespace RealLight
         public static FloatSetting SkyStyle { get; private set; }
 
         /// <summary>
-        /// 0..1: Cinematic's light shafts (2026-11-20, Lighting/SunGlare.cs, the sun's glare pass), a look the Cinematic look alone
-        /// carries (no row shows it): the sun's light streaming through what hides it (trees, buildings, the clouds' gaps),
-        /// a radial blur toward the sun (Mitchell 2007). Only with the Sun glare row on, never at night. 0 = none.
+        /// 0..2: the sun shafts (2026-11-20 for the Cinematic look, held; the Sky tab's row since 2026-12-10, Lighting/SunGlare.cs,
+        /// the sun's glare pass): the sun's light streaming through what hides it (trees, buildings, the clouds' gaps), a radial
+        /// blur toward the sun (Mitchell 2007), its mask kept over the renders. Only with the Sun glare row on and the sun in
+        /// the frame, never at night. 0 = none; 1 = picture 4's fit.
         /// </summary>
         public static FloatSetting SunShafts { get; private set; }
 
@@ -503,6 +507,18 @@ namespace RealLight
         /// game's own sky (twilight, night, the fog's colour) with real air under it.
         /// </summary>
         public static BoolSetting TakeSky { get; private set; }
+
+        /// <summary>
+        /// The sky is the game's or a cubemap mod's (2026-12-12, a player with Dynamic Cubemaps; the author: "allow users to fallback to
+        /// cubemaps"): the real sky off as with <see cref="TakeSky"/> off, AND the environment cubemap drawn on the sky alone by the Sky
+        /// shader's pass 6 (SkyOverlay.HoldCubemap: what the game's classic fog Custom/PostProcess/Fog draws there, the one shader that
+        /// shows a cubemap as the sky; the classic fog itself stays off since 2026-12-13, the author: "the game's fog looks awful"), AND
+        /// Real Glass's water handed that cube (SkyLightCube + RealLight/CubeCopy; the author: "the sea becomes instantly too dark"), AND no stars of
+        /// Light and Shade's, AND its sun's disc drawn over it (no glare: a cube may be cloudy). The light, the shade and the air stay
+        /// Light and Shade's. Only on the Atmosphere tab, with a tooltip (2026-12-13; "(not recommended)" left the label 2026-12-15). No look or profile holds it
+        /// (MyPresets.Covers): picking Natural leaves it as it is.
+        /// </summary>
+        public static BoolSetting CubemapSky { get; private set; }
 
         /// <summary>The sky from one atmosphere: Bruneton's precomputed scattering (Lighting/Atmosphere*.cs), off: Hosek-Wilkie's colour at the CIE clear sky's brightness.</summary>
         public static BoolSetting OneAtmosphere { get; private set; }
@@ -676,11 +692,24 @@ namespace RealLight
         /// value: <see cref="AaTemporal"/> Light and Shade's (Lighting/TemporalAA.cs, the game's SMAA held off), <see cref="AaGame"/>
         /// the game's own (its SMAA as its options set it), <see cref="AaOff"/> none (the SMAA held off too). Render It!'s
         /// anti-aliasing (RenderItAntialiasing) still wins when chosen. Replaces 12-09's bool "Antialiasing" (SettingsXml reads it:
-        /// false = the game's).
+        /// false = the game's). <see cref="AaSmaaTemporal"/> (2026-12-13, the author: "an option for SMAA+TAA ... that would be the
+        /// default"): Light and Shade's temporal with SMAA 1x on each frame before it (TemporalAA.Smaa); the default since.
         /// </summary>
         public static IntSetting AntialiasingMode { get; private set; }
 
-        public const int AaTemporal = 0, AaGame = 1, AaOff = 2;
+        public const int AaTemporal = 0, AaGame = 1, AaOff = 2, AaSmaaTemporal = 3;
+
+        /// <summary>Either of Light and Shade's temporal modes (SMAA + Temporal, Temporal).</summary>
+        public static bool AaIsTemporal(int mode)
+        {
+            return mode == AaTemporal || mode == AaSmaaTemporal;
+        }
+
+        /// <summary>
+        /// Hidden (no row, 2026-12-13): the temporal solver's filter (TemporalAA.Filters: the history read by Catmull-Rom);
+        /// false = PPv1's bilinear read as before 0.1.3. For the author's live A/B; retire it (SettingsXml.Retired) once judged.
+        /// </summary>
+        public static BoolSetting TaaFilters { get; private set; }
 
         /// <summary>
         /// 0..1: the temporal anti-aliasing's history blend while the picture moves, from Independence.TaaMovingBlend (0.99, 0 =
@@ -1064,8 +1093,8 @@ namespace RealLight
             /// <summary>Off: the sky as before (the Cinematic look sets it, 2026-11-20).</summary>
             public const float SkyStyle = 0f;
 
-            /// <summary>Off: no light shafts (the Cinematic look sets them, 2026-11-20).</summary>
-            public const float SunShafts = 0f;
+            /// <summary>Half (the author, 2026-12-10: "Sun shafts by default should be 50% (incl. the Natural profile)").</summary>
+            public const float SunShafts = 0.5f;
 
             /// <summary>Off: every light as before (the Cinematic look sets it, 2026-11-19).</summary>
             public const float LightStyle = 0f;
@@ -1203,6 +1232,7 @@ namespace RealLight
 
             // ---- Sky ----
             public const bool TakeSky = true;
+            public const bool CubemapSky = false;
 
             /// <summary>Step 11c (the author, 2026-10-25: "Let's go with your recommendation").</summary>
             public const bool OneAtmosphere = true;
@@ -1275,7 +1305,8 @@ namespace RealLight
             public const float PictureGamma = 1f;
             public const float PictureSaturation = 1f;
             public const float PictureWarmth = 0f;
-            public const int AntialiasingMode = AaTemporal;
+            public const int AntialiasingMode = AaSmaaTemporal;
+            public const bool TaaFilters = true;
             public const float AntialiasingMotion = 0f;
             public const float SunIntensity = 1f;
 
@@ -1473,6 +1504,7 @@ namespace RealLight
                 ShadowQuality = new IntSetting("ShadowQuality", Defaults.ShadowQuality);
 
                 TakeSky = new BoolSetting("TakeSky", Defaults.TakeSky);
+                CubemapSky = new BoolSetting("CubemapSky", Defaults.CubemapSky);
                 SkyAtSunset = new BoolSetting("SkyAtSunset", Defaults.SkyAtSunset);
                 OneAtmosphere = new BoolSetting("OneAtmosphere", Defaults.OneAtmosphere);
                 AtmosphereTwilight = new BoolSetting("AtmosphereTwilight", Defaults.AtmosphereTwilight);
@@ -1500,6 +1532,7 @@ namespace RealLight
                 PictureSaturation = new FloatSetting("PictureSaturation", Defaults.PictureSaturation);
                 PictureWarmth = new FloatSetting("PictureWarmth", Defaults.PictureWarmth);
                 AntialiasingMode = new IntSetting("AntialiasingMode", Defaults.AntialiasingMode);
+                TaaFilters = new BoolSetting("TaaFilters", Defaults.TaaFilters);
                 AntialiasingMotion = new FloatSetting("AntialiasingMotion", Defaults.AntialiasingMotion);
                 SunIntensity = new FloatSetting("SunIntensity", Defaults.SunIntensity);
                 Sharpening = new BoolSetting("Sharpening", Defaults.Sharpening);
@@ -1556,6 +1589,7 @@ namespace RealLight
                 WeatherProfileSet = new BoolSetting("WeatherProfileSet", false);
                 WeatherProfileOf012 = new BoolSetting("WeatherProfileOf012", false);
                 NaturalOf012 = new BoolSetting("NaturalOf012", true);
+                NaturalOf013 = new BoolSetting("NaturalOf013", true);
                 Profile = new TextSetting("Profile", Defaults.Profile);
 
                 HudButtonX = new FloatSetting("HudButtonX", Defaults.HudButtonX);

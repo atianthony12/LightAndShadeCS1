@@ -423,3 +423,6 @@ UnityProject/ground-glint-test-output.txt
 UnityProject/prop-instance-test-output.txt
 UnityProject/shadow-jitter-output.txt
 UnityProject/jitter-timing-output.txt
+UnityProject/cube-faces-output.txt
+UnityProject/cubemap-sky-output.txt
+UnityProject/occlusion-depth-output.txt

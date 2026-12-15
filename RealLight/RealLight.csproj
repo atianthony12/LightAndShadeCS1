@@ -44,6 +44,9 @@
     <!-- The Volumetric Weather profile, the same way: the author's VW Default, byte for byte (0.1.0's, back in 0.1.2). -->
     <!-- Every language file, as "Localization.<code>.xml": Localization.cs finds them by name. -->
     <EmbeddedResource Include="Localization\*.xml" LogicalName="Localization.%(Filename)%(Extension)" />
+    <!-- SMAA's two lookup textures as raw texels (tools\make-smaa-textures.ps1; Jimenez et al., MIT): TemporalAA.SmaaTextures. -->
+    <EmbeddedResource Include="Resources\Smaa\SmaaArea.bytes" LogicalName="RealLight.Resources.SmaaArea.bytes" />
+    <EmbeddedResource Include="Resources\Smaa\SmaaSearch.bytes" LogicalName="RealLight.Resources.SmaaSearch.bytes" />
     <!-- The sky shader's bundles from UnityProject (build-bundle.ps1), one per platform: Direct3D 11
          + OpenGL Core for Windows, OpenGL Core for Linux, Metal + OpenGL Core for the Mac.
          ShaderBundle picks one by Application.platform, by these exact LogicalNames. Without the
@@ -116,6 +119,9 @@
     <!-- Named "Real Light" (Addons\Mods\RealLight, RealLight.dll) until 2026-12-05: a copy left there is a second mod the game loads. -->
     <Warning Condition="Exists('$(LOCALAPPDATA)\Colossal Order\Cities_Skylines\Addons\Mods\RealLight\RealLight.dll')"
              Text="Addons\Mods\RealLight still holds the mod under its old name: the game loads both. Move that folder out." />
+    <!-- The published copy (Workshop 3852056941) subscribed: the game loads it AND the one deployed here (2026-12-10). -->
+    <Warning Condition="Exists('$(MSBuildProgramFiles32)\Steam\steamapps\workshop\content\255710\3852056941\LightAndShade.dll')"
+             Text="The Workshop copy of Light and Shade (3852056941) is subscribed: the game loads it AND this one. Unsubscribe it (or exclude it in Skyve: a mod only disabled still has its DLL loaded) before playing this build." />
   </Target>
 
 </Project>

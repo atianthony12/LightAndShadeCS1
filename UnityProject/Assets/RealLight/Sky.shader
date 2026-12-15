@@ -28,6 +28,13 @@
 //
 // Pass 5 is the Cinematic look's navy night base (2026-11-20; RealLight/Lighting/SkyStyle.cs, NightBaseOverlay.cs), from its
 // own command buffer right after the skybox: the game's night glow replaced by a navy sky, the stars kept.
+//
+// Pass 6 is the Cubemap sky (2026-12-13; SkyOverlay.HoldCubemap): what the game's classic fog (Custom/PostProcess/Fog) draws
+// on the SKY, and nowhere else -- the environment cubemap (a cubemap mod's) along the view ray, toward the game's fog colour
+// below its fog height on the far plane (its horizon band) -- so a cubemap mod's sky shows without the classic fog's grey on
+// the city (the author: "the game's fog looks awful, can we at least hide it?"). From the fog's dump: on a sky pixel its
+// amount is 1 and its sky share smoothstep(saturate(y / fog height)) with y the far plane's point under the pixel, the cube
+// sampled with the ray at bias 0.
 Shader "RealLight/Sky"
 {
     CGINCLUDE
@@ -48,6 +55,12 @@ Shader "RealLight/Sky"
     sampler2D _RLCover;
     float _RLCoverOn;
     sampler2D_float _CameraDepthTexture;
+
+    // Pass 6, the Cubemap sky: the game's globals (the classic fog reads the same), and x the game's fog height
+    // (RenderProperties.m_fogHeight, the classic fog's _CameraWS.w), from SkyOverlay.
+    samplerCUBE _EnvironmentCubemap;
+    float4 _EnvironmentFogColor;
+    float4 _RLCubemapSky;
 
     struct v2f
     {
@@ -71,6 +84,18 @@ Shader "RealLight/Sky"
         o.dir = vertex.xyz;
         o.screen = ComputeScreenPos(o.pos);
         return o;
+    }
+
+    // Pass 6: the cube along the ray, toward the fog colour below the fog height where the ray meets the far plane (the
+    // classic fog's frustum-corner ray: on the far plane along the view axis).
+    float4 fragCubemapSky(v2f i) : SV_Target
+    {
+        float3 d = normalize(i.dir);
+        float3 forward = -UNITY_MATRIX_V[2].xyz;
+        float y = _WorldSpaceCameraPos.y + d.y * _ProjectionParams.z / max(dot(d, forward), 1e-4);
+        float s = smoothstep(0.0, 1.0, saturate(y / max(_RLCubemapSky.x, 1e-3)));
+        float3 cube = texCUBEbias(_EnvironmentCubemap, float4(i.dir, 0.0)).rgb;
+        return float4(lerp(_EnvironmentFogColor.rgb, cube, s), 1.0);
     }
 
     // The sun's disc, soft-edged, above the horizon only.
@@ -462,6 +487,22 @@ Shader "RealLight/Sky"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment fragNightBase
+            #pragma target 3.5
+            ENDCG
+        }
+
+        // 6: the Cubemap sky, written where nothing was drawn (the classic fog's value there); the frame's alpha untouched.
+        Pass
+        {
+            ZWrite Off
+            ZTest LEqual
+            Cull Off
+            Blend Off
+            ColorMask RGB
+
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment fragCubemapSky
             #pragma target 3.5
             ENDCG
         }

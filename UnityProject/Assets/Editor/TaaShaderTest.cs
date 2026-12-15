@@ -34,11 +34,27 @@ public static class TaaShaderTest
     private static TaaTestEffect _effect;
     private static float[] _truth, _plain, _taa, _before, _greyTaa;
     private static Material _quadMaterial;
+    private static GameObject _quad;
+    private static readonly Vector3 QuadHome = new Vector3(0.6f, 0.3f, 10f);
 
     // AMD's default lobe (its sharpness 0) and its strongest (1).
     private const float DefaultPeak = -0.125f, StrongestPeak = -0.2f;
     private static int _phase, _frame, _startFrame;
     private static float _pixel;
+
+    // Every case is drawn three times (2026-12-13): PPv1's reads as before 0.1.3 (no suffix: the old checks, and today's
+    // numbers must equal the baseline's), the solver's filters ("-filters"), and SMAA before the filtered solver ("-smaa",
+    // the default "SMAA + Temporal"). The grey still and the sharpening are drawn in the first only.
+    private static readonly string[] ConfigNames = { "", "-filters", "-smaa" };
+    private static readonly bool[] ConfigFilters = { false, true, true };
+    private static readonly bool[] ConfigSmaa = { false, false, true };
+    private static int _config;
+    internal static Texture2D SmaaArea, SmaaSearch;
+
+    /// <summary>The mod's TaaEffect.Filters as the shader reads them: the history by Catmull-Rom.</summary>
+    internal static readonly Vector4 FiltersOn = new Vector4(1f, 0f, 0f, 0f);
+
+    private static string Suffix { get { return ConfigNames[_config]; } }
 
     public static void Run()
     {
@@ -50,13 +66,15 @@ public static class TaaShaderTest
             Output.AppendLine("shader " + (shader != null ? shader.name + " supported=" + shader.isSupported + " passes=" + new Material(shader).passCount : "MISSING"));
             Output.AppendLine("engine motionVectors=" + SystemInfo.supportsMotionVectors + " targets=" + SystemInfo.supportedRenderTargetCount);
             _material = new Material(shader);
+            TaaSynthetic.LoadSmaaTextures(Output, out SmaaArea, out SmaaSearch);
             Output.AppendLine(SharpenCheck(DefaultPeak));
             Output.AppendLine(SharpenCheck(StrongestPeak));
 
             var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            _quad = quad;
             _quadMaterial = new Material(Shader.Find("Unlit/Color")) { color = Color.white };
             quad.GetComponent<Renderer>().sharedMaterial = _quadMaterial;
-            quad.transform.position = new Vector3(0.6f, 0.3f, 10f);
+            quad.transform.position = QuadHome;
             quad.transform.rotation = Quaternion.Euler(0f, 0f, 27f);
             quad.transform.localScale = new Vector3(6f, 6f, 1f);
 
@@ -103,6 +121,8 @@ public static class TaaShaderTest
         _effect.Material = _material;
         _effect.NoMotion = noMotion;
         _effect.SharpenPeak = sharpenPeak;
+        _effect.Filters = ConfigFilters[_config] ? FiltersOn : Vector4.zero;
+        _effect.Smaa = ConfigSmaa[_config];
         _frame = 0;
     }
 
@@ -111,7 +131,24 @@ public static class TaaShaderTest
     {
         try
         {
-            if (_phase == 7 || _phase == 8)
+            if (_phase == 10)
+            {
+                // The same, fast: 2.3 px a frame over the last 12 frames (a car crossing the view; most of its edge pixels'
+                // history now lies outside their neighbourhood and is thrown away).
+                _quad.transform.localScale = new Vector3(2f, 2f, 1f);
+                _quad.transform.position = QuadHome + new Vector3(2.3f * _pixel * Math.Max(_frame - Frames, -12), 0f, 0f);
+                _effect.Motion = Vector2.zero;
+            }
+            else if (_phase == 9)
+            {
+                // The object moves, the camera stands still and the motion vectors say nothing moved: the game's cars,
+                // citizens and trains (drawn by Graphics.DrawMesh, no motion vectors of their own). A smaller quad (24 px) at
+                // rest until the last 60 frames, then 0.37 px a frame right: both its sides stay inside the picture.
+                _quad.transform.localScale = new Vector3(2f, 2f, 1f);
+                _quad.transform.position = QuadHome + new Vector3(0.37f * _pixel * Math.Max(_frame - Frames, -60), 0f, 0f);
+                _effect.Motion = Vector2.zero;
+            }
+            else if (_phase == 7 || _phase == 8)
             {
                 // The camera a quarter pixel further UP each frame (the vertical's sign): (7) its own
                 // motion, Unity's vectors stale; (8) the history left where it was.
@@ -137,8 +174,8 @@ public static class TaaShaderTest
 
             if (_phase == 0)
             {
-                Output.AppendLine(Compare("still", _truth, _plain, _taa));
-                Output.AppendLine("still settled " + S(MaxDiff(_before, _taa)));
+                Output.AppendLine(Compare("still" + Suffix, _truth, _plain, _taa));
+                Output.AppendLine("still" + Suffix + " settled " + S(MaxDiff(_before, _taa)));
                 Output.AppendLine("frames " + (Time.frameCount - _startFrame) + " editor frames for " + Frames + " drawn");
                 Begin(1f);
                 _phase = 1;
@@ -155,11 +192,24 @@ public static class TaaShaderTest
             {
                 // CAS on (4)'s picture: the history as (4)'s (never sharpened), so the last frame alike.
                 float[] want = CasGrey(_greyTaa, Size, Size, DefaultPeak);
-                Finish("sharpened-still diff " + S(MaxDiff(want, _taa)) + " from-unsharpened " + S(MaxDiff(_greyTaa, _taa)));
+                if (_config == 0)
+                    Output.AppendLine("sharpened-still diff " + S(MaxDiff(want, _taa)) + " from-unsharpened " + S(MaxDiff(_greyTaa, _taa)));
+
+                // What players see (the grey still, CAS at its default lobe), against the grey scene supersampled.
+                float[] sharp = _taa;
+                UnityEngine.Object.DestroyImmediate(_effect);
+                _effect = null;
+                // Normalised by the truth's two greys (0 the background, 1 the quad) so the edge pixels are counted as above.
+                float[] greyTruth = Supersampled(_cam, _big), greyPlain = Render(_cam, _target);
+                float lo = float.MaxValue, hi = float.MinValue;
+                foreach (float v in greyTruth) { lo = Math.Min(lo, v); hi = Math.Max(hi, v); }
+                Func<float[], float[]> unit = a => { var r = new float[a.Length]; for (int i = 0; i < a.Length; i++) r[i] = (a[i] - lo) / (hi - lo); return r; };
+                Output.AppendLine(Compare("grey-sharp" + Suffix, unit(greyTruth), unit(greyPlain), unit(sharp)));
+                NextConfig();
             }
             else if (_phase == 1)
             {
-                Output.AppendLine(Compare("nomotion", _truth, _plain, _taa));
+                Output.AppendLine(Compare("nomotion" + Suffix, _truth, _plain, _taa));
                 Begin(0f);
                 _phase = 2;
             }
@@ -172,33 +222,51 @@ public static class TaaShaderTest
                 float[] plain = Render(_cam, _target);
                 if (_phase == 2)
                 {
-                    Output.AppendLine(Compare("panning", truth, plain, _taa));
+                    Output.AppendLine(Compare("panning" + Suffix, truth, plain, _taa));
+                    Output.AppendLine("panning" + Suffix + " worst " + Worst(truth, plain, _taa));
                     Begin(1f);
                     _phase = 3;
                 }
                 else if (_phase == 3)
                 {
-                    Output.AppendLine(Compare("panning-unfollowed", truth, plain, _taa));
+                    Output.AppendLine(Compare("panning-unfollowed" + Suffix, truth, plain, _taa));
                     Begin(0f);
                     _effect.Own = true;
                     _phase = 6;
                 }
                 else if (_phase == 6)
                 {
-                    Output.AppendLine(Compare("panning-own", truth, plain, _taa));
+                    Output.AppendLine(Compare("panning-own" + Suffix, truth, plain, _taa));
                     Begin(0f);
                     _effect.Own = true;
                     _phase = 7;
                 }
                 else if (_phase == 7)
                 {
-                    Output.AppendLine(Compare("rising-own", truth, plain, _taa));
+                    Output.AppendLine(Compare("rising-own" + Suffix, truth, plain, _taa));
                     Begin(1f);
                     _phase = 8;
                 }
+                else if (_phase == 8)
+                {
+                    Output.AppendLine(Compare("rising-unfollowed" + Suffix, truth, plain, _taa));
+                    _cameraObject.transform.position = Vector3.zero;
+                    Begin(0f);
+                    _phase = 9;
+                }
+                else if (_phase == 9)
+                {
+                    Output.AppendLine(Compare("object" + Suffix, truth, plain, _taa));
+                    Output.AppendLine("object" + Suffix + " worst " + Worst(truth, plain, _taa));
+                    Begin(0f);
+                    _phase = 10;
+                }
                 else
                 {
-                    Output.AppendLine(Compare("rising-unfollowed", truth, plain, _taa));
+                    Output.AppendLine(Compare("object-fast" + Suffix, truth, plain, _taa));
+                    Output.AppendLine("object-fast" + Suffix + " worst " + Worst(truth, plain, _taa));
+                    _quad.transform.position = QuadHome;
+                    _quad.transform.localScale = new Vector3(6f, 6f, 1f);
                     _cameraObject.transform.position = Vector3.zero;
                     _cam.backgroundColor = new Color(0.25f, 0.25f, 0.25f);
                     _quadMaterial.color = new Color(0.7f, 0.7f, 0.7f);
@@ -213,12 +281,52 @@ public static class TaaShaderTest
         }
     }
 
+    /// <summary>The next configuration from the first case, or (after the last) the synthetic checks and the end.</summary>
+    private static void NextConfig()
+    {
+        _cameraObject.transform.position = Vector3.zero;
+        _cam.backgroundColor = Color.black;
+        _quadMaterial.color = Color.white;
+        if (++_config < ConfigNames.Length)
+        {
+            Begin(0f);
+            _phase = 0;
+            return;
+        }
+
+        UnityEngine.Object.DestroyImmediate(_effect);
+        _effect = null;
+        TaaSynthetic.Run(Output, _material, _cam, _target);
+        Finish("done");
+    }
+
     private static void Finish(string last)
     {
         EditorApplication.update -= Tick;
         Output.AppendLine(last);
         File.WriteAllText(Path.Combine(Directory.GetCurrentDirectory(), "taa-test-output.txt"), Output.ToString());
         EditorApplication.Exit(0);
+    }
+
+    /// <summary>Where the TAA is furthest off away from the edge (x y truth plain taa), and a row of truth / taa through it.</summary>
+    private static string Worst(float[] truth, float[] plain, float[] taa)
+    {
+        int at = 0;
+        float worst = -1f;
+        for (int i = 0; i < truth.Length; i++)
+        {
+            float d = Math.Abs(taa[i] - truth[i]);
+            if (d > worst) { worst = d; at = i; }
+        }
+
+        int x = at % Size, y = at / Size;
+        var row = new StringBuilder();
+        for (int i = Math.Max(0, x - 8); i < Math.Min(Size, x + 9); i++)
+            row.Append(" " + truth[y * Size + i].ToString("F2", CultureInfo.InvariantCulture) + "/" + taa[y * Size + i].ToString("F2", CultureInfo.InvariantCulture));
+        int bad = 0;
+        for (int i = 0; i < truth.Length; i++)
+            if (Math.Abs(taa[i] - truth[i]) > 0.5f) bad++;
+        return x + " " + y + " " + S(truth[at]) + " " + S(plain[at]) + " " + S(taa[at]) + " off-by-half " + bad + " row" + row;
     }
 
     /// <summary>Edge pixels (true coverage between 2% and 98%): the mean error of the aliased frame and of TAA's; the others' worst.</summary>
@@ -457,6 +565,10 @@ public sealed class TaaTestEffect : MonoBehaviour
 
     /// <summary>CAS's lobe for the picture (pass 2), as the mod's TaaEffect; 0: not sharpened.</summary>
     public float SharpenPeak;
+
+    /// <summary>The solver's filters (_RLTaaFilters) and SMAA before it, as the mod's TaaEffect.</summary>
+    public Vector4 Filters;
+    public bool Smaa;
     private Texture2D _motion;
     private Vector2 _motionIn = new Vector2(float.NaN, float.NaN);
 
@@ -531,17 +643,21 @@ public sealed class TaaTestEffect : MonoBehaviour
 
         Shader.SetGlobalTexture("_CameraMotionVectorsTexture", _motion);
 
+        RenderTexture smoothed = Smaa ? TaaSynthetic.SmaaFrame(Material, source, TaaShaderTest.SmaaArea, TaaShaderTest.SmaaSearch) : null;
+        RenderTexture frame = smoothed != null ? smoothed : source;
+        Material.SetVector("_RLTaaFilters", Filters);
+
         if (_history == null || _history.width != source.width || _history.height != source.height)
         {
             if (_history != null)
                 RenderTexture.ReleaseTemporary(_history);
             _history = RenderTexture.GetTemporary(source.width, source.height, 0, source.format);
-            Graphics.Blit(source, _history, Material, 1);
+            Graphics.Blit(frame, _history, Material, 1);
         }
 
         Material.SetVector("_SharpenParameters", new Vector4(0f, 0f, 0f, 0f));
         Material.SetVector("_FinalBlendParameters", new Vector4(0.98999995f, 0.98999995f, 6000f, NoMotion));
-        Material.SetTexture("_MainTex", source);
+        Material.SetTexture("_MainTex", frame);
         Material.SetTexture("_HistoryTex", _history);
 
         bool sharpen = SharpenPeak < 0f;
@@ -575,6 +691,8 @@ public sealed class TaaTestEffect : MonoBehaviour
 
         RenderTexture.ReleaseTemporary(_history);
         _history = next;
+        if (smoothed != null)
+            RenderTexture.ReleaseTemporary(smoothed);
     }
 
     private void OnDisable()

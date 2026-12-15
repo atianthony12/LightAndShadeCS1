@@ -58,9 +58,14 @@ namespace RealLight.Lighting
         private readonly CommandBuffer _buffer;
         private readonly CommandBuffer _discBuffer;
         private readonly CommandBuffer _topBuffer;
+        private readonly CommandBuffer _cubemapBuffer;
+        private Camera _cubemapCamera;
+        private CameraEvent _cubemapEvent;
+        private bool _loggedNoCube;
         private Camera _camera;
         private CameraEvent _event;
         private Camera _discCamera;
+        private Camera _discOnly;
 
         /// <summary>
         /// The sun's disc lifted on the finished picture (the sky's pass 3, after every image effect):
@@ -85,6 +90,73 @@ namespace RealLight.Lighting
             _discBuffer.DrawMesh(_cube, Matrix4x4.identity, _material, 0, 1);
             _topBuffer = new CommandBuffer { name = "RealLight sun on the picture" };
             _topBuffer.DrawMesh(_cube, Matrix4x4.identity, _material, 0, 3);
+            _cubemapBuffer = new CommandBuffer { name = "RealLight cubemap sky" };
+            _cubemapBuffer.DrawMesh(_cube, Matrix4x4.identity, _material, 0, CubemapPass);
+        }
+
+        private const int CubemapPass = 6;
+        private static readonly int IdCubemapSky = Shader.PropertyToID("_RLCubemapSky");
+        private static readonly int IdEnvironment = Shader.PropertyToID("_EnvironmentCubemap");
+
+        /// <summary>
+        /// The Cubemap sky (2026-12-13, the author: "the game's fog looks awful, can we at least hide it?"): the sky's pass 6 on this
+        /// camera right after its skybox, where nothing was drawn -- what the game's classic fog drew on the sky (the environment
+        /// cubemap toward the fog colour below <paramref name="fogHeight"/>), with the classic fog itself left off, as the game has
+        /// it: none of its grey on the city. Null, or no cube in the global: off. Every quarter second while wanted.
+        /// </summary>
+        public void HoldCubemap(Camera camera, float fogHeight)
+        {
+            Texture env = camera != null ? Shader.GetGlobalTexture(IdEnvironment) : null;
+            bool cube = env != null && env.dimension == TextureDimension.Cube;
+            if (camera != null && !cube)
+            {
+                if (!_loggedNoCube)
+                {
+                    _loggedNoCube = true;
+                    Log.Msg("sky: Cubemap sky -- the environment cubemap global holds " + (env == null ? "nothing" : "'" + env.name + "', not a cube") +
+                            "; the game's sky shows as it is (said once)");
+                }
+
+                camera = null;
+            }
+
+            _material.SetVector(IdCubemapSky, new Vector4(Mathf.Max(1f, fogHeight), 0f, 0f, 0f));
+            if (camera == _cubemapCamera)
+                return;
+
+            DetachCubemap();
+            if (camera == null)
+                return;
+
+            _cubemapEvent = camera.clearFlags == CameraClearFlags.Skybox ? CameraEvent.AfterSkybox : CameraEvent.BeforeImageEffectsOpaque;
+            camera.AddCommandBuffer(_cubemapEvent, _cubemapBuffer);
+            _cubemapCamera = camera;
+            _loggedNoCube = false;
+            Log.Msg("sky: Cubemap sky -- the cubemap '" + env.name + "' drawn on the sky alone on '" + camera.name + "' at " + _cubemapEvent +
+                    " (toward the fog colour below the fog height " + fogHeight.ToString("F0") + " m, as the game's classic fog draws it; that fog stays off)");
+        }
+
+        public bool CubemapOn
+        {
+            get { return _cubemapCamera != null; }
+        }
+
+        public void DetachCubemap()
+        {
+            if (_cubemapCamera == null)
+                return;
+
+            try
+            {
+                _cubemapCamera.RemoveCommandBuffer(_cubemapEvent, _cubemapBuffer);
+            }
+            catch (Exception)
+            {
+                // A camera destroyed with the city takes its buffers with it.
+            }
+
+            _cubemapCamera = null;
+            Log.Msg("sky: Cubemap sky -- the cubemap off the sky");
         }
 
         /// <summary>Null when the shader is missing or unsupported here (logged by ShaderBundle): the light works without it.</summary>
@@ -117,6 +189,7 @@ namespace RealLight.Lighting
             if (camera == _camera)
                 return;
 
+            DetachDiscOnly();
             Detach();
             _event = camera.clearFlags == CameraClearFlags.Skybox ? CameraEvent.AfterSkybox : CameraEvent.BeforeImageEffectsOpaque;
             camera.AddCommandBuffer(_event, _buffer);
@@ -171,6 +244,55 @@ namespace RealLight.Lighting
             }
 
             _discCamera = null;
+        }
+
+        /// <summary>
+        /// The Cubemap sky (2026-12-12, the author: "our sun disappears with cubemaps on"): the sun's disc ALONE over the game's or a
+        /// cubemap mod's sky -- pass 1 after the see-through layers, through what they leave (the caller attaches it only while their
+        /// coverage is read, else it would shine through the clouds), and pass 3's lift on the finished picture; no sky. The cube is
+        /// drawn before both (<see cref="HoldCubemap"/>, after the skybox). Never with <see cref="Attach"/> at once.
+        /// </summary>
+        public void AttachDiscOnly(Camera camera)
+        {
+            if (camera != null && camera == _discOnly)
+                return;
+
+            Detach();
+            DetachDiscOnly();
+            if (camera == null)
+                return;
+
+            camera.AddCommandBuffer(DiscEvent, _discBuffer);
+            camera.AddCommandBuffer(TopEvent, _topBuffer);
+            _discOnly = camera;
+            _material.SetVector(IdDiscOver, new Vector4(1f, DiscCutFrom, DiscCutTo, 0f));
+            Log.Msg("sky: the sun's disc alone over the cubemap sky on '" + camera.name + "' at " + DiscEvent + " (through what the clouds leave), lifted x" +
+                    DiscLift.ToString("F1") + " at " + TopEvent);
+        }
+
+        public bool DiscOnly
+        {
+            get { return _discOnly != null; }
+        }
+
+        public void DetachDiscOnly()
+        {
+            if (_discOnly == null)
+                return;
+
+            _material.SetVector(IdDiscOver, Vector4.zero);
+            try
+            {
+                _discOnly.RemoveCommandBuffer(DiscEvent, _discBuffer);
+                _discOnly.RemoveCommandBuffer(TopEvent, _topBuffer);
+            }
+            catch (Exception)
+            {
+                // A camera destroyed with the city takes its buffers with it.
+            }
+
+            _discOnly = null;
+            Log.Msg("sky: the sun's disc over the cubemap sky is off");
         }
 
         public void Detach()
@@ -250,7 +372,10 @@ namespace RealLight.Lighting
 
         public void Destroy()
         {
+            DetachCubemap();
+            DetachDiscOnly();
             Detach();
+            _cubemapBuffer.Release();
             _buffer.Release();
             _discBuffer.Release();
             _topBuffer.Release();

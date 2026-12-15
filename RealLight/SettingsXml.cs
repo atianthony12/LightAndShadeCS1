@@ -888,6 +888,33 @@ namespace RealLight
                 }
 
                 Settings.NaturalOf012.value = true;
+                // MoveToNewNatural's table already holds 0.1.3's rows: nothing more to move.
+                result.Missing.Remove("NaturalOf013");
+                if (Settings.NaturalOf013 != null)
+                    Settings.NaturalOf013.value = true;
+                MarkDirty();
+            }
+
+            // A file from 0.1.2 (no NaturalOf013): Natural's sun shafts went 0 -> 50% (the author, 2026-12-10), and Cinematic
+            // took Natural's base (the author, 2026-12-12: "Cinematic and Natural should both have the same bases"). A player on
+            // the built-in Natural or Cinematic with every look row as 0.1.2 had it takes the new one; anyone else keeps theirs.
+            if (result.Missing.Remove("NaturalOf013") && Settings.NaturalOf013 != null)
+            {
+                foreach (Row row in LookPresets.MoveToNatural013())
+                {
+                    result.ChangeList.Add(row.Name + " (0.1.3's Natural) " + ValueText(row));
+                    if (changedRows != null)
+                        changedRows.Add(row);
+                }
+
+                foreach (Row row in LookPresets.MoveToCinematic013())
+                {
+                    result.ChangeList.Add(row.Name + " (0.1.3's Cinematic) " + ValueText(row));
+                    if (changedRows != null)
+                        changedRows.Add(row);
+                }
+
+                Settings.NaturalOf013.value = true;
                 MarkDirty();
             }
 

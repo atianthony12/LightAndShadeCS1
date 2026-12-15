@@ -38,6 +38,12 @@ namespace RealLight.Lighting
         private static readonly int IdShaftMask = Shader.PropertyToID("_RLShaftMask");
         private static readonly int IdShaftA = Shader.PropertyToID("_RLShaftA");
         private static readonly int IdShaftB = Shader.PropertyToID("_RLShaftB");
+        private static readonly int IdShaftHistory = Shader.PropertyToID("_RLShaftHistory");
+        private static readonly int IdShaftKeep = Shader.PropertyToID("_RLShaftKeep");
+        private static readonly int IdShaftKeepPrev = Shader.PropertyToID("_RLShaftKeepPrev");
+        private static readonly int IdShaftTurn = Shader.PropertyToID("_RLShaftTurn");
+        private static readonly int IdShaftSun = Shader.PropertyToID("_RLShaftSun");
+        private static readonly int IdSunDir = Shader.PropertyToID("_RLSunDir");
 
         private readonly Material _material;
         private readonly Mesh _cube;
@@ -50,6 +56,13 @@ namespace RealLight.Lighting
         private bool _shaftsBuilt;
         private int _lastFrame = -10;
         private Vector3 _lastForward, _lastPosition;
+
+        // The shafts' mask kept between renders (only while the shafts are built), and the render it was kept at.
+        private RenderTexture _shaftHistory;
+        private bool _shaftKept;
+        private Quaternion _shaftRotation;
+        private Vector3 _shaftPosition;
+        private Vector2 _shaftProjection;
 
         private SunGlarePass(Shader shader)
         {
@@ -85,15 +98,17 @@ namespace RealLight.Lighting
         /// </summary>
         public static void Build(CommandBuffer buffer, Mesh cube, Material material, RenderTexture now, RenderTexture kept)
         {
-            Build(buffer, cube, material, now, kept, false);
+            Build(buffer, cube, material, now, kept, null);
         }
 
         /// <summary>
-        /// ... and with <paramref name="shafts"/> the Cinematic look's light shafts after the glare (SunShafts): a quarter-size
-        /// mask (temporaries of -4 x -4: the camera's ACTUAL target over 4, whatever Dynamic Resolution set it to), two
-        /// passes of the radial blur toward the sun, screened onto the camera's target; without them today's three draws.
+        /// ... and with <paramref name="history"/> (not null) the sun shafts after the glare (SunShafts): a quarter-size mask
+        /// (temporaries of -4 x -4: the camera's ACTUAL target over 4, whatever Dynamic Resolution set it to), blended with the
+        /// mask kept from the render before (pass 7) and kept again (pass 8, into `history`, a texture of the buffer's own:
+        /// a temporary is gone at the buffer's end), two passes of the radial blur toward the sun, screened onto the camera's
+        /// target; without them the glare's three draws.
         /// </summary>
-        public static void Build(CommandBuffer buffer, Mesh cube, Material material, RenderTexture now, RenderTexture kept, bool shafts)
+        public static void Build(CommandBuffer buffer, Mesh cube, Material material, RenderTexture now, RenderTexture kept, RenderTexture history)
         {
             buffer.Clear();
             buffer.SetGlobalTexture(IdKept, kept);
@@ -104,7 +119,7 @@ namespace RealLight.Lighting
             buffer.DrawMesh(cube, Matrix4x4.identity, material, 0, 2);
             buffer.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
             buffer.DrawMesh(cube, Matrix4x4.identity, material, 0, 1);
-            if (!shafts)
+            if (history == null)
                 return;
 
             buffer.GetTemporaryRT(IdShaftMask, -4, -4, 0, FilterMode.Bilinear, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
@@ -113,12 +128,18 @@ namespace RealLight.Lighting
             buffer.SetRenderTarget(IdShaftMask);
             buffer.DrawMesh(cube, Matrix4x4.identity, material, 0, 3);
             buffer.SetGlobalTexture(IdShaftSrc, IdShaftMask);
+            buffer.SetGlobalTexture(IdShaftHistory, history);
             buffer.SetRenderTarget(IdShaftA);
-            buffer.DrawMesh(cube, Matrix4x4.identity, material, 0, 4);
+            buffer.DrawMesh(cube, Matrix4x4.identity, material, 0, 7);
             buffer.SetGlobalTexture(IdShaftSrc, IdShaftA);
+            buffer.SetRenderTarget(history);
+            buffer.DrawMesh(cube, Matrix4x4.identity, material, 0, 8);
             buffer.SetRenderTarget(IdShaftB);
-            buffer.DrawMesh(cube, Matrix4x4.identity, material, 0, 5);
+            buffer.DrawMesh(cube, Matrix4x4.identity, material, 0, 4);
             buffer.SetGlobalTexture(IdShaftSrc, IdShaftB);
+            buffer.SetRenderTarget(IdShaftMask);
+            buffer.DrawMesh(cube, Matrix4x4.identity, material, 0, 5);
+            buffer.SetGlobalTexture(IdShaftSrc, IdShaftMask);
             buffer.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
             buffer.DrawMesh(cube, Matrix4x4.identity, material, 0, 6);
             buffer.ReleaseTemporaryRT(IdShaftMask);
@@ -155,7 +176,7 @@ namespace RealLight.Lighting
             Detach();
             _now = Share("RealLight sun glare: the share seen");
             _kept = Share("RealLight sun glare: the share kept");
-            Build(_buffer, _cube, _material, _now, _kept, _shaftsBuilt);
+            Build(_buffer, _cube, _material, _now, _kept, _shaftsBuilt ? ShaftHistory() : null);
             camera.AddCommandBuffer(At, _buffer);
             _camera = camera;
             _restart = true;
@@ -185,6 +206,27 @@ namespace RealLight.Lighting
             _buffer.Clear();
             Release(ref _now);
             Release(ref _kept);
+            Release(ref _shaftHistory);
+            _shaftKept = false;
+        }
+
+        /// <summary>The shafts' kept mask (made at the first ask; sized to the render in onPreCull).</summary>
+        private RenderTexture ShaftHistory()
+        {
+            if (_shaftHistory == null)
+            {
+                _shaftHistory = new RenderTexture(16, 16, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear)
+                {
+                    name = "RealLight sun shafts: the mask kept",
+                    hideFlags = HideFlags.HideAndDontSave,
+                    filterMode = FilterMode.Bilinear,
+                    wrapMode = TextureWrapMode.Clamp,
+                };
+                _shaftHistory.Create();
+                _shaftKept = false;
+            }
+
+            return _shaftHistory;
         }
 
         private static void Release(ref RenderTexture rt)
@@ -211,9 +253,9 @@ namespace RealLight.Lighting
         }
 
         /// <summary>
-        /// The Cinematic look's two additions (2026-11-20): the wide skirt's height (SunGlare.WideAt0 x SkyStyle; 0 none) and the
-        /// light shafts (<paramref name="shafts"/> = SunShafts, 0 none: the buffer then holds none of their draws) in the
-        /// sun's colour x the glare's <paramref name="strength"/>. Call after <see cref="Set"/>.
+        /// The Cinematic look's wide skirt (2026-11-20: SunGlare.WideAt0 x SkyStyle; 0 none) and the sun shafts
+        /// (<paramref name="shafts"/> = SunShafts, 0..SunGlare.ShaftsMost, 0 none: the buffer then holds none of their draws
+        /// and their kept mask is let go) in the sun's colour x the glare's <paramref name="strength"/>. Call after <see cref="Set"/>.
         /// </summary>
         public void SetStyle(double wide, double shafts, Rgb sun, double strength)
         {
@@ -222,14 +264,17 @@ namespace RealLight.Lighting
             Rgb c = SunGlare.ShaftColour(sun) * (on ? strength : 0.0);
             Shader.SetGlobalVector(IdShaftsColour, new Vector4((float)c.R, (float)c.G, (float)c.B, 0f));
             Shader.SetGlobalVector(IdShafts, on
-                ? new Vector4((float)(SunGlare.ShaftGain * Math.Min(1.0, shafts)), (float)SunGlare.ShaftMaskRadius, (float)SunGlare.ShaftDecay, (float)SunGlare.ShaftReach)
+                ? new Vector4((float)(SunGlare.ShaftGain * Math.Min(SunGlare.ShaftsMost, shafts)), (float)SunGlare.ShaftMaskRadius, (float)SunGlare.ShaftDecay, (float)SunGlare.ShaftReach)
                 : Vector4.zero);
             bool build = shafts > 0.0;
             if (build != _shaftsBuilt)
             {
                 _shaftsBuilt = build;
+                if (!build)
+                    Release(ref _shaftHistory);
+                _shaftKept = false;
                 if (_now != null && _kept != null)
-                    Build(_buffer, _cube, _material, _now, _kept, _shaftsBuilt);
+                    Build(_buffer, _cube, _material, _now, _kept, _shaftsBuilt ? ShaftHistory() : null);
             }
         }
 
@@ -291,6 +336,8 @@ namespace RealLight.Lighting
                 bool restart = _restart || lost || cut || Time.frameCount - _lastFrame > 1;
                 float weight = (float)SunGlare.EaseWeight(Time.unscaledDeltaTime, restart);
                 Shader.SetGlobalVector(IdView, new Vector4(camera.aspect, (float)SampleRadius(camera.fieldOfView, _sampleDeg), weight, 0f));
+                if (_shaftsBuilt && _shaftHistory != null)
+                    KeepShafts(camera, restart);
                 _restart = false;
                 _lastFrame = Time.frameCount;
                 _lastForward = t.forward;
@@ -301,6 +348,48 @@ namespace RealLight.Lighting
                 Shader.SetGlobalVector(IdColour, Vector4.zero);
                 Log.Warn("sun glare: nothing this frame -- " + e.Message);
             }
+        }
+
+        /// <summary>
+        /// The shafts' kept mask for this render: sized to a quarter of the render (Dynamic Resolution / Lumina: the
+        /// camera's target here), and how much of it this render takes (none after a restart or a new size, else by the
+        /// camera's move: SunGlare.ShaftKeepWeight), with the turn from this render's view to the last one's (z ahead) and
+        /// both projections' scales: the shader reads the kept mask where each pixel's direction was; and the sun's place on
+        /// the screen before the TAA's jitter, which the blur is aimed at.
+        /// </summary>
+        private void KeepShafts(Camera camera, bool restart)
+        {
+            int w = Math.Max(1, camera.pixelWidth / 4), h = Math.Max(1, camera.pixelHeight / 4);
+            bool resized = RenderSize.Fit(_shaftHistory, w, h);
+            if (resized)
+                RenderSize.Note("sun shafts' kept mask", camera, w, h);
+            if (!_shaftHistory.IsCreated())
+            {
+                _shaftHistory.Create();
+                resized = true;
+            }
+
+            Transform t = camera.transform;
+            Matrix4x4 p = camera.projectionMatrix;
+            var projection = new Vector2(p.m00, p.m11);
+            double moved = _shaftKept ? (t.position - _shaftPosition).magnitude : 0.0;
+            float keep = (float)SunGlare.ShaftKeepWeight(restart || resized || !_shaftKept, moved);
+            Quaternion turn = _shaftKept ? Quaternion.Inverse(_shaftRotation) * t.rotation : Quaternion.identity;
+            Vector2 before = _shaftKept ? _shaftProjection : projection;
+            Shader.SetGlobalVector(IdShaftKeep, new Vector4(keep, projection.x, projection.y, 0f));
+            Shader.SetGlobalVector(IdShaftKeepPrev, new Vector4(before.x, before.y, 0f, 0f));
+            Shader.SetGlobalMatrix(IdShaftTurn, Matrix4x4.TRS(Vector3.zero, turn, Vector3.one));
+            // The sun on the screen before the TAA jitters the projection (it does so in OnPreRender, after this): the radial
+            // blur's lines aimed at it stay put under the jitter.
+            Vector4 d = Shader.GetGlobalVector(IdSunDir);
+            Vector3 toward = new Vector3(d.x, d.y + 1e-9f, d.z);
+            Vector3 v = toward.sqrMagnitude > 1e-12f ? camera.WorldToViewportPoint(t.position + toward.normalized * 500f) : Vector3.zero;
+            bool ahead = v.z > 0f && !float.IsNaN(v.x) && !float.IsNaN(v.y) && Mathf.Abs(v.x) < 1e4f && Mathf.Abs(v.y) < 1e4f;
+            Shader.SetGlobalVector(IdShaftSun, ahead ? new Vector4(v.x, v.y, 1f, 0f) : Vector4.zero);
+            _shaftRotation = t.rotation;
+            _shaftPosition = t.position;
+            _shaftProjection = projection;
+            _shaftKept = true;
         }
 
         /// <summary>The radius sampled over the disc in frame heights, for a camera this many degrees high.</summary>

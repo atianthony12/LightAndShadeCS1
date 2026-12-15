@@ -39,6 +39,9 @@ namespace RealLight
         /// <summary>The real sky's light into a global cubemap, for Real Glass's water to reflect.</summary>
         public const string SkyLightCube = "RealLight/SkyLightCube";
 
+        /// <summary>The environment cubemap copied into the sky light's cube under the Cubemap sky (SkyLightCube, 2026-12-13).</summary>
+        public const string CubeCopy = "RealLight/CubeCopy";
+
         /// <summary>What clouds and smoke cover over the sky, from the frame's alpha, for the LUT.</summary>
         public const string SkyCover = "RealLight/SkyCover";
 

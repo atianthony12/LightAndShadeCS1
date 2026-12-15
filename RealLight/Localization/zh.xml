@@ -1,0 +1,503 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Light and Shade: every text a player reads, in Simplified Chinese, translated from en.xml (the
+  source for every translation). Made with AI: corrections from native speakers are welcome.
+
+  To translate: copy en.xml, name it with the game's code for your language (de.xml, es.xml,
+  fr.xml, ko.xml, pl.xml, pt.xml, ru.xml, zh.xml), set code and name below, and translate the
+  text between the tags. Leave the keys alone.
+
+  - {0}, {1}... are filled in by the mod (a number, a name). Keep every one of them.
+  - A long text can be wrapped over several lines here: the break reads as one space.
+  - \n is a real line break (used in the dialogs).
+  - A key missing from a translation shows in English, so a partial translation works.
+
+  The in-game panel keeps the technical terms (as en.xml does). The options page and the Quick
+  settings tab use plain words. The game's own words: asset = 资源, info view = 信息视图,
+  Snapshot tool = 快照工具, prop = 道具.
+-->
+<Language code="zh" name="简体中文">
+
+  <!-- ==================== The mod ==================== -->
+
+  <String key="Mod.Description">一体化画面模组</String>
+
+  <String key="Tab.Presets">快速设置</String>
+  <String key="Tab.Light">光照</String>
+  <String key="Tab.Sky">大气</String>
+  <String key="Tab.Picture">后期效果</String>
+  <String key="Tab.Camera">相机</String>
+  <String key="Tab.Performance">性能</String>
+  <String key="Tab.Unlock">解锁</String>
+
+  <String key="Key.Press">按下一个键</String>
+
+  <!-- ==================== The alpha notice ==================== -->
+
+  <String key="Alpha.Options">此模组处于 Alpha 阶段：设置可能会在更新之间发生变化。</String>
+
+  <!-- ==================== The camera popup (the C key) ==================== -->
+
+  <String key="Camera.Title">相机</String>
+  <String key="Camera.Zoom">缩放</String>
+  <String key="Camera.FieldOfView">视野</String>
+  <String key="Camera.Reset">重置</String>
+
+  <!-- ==================== The status line (top of the Lighting tab) ==================== -->
+
+  <String key="Status.Waiting">正在等待第一次 DayNightProperties.Refresh。</String>
+  <String key="Status.Off">已禁用：原版光照与后期处理。</String>
+  <String key="Status.InfoView">信息视图已打开：关闭前使用原版管线。</String>
+  <String key="Status.Snapshot">快照工具已打开：使用原版管线。</String>
+  <String key="Status.NoHarmony">未运行：缺少 CitiesHarmony 或其已禁用。</String>
+  <String key="Status.Failed">因异常而停止（见 LightAndShade.log）：使用原版管线。</String>
+  <String key="Status.Day">太阳高度角 {0}°。亮部/阴影比 {1}x（原版 {2}x）。</String>
+  <String key="Status.Night">太阳高度角 {0}°：暮光/夜间模型。</String>
+
+  <!-- ==================== Panel: Presets, then Lighting ==================== -->
+
+  <String key="LightEnabled.Label">启用</String>
+
+  <String key="Look.Label">画面风格预设</String>
+  <String key="Look.Natural">自然</String>
+  <String key="Look.Cinematic">电影感</String>
+  <String key="Look.Custom">自定义</String>
+
+  <String key="Performance.Label">画质等级</String>
+  <String key="Performance.Low">低</String>
+  <String key="Performance.Medium">中</String>
+  <String key="Performance.High">高</String>
+  <String key="Performance.Ultra">极高</String>
+  <String key="Performance.Custom">自定义</String>
+
+  <String key="SunIntensity.Label">阳光强度</String>
+  <String key="PictureGamma.Label">亮度（伽马）</String>
+  <String key="PictureContrast.Label">对比度</String>
+  <String key="PictureSaturation.Label">色彩浓度</String>
+  <String key="PictureWarmth.Label">色温（- 冷，+ 暖）</String>
+  <String key="AntialiasingMode.Label">抗锯齿</String>
+  <String key="AntialiasingMode.SmaaTemporal">SMAA + 时间性</String>
+  <String key="AntialiasingMode.Temporal">时间性（更锐利）</String>
+  <String key="AntialiasingMode.Game">游戏自带</String>
+  <String key="AntialiasingMode.Off">关闭</String>
+  <String key="AntialiasingMotion.Label">运动时更清晰</String>
+  <String key="Sharpening.Label">锐化画面</String>
+  <String key="SharpeningStrength.Label">锐度</String>
+
+  <!-- The profile bar: Volumetric Weather's words where they fit. -->
+  <String key="Profiles.Label">配置</String>
+  <String key="Profile.Label">已选配置</String>
+  <String key="Profiles.UnsavedProfile">（未保存的配置）</String>
+  <String key="Profiles.Save">保存</String>
+  <String key="Profiles.Revert">还原</String>
+  <String key="Profiles.Reverted">已还原！</String>
+  <String key="Profiles.NewName">配置 {0}</String>
+  <String key="Profiles.Naming">输入名称。Enter 保存，Esc 取消。</String>
+  <String key="Profiles.Added">已保存为新配置。</String>
+  <String key="Profiles.Saved">已保存。</String>
+  <String key="Profiles.Unsaved">未保存的更改</String>
+  <String key="Profiles.Unreadable">无法读取其文件。请查看日志。</String>
+  <String key="Profiles.Failed">操作失败。请查看日志。</String>
+  <String key="Profiles.Confirm.Discard">
+    你对“{0}”的更改尚未保存。\n\n
+    仍要选择“{1}”吗？这些更改将会丢失。要保留它们，请点“否”，然后先点“保存”。
+  </String>
+  <String key="Profiles.Confirm.Replace">
+    当前设置没有保存在任何配置中。\n\n
+    仍要选择“{0}”吗？当前设置将被替换。要保留它们，请点“否”，然后先保存。
+  </String>
+  <String key="Profiles.Confirm.Remove">
+    删除配置“{0}”？\n\n
+    只会删除它的文件：当前设置保持不变。
+  </String>
+  <String key="Profiles.Invalid.Empty">请先输入名称。</String>
+  <String key="Profiles.Invalid.Long">名称最多 40 个字符。</String>
+  <String key="Profiles.Invalid.Character">名称不能包含 &lt; &gt; : " / \ | ? *。</String>
+  <String key="Profiles.Invalid.Dot">名称不能以句点开头或结尾。</String>
+  <String key="Profiles.Invalid.Reserved">Windows 保留了该名称。</String>
+  <String key="Profiles.Invalid.Parentheses">括号中的名称保留给列表自带的条目。</String>
+  <String key="Profiles.Invalid.Exists">已有同名配置。</String>
+
+  <String key="Group.Sun">方向光（太阳）</String>
+
+  <String key="SunCurve.Label">按高度角调整太阳强度/色温</String>
+  <String key="LowSun.Label">太阳强度下限（地平线）</String>
+  <String key="ClearSun.Label">晴空太阳缩放</String>
+  <String key="TakeSun.Label">SPCTRAL2 直射辐照度</String>
+  <String key="SunStrength.Label">直射辐照度缩放</String>
+
+  <String key="Group.Shade">环境光</String>
+
+  <String key="TakeFill.Label">接管环境光（天空+地面）</String>
+  <String key="ShadeFill.Label">环境辐照度缩放</String>
+  <String key="ShadeBlue.Label">环境天空色度</String>
+  <String key="ShadeByDirection.Label">SH 环境光探针</String>
+  <String key="ShadeByPixel.Label">GTAO + 基于地平线的 GI</String>
+  <String key="ShadeByPixelStrength.Label">GTAO/GI 强度</String>
+  <String key="ShadeByPixelSize.Label">GTAO/GI 分辨率</String>
+  <String key="ShadeByPixelSize.Full">1/1</String>
+  <String key="ShadeByPixelSize.Half">1/2（联合双边）</String>
+  <String key="ShadeByPixelFast.Label">GTAO 深度金字塔（实验）</String>
+  <String key="BounceColour.Label">SSIL（重投影辐射度）</String>
+  <String key="CitySky.Label">高度场天空遮蔽</String>
+  <String key="BentNormals.Label">弯曲法线 + GTSO</String>
+  <String key="GroundBounce.Label">地面反照率</String>
+  <String key="Buildings.Label">城市峡谷高宽比</String>
+
+  <String key="Group.Surfaces">镜面 BRDF</String>
+
+  <String key="Materials.Label">GGX 镜面层</String>
+  <String key="MaterialRoughness.Label">镜面层粗糙度</String>
+  <String key="MaterialStrength.Label">镜面层强度缩放</String>
+  <String key="MaterialGlints.Label">镜面层太阳高光</String>
+  <String key="MaterialGroundGlint.Label">地形/路网太阳高光</String>
+  <String key="MaterialGroundRoughness.Label">地形/路网粗糙度</String>
+  <String key="MaterialsByPixel.Label">逐像素材质移植</String>
+  <String key="MaterialPixelStrength.Label">移植着色器镜面缩放</String>
+  <String key="MaterialRelief.Label">导数凹凸贴图</String>
+  <String key="MaterialScreenReflections.Label">屏幕空间反射</String>
+  <String key="MaterialsFar.Label">移植：LOD 建筑</String>
+  <String key="MaterialsOther.Label">移植：其他建筑着色器</String>
+  <String key="MaterialsVehicles.Label">移植：车辆着色器</String>
+  <String key="MaterialsProps.Label">移植：道具着色器</String>
+
+  <String key="Group.Air">气溶胶</String>
+
+  <String key="Visibility.Label">气象能见度</String>
+  <String key="CloudLight.Label">云量辐照度模型</String>
+
+  <String key="Group.Night">夜间</String>
+  <String key="Group.Vehicles">车灯</String>
+
+  <String key="NightLevel.Label">夜间环境光缩放</String>
+  <String key="DuskLight.Label">暮光辐照度缩放</String>
+  <String key="CityGlow.Label">城市天空辉光辐照度</String>
+  <String key="NightColour.Label">夜间环境光色调</String>
+  <String key="LampFade.Label">平方反比灯光衰减</String>
+  <String key="LampBrightness.Label">灯光强度</String>
+  <String key="LampColour.Label">灯光色度</String>
+  <String key="CarLights.Label">车灯强度</String>
+  <String key="CarReach.Label">前照灯照射距离</String>
+  <String key="CarLightDistance.Label">车灯绘制距离</String>
+  <String key="HighBeams.Label">远光灯照射距离</String>
+  <String key="HeadlightVariety.Label">每辆车的前照灯色温</String>
+  <String key="HeadlightWarm.Label">卤素灯比例</String>
+  <String key="HeadlightLed.Label">LED 比例（其余为氙气）</String>
+  <String key="TailLights.Label">尾灯强度</String>
+  <String key="BrakeLights.Label">刹车灯强度</String>
+  <String key="TailReach.Label">尾灯照射距离</String>
+  <String key="BrakeFade.Label">刹车灯渐变时间</String>
+  <String key="LampReach.Label">灯光照射距离</String>
+  <String key="SpotEdge.Label">聚光灯锥体衰减</String>
+  <String key="SpotSpill.Label">锥体外漏光</String>
+  <String key="LampShadows.Label">聚光灯屏幕空间阴影</String>
+  <String key="StreetLampShadows.Label">点光/广角聚光屏幕空间阴影</String>
+  <String key="HeadlightShadows.Label">前照灯屏幕空间阴影</String>
+
+  <String key="Group.Shadows">阴影</String>
+
+  <String key="SunPass.Label">自定义光照通道 + 阴影收集</String>
+  <String key="ContactShadows.Label">屏幕空间接触阴影</String>
+  <String key="ContactShadowLength.Label">接触阴影光线长度</String>
+  <String key="SoftShadows.Label">PCSS 光源尺寸</String>
+  <String key="ShadowFit.Label">级联贴合焦点</String>
+  <String key="CascadeTransition.Label">级联过渡</String>
+  <String key="SoftSunCloud.Label">云层漫射阳光比例</String>
+  <String key="SunCreases.Label">GTAO 阳光遮蔽</String>
+  <String key="LeafGlow.Label">植被透光</String>
+  <String key="Glints.Label">逐材质太阳高光</String>
+  <String key="GlintRoughness.Label">高光粗糙度</String>
+  <String key="GlintSpread.Label">GTR 拖尾比例</String>
+  <String key="GlintBack.Label">背向散射高光波瓣</String>
+  <String key="CityShadows.Label">高度场阴影</String>
+  <String key="SunShadows.Label">按高度角调整阴影强度</String>
+  <String key="LowSunShadows.Label">低太阳时的阴影强度</String>
+  <String key="TakeShadows.Label">接管阴影配置</String>
+  <String key="ShadowStrength.Label">阴影强度</String>
+  <String key="ShadowQuality.Label">阴影贴图分辨率</String>
+  <String key="ShadowQuality.Low">低</String>
+  <String key="ShadowQuality.Medium">中</String>
+  <String key="ShadowQuality.High">高</String>
+  <String key="ShadowQuality.VeryHigh">非常高</String>
+
+  <!-- ==================== Panel: Atmosphere ==================== -->
+
+  <String key="TakeSky.Label">接管天空</String>
+  <String key="CubemapSky.Label">立方体贴图天空</String>
+  <String key="CubemapSky.Warning">立方体贴图会让画面变差。如需远处的云，请改用 Volumetric Weather 的远景云。</String>
+  <String key="OneAtmosphere.Label">Bruneton 预计算天空</String>
+  <String key="AtmosphereTwilight.Label">散射至 -12°（暮光）</String>
+  <String key="TwilightBrightness.Label">暮光辐射度缩放</String>
+  <String key="AtmosphereShade.Label">来自散射 LUT 的环境光</String>
+  <String key="SkyAtSunset.Label">天空模型低至 0°</String>
+
+  <String key="Group.SunDisc">太阳圆盘</String>
+
+  <String key="SunDiscBrightness.Label">圆盘辐射度</String>
+  <String key="SunDiscSize.Label">圆盘角半径</String>
+  <String key="SunGlare.Label">太阳眩光（PSF + 鬼影）</String>
+  <String key="SunRays.Label">衍射星芒</String>
+  <String key="SunFlare.Label">镜头鬼影</String>
+  <String key="SunShafts.Label">阳光光束（径向模糊）</String>
+
+  <String key="Group.Moon">月亮</String>
+
+  <String key="Moon.Label">月亮（月相，Lommel-Seeliger）</String>
+  <String key="MoonBrightness.Label">月亮辐射度</String>
+  <String key="MoonSize.Label">月亮角半径</String>
+
+  <String key="Group.Stars">星星</String>
+
+  <String key="Stars.Label">BSC 星表 + 银河</String>
+  <String key="StarBrightness.Label">星星辐射度缩放</String>
+  <String key="LightPollution.Label">光污染（天顶 SQM）</String>
+  <String key="StarTwinkle.Label">闪烁</String>
+  <String key="MilkyWay.Label">银河辐射度</String>
+
+  <String key="Group.CityDome">天空辉光穹顶（Garstang）</String>
+
+  <String key="CityDomeBrightness.Label">穹顶辐射度</String>
+  <String key="CityDomeSpread.Label">穹顶容积率阈值</String>
+
+  <String key="Group.Below">地平线以下</String>
+
+  <String key="SkyBelow.Label">地图边缘外的地平线填充</String>
+  <String key="SkyBelowLook.Label">填充模式</String>
+  <String key="SkyBelowLook.Haze">地面 + 薄雾</String>
+  <String key="SkyBelowLook.Sky">天空延伸</String>
+  <String key="EdgeFade.Label">地图边缘淡出距离</String>
+
+  <String key="Group.Reflections">反射</String>
+
+  <String key="SkyReflections.Label">动态反射立方体贴图</String>
+  <String key="SkyReflectionStrength.Label">反射强度</String>
+
+  <String key="Group.Distance">空气透视</String>
+
+  <String key="TakeAir.Label">接管雾（Koschmieder）</String>
+  <String key="AirHaze.Label">消光缩放</String>
+  <String key="AirStart.Label">薄雾起始距离</String>
+  <String key="HazeColour.Label">薄雾色温偏移</String>
+  <String key="CityShafts.Label">高度场体积阴影</String>
+  <String key="CityShaftStrength.Label">体积阴影强度</String>
+
+  <!-- ==================== Panel: Post-FX ==================== -->
+
+  <String key="Group.Tone">色调映射</String>
+
+  <String key="Tone.Label">按太阳高度角的色调曲线</String>
+  <String key="ToneStrength.Label">色调曲线强度</String>
+  <String key="ToneColour.Label">分离色调调色</String>
+  <String key="DuskTone.Label">夜间分离色调</String>
+  <String key="Definition.Label">局部对比度（小尺度）</String>
+  <String key="DefinitionTrees.Label">植被局部对比度</String>
+  <String key="ColouredLights.Label">保留自发光色度</String>
+
+  <String key="Group.Sharpness">纹理清晰度</String>
+  <String key="TextureAniso.Label">各向异性过滤</String>
+  <String key="TextureAniso.Off">关闭</String>
+  <String key="TextureAniso.X2">2x</String>
+  <String key="TextureAniso.X4">4x</String>
+  <String key="TextureAniso.X8">8x</String>
+  <String key="TextureAniso.X16">16x</String>
+  <String key="TextureMipBias.Label">Mip 偏移</String>
+  <String key="Group.Glare">泛光</String>
+  <String key="Glare.Label">PSF 泛光（无阈值）</String>
+  <String key="GlareStrength.Label">泛光能量比例</String>
+
+  <!-- ==================== Panel: Camera ==================== -->
+  <String key="Group.View">视图</String>
+  <String key="RealisticCamera.Label">真实相机</String>
+  <String key="ZoomPopup.Label">缩放/视野弹窗（C 键）</String>
+  <String key="Group.Exposure">曝光</String>
+  <String key="CamExposureComp.Label">曝光补偿（EV）</String>
+  <String key="CamAdapt.Label">自动曝光</String>
+  <String key="CamAdaptAim.Label">目标 EV 偏移</String>
+  <String key="CamAdaptLimit.Label">EV 限制范围</String>
+  <String key="CamAdaptBright.Label">适应速度（变亮）</String>
+  <String key="CamAdaptDark.Label">适应速度（变暗）</String>
+  <String key="Group.Focus">景深</String>
+  <String key="CamDof.Label">薄透镜景深</String>
+  <String key="CamFocusAuto.Label">中心自动对焦</String>
+  <String key="CamFStop.Label">光圈值</String>
+  <String key="CamSensor.Label">传感器高度</String>
+  <String key="CamLensScale.Label">弥散圆缩放</String>
+  <String key="CamFocusEase.Label">对焦过渡时间</String>
+  <String key="CamBlades.Label">光圈叶片</String>
+  <String key="Group.Motion">动态模糊</String>
+  <String key="CamMotion.Label">相机动态模糊</String>
+  <String key="CamShutter.Label">快门角度</String>
+  <String key="CamMotionCap.Label">最大模糊长度</String>
+  <String key="CamStars.Label">星芒</String>
+  <String key="CamDirt.Label">镜头污渍</String>
+  <String key="Group.Lens">镜头</String>
+  <String key="CamFlare.Label">镜头光晕（鬼影 + 光环）</String>
+  <String key="CamVignette.Label">暗角</String>
+  <String key="CamAberration.Label">色差</String>
+  <String key="CamDistortion.Label">径向畸变（Brown）</String>
+  <String key="CamPanini.Label">Panini 投影</String>
+
+  <String key="NightAir.Label">夜间天空辉光 + 灯光光晕</String>
+
+  <String key="TakePicture.Label">接管色调映射器</String>
+  <String key="Exposure.Label">曝光（EV）</String>
+  <String key="Contrast.Label">对比度</String>
+  <String key="Saturation.Label">饱和度</String>
+
+  <String key="Group.WhiteBalance">白平衡</String>
+
+  <String key="Temperature.Label">色温偏移</String>
+  <String key="Tint.Label">色调（绿/品红）</String>
+
+  <!-- ==================== Panel: Performance ==================== -->
+
+  <String key="BatchProps.Label">道具合批（16/次绘制）</String>
+  <String key="InstanceProps.Label">道具间接实例化</String>
+  <String key="InstanceTrees.Label">树木 GPU 实例化</String>
+  <String key="GpuTrees.Label">树木 GPU 剔除（计算着色器）</String>
+  <String key="TreeLoop.Label">树木循环多线程</String>
+  <String key="FastBuildings.Label">远处建筑快速路径</String>
+  <String key="FastBuildingProps.Label">建筑道具列表缓存</String>
+  <String key="ShadowBudget.Label">阴影投射体剔除</String>
+  <String key="FarMarkings.Label">1 公里外的 IMT 标线</String>
+  <String key="StutterProbe.Label">帧时间卡顿探针</String>
+  <String key="StutterSampler.Label">卡顿调用栈采样</String>
+  <String key="AllocProbe.Label">内存分配探针</String>
+
+  <!-- ==================== Panel: Unlock ==================== -->
+
+  <String key="Unlock.Status">关闭：由 Light and Shade 控制。开启：由游戏或其他模组控制。</String>
+
+  <String key="KeepGameLut.Label">解锁：颜色 LUT</String>
+  <String key="RenderItLight.Label">解锁：太阳/月亮/曝光</String>
+  <String key="RenderItShadows.Label">解锁：阴影配置</String>
+  <String key="RenderItFog.Label">解锁：雾</String>
+  <String key="RenderItTextures.Label">解锁：各向异性 + Mip 偏移</String>
+  <String key="RenderItAntialiasing.Label">解锁：抗锯齿</String>
+  <String key="RenderItEffects.Label">解锁：AO/泛光/调色</String>
+
+  <!-- ==================== The game's options page ==================== -->
+
+  <String key="Group.Language">语言</String>
+
+  <String key="Language.Label">模组显示语言</String>
+  <String key="Language.Game">与游戏相同</String>
+
+  <String key="Group.Panel">游戏内面板</String>
+
+  <String key="PanelKey.Label">打开此面板</String>
+  <String key="ToggleKey.Label">开启或关闭 Light and Shade</String>
+
+  <String key="PanelSkin.Label">界面外观（Alpha：仅 Frosted）</String>
+  <String key="PanelSkin.Frosted">Frosted</String>
+  <String key="PanelSkin.SeeThrough">SeeThrough</String>
+  <String key="PanelSkin.GameBlue">GameBlue</String>
+  <String key="PanelSkin.Vanilla">Vanilla</String>
+
+  <String key="UseUnifiedUI.Label">在 Unified UI 中显示按钮</String>
+
+  <String key="Group.Diagnostics">诊断</String>
+
+  <String key="DetailedLogging.Label">详细日志</String>
+
+  <String key="Benchmark.NoCity">请先载入一座城市。然后把相机对准一个典型视角，再从这里开始测量。</String>
+  <String key="Benchmark.Waiting">Light and Shade 即将开始测量：关闭此页面 5 秒后开始。请不要进行任何操作。</String>
+  <String key="Benchmark.Running">Light and Shade 正在测量，第 {0} 步（共 {1} 步）：{2}。请不要进行任何操作。</String>
+  <String key="Benchmark.Done">
+    完成：你的设置已恢复原样。\n\n
+    结果已保存在：\n{0}
+  </String>
+  <String key="Benchmark.Stopped">
+    测量已停止（{1}）：你的设置已恢复原样。\n\n
+    目前测得的结果已保存在：\n{0}
+  </String>
+
+  <String key="Group.StartingOver">重置</String>
+
+  <String key="ResetAll.Label">将所有设置恢复默认</String>
+  <String key="ResetAll.Confirm">
+    将所有设置恢复为模组的初始状态？\n\n
+    这会丢弃你调整过的一切，包括在游戏内面板中所做的更改。\n\n
+    你保存的预设会被保留。
+  </String>
+
+  <!-- ==================== No row in either UI (the settings file's comments) ==================== -->
+
+  <String key="HudButtonX.Label">HUD 按钮 X，像素（不使用 Unified UI 时）</String>
+  <String key="HudButtonY.Label">HUD 按钮 Y，像素（不使用 Unified UI 时）</String>
+  <String key="CameraFieldOfView.Label">相机垂直视野，度（C 弹窗；游戏默认 33.7）</String>
+  <String key="CameraZoom.Label">相机缩放倍数（C 弹窗；仅在弹窗打开时生效）</String>
+  <String key="LookCapture.Label">DLSS 5 对比截图，Ctrl+F10（作者的工具；在载入城市时读取）</String>
+  <String key="ReliefOwnGate.Label">浮雕门限：资源自带法线贴图关闭浮雕的程度（0 到 1；作者的 A/B 测试）</String>
+  <String key="ReliefOwnFrom.Label">浮雕门限：自带法线倾斜到此值时开始（0 到 1）</String>
+  <String key="ReliefOwnTo.Label">浮雕门限：自带法线倾斜到此值时完全生效（0 到 1）</String>
+  <String key="ReliefLitGate.Label">浮雕门限：发光区域（照明贴图）关闭浮雕的程度（0 到 1）</String>
+  <String key="ReliefDebug.Label">浮雕门限调试：门限去掉浮雕之处显示为品红</String>
+  <String key="TaaFilters.Label">TAA：Catmull-Rom 历史采样</String>
+  <String key="NightSky.Label">紫色夜空强度（无设置行，任何风格都不设置；1 = 电影感的值，0 = 关闭）</String>
+  <String key="LightStyle.Label">电影感：聚光灯洗墙 + Light Maker 风格（无设置行：由风格设置；1 = 电影感的值，0 = 关闭）</String>
+  <String key="BlueHour.Label">电影感：太阳高度角 0 到 -6° 的蓝调时刻调色，-12° 时消失（无设置行：由风格设置；1 = 电影感的值，0 = 关闭）</String>
+  <String key="SkyStyle.Label">电影感：暮光对比度曲线、紫色光、海军蓝夜空（无设置行：由风格设置；1 = 电影感的值，0 = 关闭）</String>
+  <String key="PanelOpenGroups.Label">面板中展开的分组，以逗号分隔</String>
+  <String key="RealGlassProfileSet.Label">已应用 RG 配置</String>
+  <String key="WeatherProfileSet.Label">已应用 VW 配置</String>
+  <String key="WeatherProfileOf012.Label">已应用 0.1.2 的 VW 配置</String>
+  <String key="NaturalOf012.Label">已应用 0.1.2 的“自然”</String>
+  <String key="NaturalOf013.Label">已应用 0.1.3 的“自然”</String>
+  <String key="LookBase.Label">重置目标：画面风格</String>
+  <String key="PerformanceBase.Label">重置目标：画质等级</String>
+
+  <!-- ==================== Slider readouts ==================== -->
+
+  <String key="Unit.Percent">{0}%</String>
+  <String key="Unit.Stops">{0} EV</String>
+  <String key="Unit.Kilometres">{0} 公里</String>
+  <String key="Unit.Seconds">{0} 秒</String>
+  <String key="Unit.Degrees">{0}°</String>
+  <String key="Unit.FStop">f/{0}</String>
+  <String key="Unit.Millimetres">{0} 毫米</String>
+  <String key="Unit.Times">{0}x</String>
+  <String key="Unit.PerSecond">{0}/秒</String>
+  <String key="Unit.Round">圆形</String>
+  <String key="Unit.Blades">{0} 片</String>
+  <String key="Unit.Angle">{0}°</String>
+
+  <!-- ==================== The settings file (LightAndShade.xml) ==================== -->
+
+  <!-- One line of the file per \n. -->
+  <String key="File.Header">
+    Light and Shade 设置（ALPHA：格式可能会变化）。\n
+    \n
+    热重载：保存的更改会在 1 秒内生效，面板也会随之更新。\n
+    \n
+    - 小数点：使用句点（0.5，不要写 0,5）。\n
+    - 百分比按滑块显示的值保存：47 = 47%。\n
+    - 超出范围的值会被限制到范围内。无法解析的值和未知的名称会被忽略（记录在 LightAndShade.log 中）。\n
+    - 缺少的元素保留其当前值（启动时为默认值）。\n
+    - 如果文件无法解析，它不会被修改，错误会被记录。\n
+    - 每次更改时，模组都会重写此文件（包括注释）：手写的备注会丢失。\n
+    - 在游戏关闭时删除此文件，可恢复所有默认值。
+  </String>
+  <String key="File.PresetHeader">
+    Light and Shade 预设：面板的光照设置行，按名称保存。\n
+    \n
+    在“快速设置”选项卡（配置）中选择。要分享它，请把此文件复制到另一位玩家的“LightAndShade presets”文件夹中，放在其 LightAndShade.xml 旁边。\n
+    \n
+    - 小数点：使用句点；百分比按滑块显示的值保存。\n
+    - 此文件中缺少的设置在载入时保持不变。
+  </String>
+  <String key="File.Section.Panel">面板：{0} 选项卡</String>
+  <String key="File.Section.Options">选项页面</String>
+  <String key="File.Section.None">无界面设置行</String>
+  <String key="File.Section.Held">此版本中暂缓：已保存，未使用</String>
+  <String key="File.Percent">{0}，单位 %。范围 {1} 到 {2}，默认 {3}。</String>
+  <String key="File.Number">{0}。范围 {1} 到 {2}{3}，默认 {4}。</String>
+  <String key="File.AnyNumber">{0}。默认 {1}。</String>
+  <String key="File.Readout">（滑块：{0} 到 {1}）</String>
+  <String key="File.Toggle">{0}。布尔值（true/false），默认 {1}。</String>
+  <String key="File.Choice">{0}。可选 {1}；默认 {2}。</String>
+  <String key="File.Key">{0}。按键（如 F10、Shift+F10）或 None；默认 {1}。</String>
+  <String key="File.Text">{0}。字符串，可为空。</String>
+  <String key="File.Confirm">在此设为 true 将跳过游戏内的确认。</String>
+
+</Language>

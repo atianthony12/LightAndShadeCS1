@@ -12,6 +12,10 @@
 # within 1.5 px of k x the sun's place); the rays: 12 peaks 30 degrees apart, every third strong (the ring the same turned 90
 # degrees, not 30); every pixel a number with the sun at the frame's centre (the ghosts' axis of no
 # length), on its edge and behind the camera (nothing then); off: the picture bit for bit.
+# The sun shafts (passes 3-8, the Sky tab's row since 2026-12-10): open sky = the CPU's law; hidden whole: nothing; through a
+# tree = picture 4's row; the disc hidden, the gaps open: still there; the mod's TAA jitter over 40 renders: consecutive
+# renders within 2% with the kept mask (11% each render alone); a pan, the tree uncovered, a restart; the sun leaving the
+# frame; Dynamic Resolution the mods' way (the target set before the render). Run with $env:REALLIGHT_UNITY_API="GLCore" too.
 
 param(
     [string]$Dll = (Join-Path $PSScriptRoot "..\RealLight\bin\Debug\LightAndShade.dll"),
@@ -42,7 +46,7 @@ $wideIn = @(0.5, $glareT::WideScale)
 $shaftsIn = @($glareT::ShaftGain, $glareT::ShaftMaskRadius, $glareT::ShaftDecay, $glareT::ShaftReach)
 $latticeIn = @(0.02, 0.008)
 [System.IO.File]::WriteAllLines((Join-Path $project "sunglare-test-input.txt"), @(("colour " + (N $colour.R) + " " + (N $colour.G) + " " + (N $colour.B)), ("ease " + (N $glareT::EaseWeight(0.1, $false)) + " " + (N $glareT::EaseWeight(1.0 / 60.0, $false))),
-    ("wide " + (N $wideIn[0]) + " " + (N $wideIn[1])), ("shafts " + (N $shaftsIn[0]) + " " + (N $shaftsIn[1]) + " " + (N $shaftsIn[2]) + " " + (N $shaftsIn[3])), ("lattice " + (N $latticeIn[0]) + " " + (N $latticeIn[1]))))
+    ("wide " + (N $wideIn[0]) + " " + (N $wideIn[1])), ("shafts " + (N $shaftsIn[0]) + " " + (N $shaftsIn[1]) + " " + (N $shaftsIn[2]) + " " + (N $shaftsIn[3])), ("lattice " + (N $latticeIn[0]) + " " + (N $latticeIn[1])), ("keep " + (N $glareT::ShaftKeepStill))))
 $out = Join-Path $project "sunglare-test-output.txt"
 if (Test-Path $out) { Remove-Item $out -Force }
 $proc = Start-Process -FilePath $Unity -WindowStyle Hidden -Wait -PassThru -ArgumentList @(
@@ -53,7 +57,7 @@ if (-not (Test-Path $out)) { Write-Host "FAIL  Unity wrote no output (exit $($pr
 $got = Get-Content $out
 $got | Where-Object { $_ -notlike 'px *' -and $_ -notlike 'ghostmap*' -and $_ -notlike 'rays ring*' -and $_ -notlike 'wide *' -and $_ -notlike 'openpx *' -and $_ -notlike 'spx *' } | ForEach-Object { Write-Host "      $_" }
 if ($got | Where-Object { $_ -like "EXCEPTION*" -or $_ -like "*MISSING*" -or $_ -like "*supported=False*" }) { Write-Host "FAIL  the editor run"; exit 1 }
-Check "the shader: seven passes (the Cinematic look's shafts 3-6)" (($got | Where-Object { $_ -like 'shader *' }) -like '*passes=7*') (($got | Where-Object { $_ -like 'shader *' }))
+Check "the shader: nine passes (the sun shafts 3-8)" (($got | Where-Object { $_ -like 'shader *' }) -like '*passes=9*') (($got | Where-Object { $_ -like 'shader *' }))
 
 function Line([string]$prefix) { return (($got | Where-Object { $_ -like "$prefix*" }) | Select-Object -First 1).Split(' ') }
 $aq = Line 'aspect '; $aspect = D $aq[1]; $W = [int]$aq[3]; $H = [int]$aq[4]
@@ -166,8 +170,14 @@ else { Write-Host "NOTE  the editor gave the camera no screen to draw to (size $
 
 # ---- The Cinematic look (2026-11-20): the wide skirt in pass 1, the light shafts (passes 3-6) ------------------------------
 $sgSrc = Get-Content (Join-Path $PSScriptRoot '..\UnityProject\Assets\RealLight\SunGlare.shader') -Raw
-Check "the Cinematic look's shafts' constants are SunGlare's (taps, mask taps, edge)" `
-    ($sgSrc.Contains("#define SHAFT_TAPS $($glareT::ShaftTaps)") -and $sgSrc.Contains("#define SHAFT_MASK_TAPS $($glareT::ShaftMaskTaps)") -and $sgSrc.Contains("#define SHAFT_EDGE " + $glareT::ShaftEdge.ToString($inv))) ""
+Check "the sun shafts' constants are SunGlare's (taps, mask taps, edge, the two cuts)" `
+    ($sgSrc.Contains("#define SHAFT_TAPS $($glareT::ShaftTaps)") -and $sgSrc.Contains("#define SHAFT_MASK_TAPS $($glareT::ShaftMaskTaps)") -and $sgSrc.Contains("#define SHAFT_EDGE " + $glareT::ShaftEdge.ToString($inv)) -and
+     $sgSrc.Contains("#define SHAFT_MASK_CUT " + $glareT::ShaftMaskCut.ToString($inv)) -and $sgSrc.Contains("#define SHAFT_CUT " + $glareT::ShaftCut.ToString($inv))) ""
+$cutAt = [Math]::Min(1.0, $glareT::ShaftsMost * $glareT::ShaftGain * $glareT::ShaftOpen($glareT::ShaftCut))
+Check "past the shafts' cut ($($glareT::ShaftCut) H) the open-sky shafts at the row's most are under half a code" ($cutAt -lt 0.5 / 255) ("{0:E2}" -f $cutAt)
+Check "the kept mask's weight: none after a restart or a move that is no number, the still weight still, the moving one from $($glareT::ShaftKeepMoveMetres) m" `
+    ((@($glareT::ShaftKeepWeight($true, 0.0), $glareT::ShaftKeepWeight($false, [double]::NaN), $glareT::ShaftKeepWeight($false, 0.0), $glareT::ShaftKeepWeight($false, 99.0)) | ForEach-Object { $_.ToString('0.###', $inv) }) -join ' ') `
+    ("0 0 " + $glareT::ShaftKeepStill.ToString('0.###', $inv) + " " + $glareT::ShaftKeepMoving.ToString('0.###', $inv))
 # M: the wide skirt against SunGlare.Added with the wide term.
 $wq = Line 'wide sun '; $wsx = ((D $wq[2]) - 0.5) * $aspect; $wsy = (D $wq[3]) - 0.5
 $wWorst = 0.0; $wN = 0; $wMoved = 0.0
@@ -200,11 +210,27 @@ $rowMean = ($rowOff | Measure-Object -Average).Average; $rowMax = ($rowOff | For
 $hsq = Line 'holes seen '
 Check "the shafts through a tree (a lattice of black squares, holes $($latticeIn[1]) of every $($latticeIn[0]) of the frame, the disc $($hsq[2]) seen): along the sun's row to its left within 0.5 stop of picture 4's at every distance (ours/picture's)" `
     ($rowOff.Count -eq 6 -and $rowMax -le 0.5) ("worst {0:F2} stop, mean {1:+0.00;-0.00} (the gain that would centre it: x{2:F2}); {3}" -f $rowMax, $rowMean, [Math]::Pow(2, -$rowMean), ($rowLine -join ', '))
-# N5: two frames a jitter apart.
-$jq = Line 'jitter total '
-$jTot = [Math]::Abs((D $jq[2]) / (D $jq[3]) - 1); $jRow = [Math]::Abs((D $jq[5]) / (D $jq[6]) - 1)
-Write-Host ("{0}  the shafts through the tree two TAA frames half a pixel apart: their light within 2% (the whole frame's, the row's at 150 px) -- part B HELD (SunShafts not shipped)  ->  " -f $(if ($jTot -lt 0.02 -and $jRow -lt 0.02) { "ok  " } else { "HELD" })) -NoNewline; Write-Host `
-    ("whole {0:P2}, row {1:P2}; per pixel (where over a tenth of the most, {2} px): worst {3:P1}, mean {4:P2}" -f $jTot, $jRow, $jq[8], (D $jq[10]), (D $jq[12]))
+# N9: the disc hidden behind a leaf, the gaps round it open.
+$dq = Line 'discbox seen '
+Check "the sun's disc hidden (a box over it alone) in the tree: the glare's share 0, the shafts still through the gaps (the row at 150 px over 30% of the tree's alone; the box takes the falloff's core, 0.03 H round the sun; before 2026-12-10: none)" `
+    ((D $dq[2]) -lt 0.01 -and (D $dq[4]) -gt 0.3 * (D $dq[6])) ("disc seen {0}, row {1:F1} of {2:F1}" -f $dq[2], (D $dq[4]), (D $dq[6]))
+# N5: the mod's TAA jitter, 40 renders: each render alone (what was held, 2026-11-20: 11%) and with the kept mask.
+$ja = Line 'jitter alone '; $jk = Line 'jitter kept '
+Write-Host ("      each render alone: consecutive renders' light differs up to {0:P2} (whole), {1:P2} (the row at 150 px); per pixel mean {2:P2}" -f (D $ja[3]), (D $ja[5]), (D $ja[15]))
+Check "the shafts through the tree under the TAA's jitter with the kept mask: consecutive renders within 2% (the whole frame's light, the row's at 150 px)" `
+    ((D $jk[3]) -lt 0.02 -and (D $jk[5]) -lt 0.02) ("whole {0:P2}, row {1:P2}; per pixel (where over a tenth of the most, {2} px): worst {3:P1}, mean {4:P2}" -f (D $jk[3]), (D $jk[5]), $jk[11], (D $jk[13]), (D $jk[15]))
+$keptBias = (D $jk[9]) / (D $ja[9]) - 1; $keptBiasT = (D $jk[7]) / (D $ja[7]) - 1
+Check "the kept mask's light = the renders' own mean over the 8 jitters (the row within 5%, the whole within 3%)" ([Math]::Abs($keptBias) -lt 0.05 -and [Math]::Abs($keptBiasT) -lt 0.03) ("row {0:+0.0%;-0.0%}, whole {1:+0.0%;-0.0%}" -f $keptBias, $keptBiasT)
+# N7: a pan.
+$pt = Line 'pan turned '; $pu = Line 'pan unturned '; $ps = Line 'pan still '
+$panRow = (D $pt[3]) / (D $ps[3]) - 1; $panTot = (D $pt[5]) / (D $ps[5]) - 1; $unRow = (D $pu[3]) / (D $ps[3]) - 1
+Check "a pan (0.15 deg a render, 24 renders) with the kept mask turned with the camera: as the view held still (the row within 5%, the whole within 3%), every pixel a number" `
+    ([Math]::Abs($panRow) -lt 0.05 -and [Math]::Abs($panTot) -lt 0.03 -and $pt[7] -eq 'True') ("row {0:+0.0%;-0.0%}, whole {1:+0.0%;-0.0%} (not turned: row {2:+0.0%;-0.0%})" -f $panRow, $panTot, $unRow)
+# N8: uncovered, restart.
+$uq = Line 'uncovered kept '
+$unc = (D $uq[2]) / (D $uq[4]) - 1
+Check "the tree gone after converging on it: the kept mask held to the new neighbourhood, the light within 5% of the mask alone at once; a restart = the mask alone, bit for bit" `
+    ([Math]::Abs($unc) -lt 0.05 -and [int]$uq[7] -eq 0) ("{0:+0.0%;-0.0%}; a second fresh render changed {1} pixels" -f $unc, $uq[7])
 # N4: the sun leaving the frame.
 $eq = (Line 'shafts edge') | Select-Object -Skip 2
 $eVals = @($eq | ForEach-Object { D ($_.Split(':')[1]) }); $eU = @($eq | ForEach-Object { D ($_.Split(':')[0]) })
@@ -212,15 +238,18 @@ $eStep = 0.0; for ($k = 1; $k -lt $eVals.Count; $k++) { $eStep = [Math]::Max($eS
 $eBig = 0.0; for ($k = 1; $k -lt $eVals.Count; $k++) { $eBig = [Math]::Max($eBig, ($eVals[$k - 1] - $eVals[$k]) / [Math]::Max(1e-9, $eVals[0])) }
 Check "the shafts as the sun leaves the frame's left edge: they fade (never grow), none once it is off, no step over a third of their light" `
     ($eStep -le 1e-6 -and $eVals[$eVals.Count - 1] -eq 0.0 -and $eVals[$eVals.Count - 2] -eq 0.0 -and $eBig -lt 0.34) (($eq) -join ' ')
-# N6: Dynamic Resolution.
-$drq = (Line 'shafts dr back'); $drBack = $drq[3] -eq 'True'; $drWorst = 0.0; $drTwice = 0.0
+# N6: Dynamic Resolution, the mods' way (the target set before Render(); test-dr-camera.ps1): half and twice the size, twice a
+# frame at one size, a size change; the kept mask follows the render (a new size: none of it).
+$drq = (Line 'shafts drdirect back'); $drBack = $drq[3] -eq 'True'; $drWorst = 0.0; $drTwice = 0.0
 foreach ($cell in ($drq | Select-Object -Skip 4)) {
     $v = @($cell.Split(':')[1].Split('/') | ForEach-Object { D $_ })
     foreach ($m in 1, 3, 4) { $drWorst = [Math]::Max($drWorst, [Math]::Abs($v[$m] / $v[0] - 1)) }
     $drTwice = [Math]::Max($drTwice, [Math]::Abs($v[2] / $v[1] - 1))
 }
-Write-Host ("{0}  the shafts under Dynamic Resolution: the target swapped (half and twice the size), twice a frame, resized: the picture at the same uv within 1e-3, twice the same, the target put back -- part B HELD; NOTE the glare's own buffer draws into the camera's own target there (see the glare dr line)  ->  " -f $(if ($drBack -and $drWorst -lt 1e-3 -and $drTwice -lt 1e-6) { "ok  " } else { "HELD" })) -NoNewline; Write-Host `
-    ("worst {0:E2}, twice {1:E1}" -f $drWorst, $drTwice)
+Check "the shafts under Dynamic Resolution (the target set before the render: half and twice the size, twice at one size, resized): the picture at the same uv within 8% (the quarter-size mask's own grain at another size), twice the same within 1e-6, the target put back" `
+    ($drBack -and $drWorst -lt 0.08 -and $drTwice -lt 1e-6) ("worst {0:E2}, twice {1:E1}" -f $drWorst, $drTwice)
+$drs = (Line 'shafts dr back')
+Write-Host ("      (the old emulation, the target swapped at onPreCull: " + (($drs | Select-Object -Skip 4) -join ' ') + ")")
 
 Remove-Item (Join-Path $project "sunglare-test-input.txt"), $out -ErrorAction SilentlyContinue
 Write-Host ""

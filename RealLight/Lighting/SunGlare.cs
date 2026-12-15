@@ -136,8 +136,8 @@ namespace RealLight.Lighting
                            Unit(colour.B * (common + flare * Ghosts(px, py, sx, sy, 2)) * strength));
         }
 
-        // ---- the Cinematic look's light shafts (2026-11-20; Settings.SunShafts; K. Mitchell, "Volumetric Light Scattering as a
-        // Post-Process", GPU Gems 3, ch. 13, 2007) ---------------------------------------------------------------
+        // ---- the sun shafts (2026-11-20 for the Cinematic look, held; a row of their own 2026-12-10; Settings.SunShafts;
+        // K. Mitchell, "Volumetric Light Scattering as a Post-Process", GPU Gems 3, ch. 13, 2007) ------------------------
 
         /// <summary>
         /// The shafts' mask (a quarter-size target): the sky seen (the depth at the far plane, x what the clouds leave) x
@@ -158,10 +158,35 @@ namespace RealLight.Lighting
         public const double ShaftEdge = 0.05;
 
         /// <summary>
-        /// The shafts' strength at SunShafts 1: the screen share per unit of the blurred mask (H). Fitted in the editor to
+        /// Past this (H) from the sun the mask is under e^-10 of its middle: not drawn (SunGlare.shader's SHAFT_MASK_CUT); past
+        /// <see cref="ShaftCut"/> the shafts in open sky at the most row (2) are under a code (SHAFT_CUT): not drawn.
+        /// </summary>
+        public const double ShaftMaskCut = 0.3, ShaftCut = 0.75;
+
+        /// <summary>
+        /// The mask's history (2026-12-10; SunGlarePass, SunGlare.shader passes 7, 8): the share of the kept mask a render takes
+        /// with the camera still, and with it moved <see cref="ShaftKeepMoveMetres"/> or more since the render before (its turn
+        /// is followed exactly, its move is not: near leaves shift). 0.9: the 8 TAA jitters' alternation cut to ~5% of itself.
+        /// </summary>
+        public const double ShaftKeepStill = 0.9, ShaftKeepMoving = 0.6, ShaftKeepMoveMetres = 2.0;
+
+        /// <summary>The kept mask's share this render: none after a restart (a cut, a new size, the first render), else by the move (m).</summary>
+        public static double ShaftKeepWeight(bool restart, double movedMetres)
+        {
+            if (restart || double.IsNaN(movedMetres) || double.IsInfinity(movedMetres))
+                return 0.0;
+            double t = Math.Max(0.0, Math.Min(1.0, movedMetres / ShaftKeepMoveMetres));
+            return ShaftKeepStill + (ShaftKeepMoving - ShaftKeepStill) * t;
+        }
+
+        /// <summary>The row's most (SunShafts 200%): twice picture 4's fit.</summary>
+        public const double ShaftsMost = 2.0;
+
+        /// <summary>
+        /// The shafts' strength at SunShafts 1 (100%): the screen share per unit of the blurred mask (H). Fitted in the editor to
         /// picture 4's row through the trees (a grid of holes in front of the sun: tools\test-sun-glare.ps1).
         /// </summary>
-        public const double ShaftGain = 100.0;
+        public const double ShaftGain = 73.0;
 
         /// <summary>The shafts' colour: the sun's own at unit luminance (full chroma: picture 4's shafts are a saturated orange).</summary>
         public static Rgb ShaftColour(Rgb sun)

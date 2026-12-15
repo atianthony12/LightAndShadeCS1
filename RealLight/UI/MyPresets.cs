@@ -26,6 +26,10 @@ namespace RealLight.UI
             if (row.Held || row.Master)
                 return false;
 
+            // The cubemap sky (2026-12-12): a player's choice of sky source, not a look: no look or profile sets it.
+            if (row.Bool != null && row.Bool == Settings.CubemapSky)
+                return false;
+
             // The Quick settings tab's own rows too (2026-12-09, the author: "these quick settings do go in the profiles"): its
             // picture sliders and Anti-aliasing; its Profile bar and Quality tier are no setting a look holds (below).
             if (row.Panel != PanelPage.Light && row.Panel != PanelPage.Sky && row.Panel != PanelPage.Picture && row.Panel != PanelPage.Presets)
