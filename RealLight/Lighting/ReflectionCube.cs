@@ -18,11 +18,16 @@ namespace RealLight.Lighting
     {
         public const int Size = 128;
         public const float Interval = 0.25f;
+        // Hidden-camera Metal cubemaps skip redundant renders while sky/sun/globals are static,
+        // still refreshing at least this often as a safety heartbeat.
+        private const float MaxIdleInterval = 4.0f;
 
         private static readonly int IdEnvironment = Shader.PropertyToID("_EnvironmentCubemap");
         private static readonly int IdSky = Shader.PropertyToID("_RLReflSky");
         private static readonly int IdCity = Shader.PropertyToID("_RLReflCity");
         private static readonly int IdGain = Shader.PropertyToID("_RLReflGain");
+
+        private static Vector4 s_sky, s_city, s_gain;
 
         private readonly Material _material;
         private readonly RenderTexture _cube;
@@ -35,6 +40,11 @@ namespace RealLight.Lighting
         private Texture _theirs;
         private bool _swapped, _drawn, _failed;
         private float _next;
+        private bool _dirtyStateValid;
+        private float _lastDrawAt;
+        private Material _drawnSkybox;
+        private Vector3 _drawnSunDir;
+        private Vector4 _drawnSky, _drawnCity, _drawnGain;
 
         private ReflectionCube(Shader shader)
         {
@@ -114,9 +124,12 @@ namespace RealLight.Lighting
         /// <summary>This frame's light (<see cref="Reflection"/>): the shade's sky and the real sky's weight, the city, the gain.</summary>
         public static void SetGlobals(Rgb up, double dayWeight, Rgb city, Rgb gain)
         {
-            Shader.SetGlobalVector(IdSky, new Vector4((float)up.R, (float)up.G, (float)up.B, Mathf.Clamp01((float)dayWeight)));
-            Shader.SetGlobalVector(IdCity, new Vector4((float)city.R, (float)city.G, (float)city.B, 0f));
-            Shader.SetGlobalVector(IdGain, new Vector4((float)gain.R, (float)gain.G, (float)gain.B, 0f));
+            s_sky = new Vector4((float)up.R, (float)up.G, (float)up.B, Mathf.Clamp01((float)dayWeight));
+            s_city = new Vector4((float)city.R, (float)city.G, (float)city.B, 0f);
+            s_gain = new Vector4((float)gain.R, (float)gain.G, (float)gain.B, 0f);
+            Shader.SetGlobalVector(IdSky, s_sky);
+            Shader.SetGlobalVector(IdCity, s_city);
+            Shader.SetGlobalVector(IdGain, s_gain);
         }
 
         /// <summary>The cube re-drawn when due (the globals as they stand).</summary>
@@ -127,7 +140,38 @@ namespace RealLight.Lighting
                 return;
 
             _next = now + Interval;
-            _drawn = (_capture != null ? _capture.RenderToCubemap(_cube) : CubeFaces.Draw(_material, _cube)) || _drawn;
+            if (_capture != null)
+            {
+                Material skybox = RenderSettings.skybox;
+                Light sun = RenderSettings.sun;
+                Vector3 sunDir = sun != null ? sun.transform.forward : Vector3.down;
+                if (_drawn && _dirtyStateValid && _cube != null && _cube.IsCreated()
+                    && (now - _lastDrawAt) < MaxIdleInterval
+                    && skybox == _drawnSkybox
+                    && Vector3.Dot(sunDir, _drawnSunDir) >= 0.99998f
+                    && (s_sky - _drawnSky).sqrMagnitude < 1e-6f
+                    && (s_city - _drawnCity).sqrMagnitude < 1e-6f
+                    && (s_gain - _drawnGain).sqrMagnitude < 1e-6f)
+                {
+                    return;
+                }
+
+                bool ok = _capture.RenderToCubemap(_cube);
+                if (ok)
+                {
+                    _drawn = true;
+                    _dirtyStateValid = true;
+                    _lastDrawAt = now;
+                    _drawnSkybox = skybox;
+                    _drawnSunDir = sunDir;
+                    _drawnSky = s_sky;
+                    _drawnCity = s_city;
+                    _drawnGain = s_gain;
+                }
+                return;
+            }
+
+            _drawn = CubeFaces.Draw(_material, _cube) || _drawn;
         }
 
         /// <summary>Stands in on this camera (the main one) from its next frame; moves over if the main camera changed.</summary>

@@ -20,9 +20,11 @@ namespace RealLight.Lighting
     {
         public const int Size = 64;
         public const float Interval = 0.25f;
+        private const float MaxIdleInterval = 4.0f;
 
         private static readonly int IdCube = Shader.PropertyToID("_RLSkyLightCube");
         private static readonly int IdWeight = Shader.PropertyToID("_RLSkyLightCubeWeight");
+        private static Vector4 s_cloud;
 
         private readonly Material _material;
         private readonly Material _copyMaterial;
@@ -31,6 +33,11 @@ namespace RealLight.Lighting
         private readonly Camera _capture;
         private bool _held;
         private float _next;
+        private bool _dirtyStateValid;
+        private float _lastDrawAt;
+        private Material _drawnSkybox;
+        private Vector3 _drawnSunDir;
+        private Vector4 _drawnCloud;
 
         private SkyLightCube(Shader shader)
         {
@@ -124,7 +131,24 @@ namespace RealLight.Lighting
                     CubeFaces.Draw(_copyMaterial, _cube);
                 }
                 else if (_capture != null)
-                    _capture.RenderToCubemap(_cube);
+                {
+                    Material skybox = RenderSettings.skybox;
+                    Light sun = RenderSettings.sun;
+                    Vector3 sunDir = sun != null ? sun.transform.forward : Vector3.down;
+                    bool clean = _held && copy == _copying && _dirtyStateValid && _cube != null && _cube.IsCreated()
+                        && (now - _lastDrawAt) < MaxIdleInterval
+                        && skybox == _drawnSkybox
+                        && Vector3.Dot(sunDir, _drawnSunDir) >= 0.99998f
+                        && (s_cloud - _drawnCloud).sqrMagnitude < 1e-6f;
+                    if (!clean && _capture.RenderToCubemap(_cube))
+                    {
+                        _dirtyStateValid = true;
+                        _lastDrawAt = now;
+                        _drawnSkybox = skybox;
+                        _drawnSunDir = sunDir;
+                        _drawnCloud = s_cloud;
+                    }
+                }
                 else
                     CubeFaces.Draw(_material, _cube);
             }
@@ -151,13 +175,15 @@ namespace RealLight.Lighting
         /// </summary>
         public static void SetCloud(double cover, Rgb cloudLight)
         {
-            Shader.SetGlobalVector(IdCloud, new Vector4((float)cloudLight.R, (float)cloudLight.G, (float)cloudLight.B, (float)cover));
+            s_cloud = new Vector4((float)cloudLight.R, (float)cloudLight.G, (float)cloudLight.B, (float)cover);
+            Shader.SetGlobalVector(IdCloud, s_cloud);
         }
 
         /// <summary>Weight 0: Real Glass's water reflects the theme's cube.</summary>
         public void Release()
         {
             Shader.SetGlobalFloat(IdWeight, 0f);
+            _dirtyStateValid = false;
             if (!_held)
                 return;
 
