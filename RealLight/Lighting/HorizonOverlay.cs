@@ -94,7 +94,7 @@ namespace RealLight.Lighting
         public void SetUniforms(Horizon.Params p, double opacity)
         {
             _material.SetVector(IdGeom, new Vector4((float)p.Height, (float)Horizon.MapHalf, (float)p.EdgeFade, (float)Horizon.EarthRadius));
-            _material.SetVector(IdLook, new Vector4(p.Look == Horizon.Look.Sky ? 1f : 0f, (float)opacity, 0f, 0f));
+            _material.SetVector(IdLook, new Vector4(p.Look == Horizon.Look.Sky ? 1f : 0f, (float)opacity, (float)Math.Max(0.0, p.Softness), (float)p.SeaLevel));
             _material.SetVector(IdGround, new Vector4((float)p.Ground.R, (float)p.Ground.G, (float)p.Ground.B, 0f));
             _material.SetVector(IdAir, new Vector4((float)p.AerosolSigma, (float)Air.RayleighSigma,
                 (float)(1.0 / Air.AerosolHeight), (float)(1.0 / Air.RayleighHeight)));

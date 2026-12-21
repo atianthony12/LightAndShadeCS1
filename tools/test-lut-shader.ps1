@@ -85,6 +85,16 @@ else {
     Check "the map's edge: what was drawn 30 m in from it (a 60 m fade) half graded (camera moved off the origin)" ((Worst $eFaded $half) -lt 0.005) ("shader {0}  formula {1}" -f (Show $eFaded), (Show $half))
     Check "  with the fade off, graded as ever" ((Worst $eUnfaded (Graded $ePlain)) -lt 0.005) (Show $eUnfaded)
     Check "  the sky keeps its colour" ((Worst $eSky $eSkyPlain) -lt 0.005) (Show $eSky)
+    # The softer horizon over it (HorizonSoft.cginc, Horizon.SoftWeight's law, the row x 1000): the face 300 of the 330 m to that edge, at eye level, the camera 1 m over the sea (the land keeps its grading).
+    $r = 300.0 / 330.0
+    $tau = 1.0 * 1000.0 * $r * $r * $r * $r / (1.0 - $r) * 0.0001
+    $soft = (1.0 - [Math]::Exp(-$tau) - 0.005) / 0.995
+    $kept = 0.5 + 0.5 * $soft
+    $eSoft = Triple $ep 22; $eSoftSky = Triple $ep 26; $wantSoft = Lerp (Graded $ePlain) $ePlain $kept
+    Check ("  the softer horizon over it: {0:P0} ungraded" -f $kept) ((Worst $eSoft $wantSoft) -lt 0.005) ("shader {0}  formula {1}" -f (Show $eSoft), (Show $wantSoft))
+    Check "    the sky still its own" ((Worst $eSoftSky $eSkyPlain) -lt 0.005) (Show $eSoftSky)
+    $land = Triple $ep 30
+    Check "  after climbing 20 m at the same sea level, only the map's edge fade remains" ((Worst $land $half) -lt 0.005) ("shader {0}  formula {1}" -f (Show $land), (Show $half))
 }
 
 # Clouds and smoke over the sky (a premultiplied layer, alpha 0.6, over the box's corner and the sky):

@@ -5,10 +5,13 @@ namespace RealLight.Lighting
     /// <summary>What a vehicle's light is, from its colour and where it points (<see cref="VehicleLamps.Classify"/>).</summary>
     public enum VehicleLightKind
     {
-        /// <summary>Sirens, beacons, chassis lights, an aircraft's: scaled as they always were.</summary>
+        /// <summary>Chassis lights, an aircraft's: scaled as they always were.</summary>
         Other,
         Head,
         Tail,
+
+        /// <summary>A siren or a beacon (<see cref="VehicleLamps.IsSiren"/>): its own colour and aim, the game's strength by day (<see cref="VehicleLamps.SirenScale"/>).</summary>
+        Siren,
     }
 
     /// <summary>
@@ -145,18 +148,45 @@ namespace RealLight.Lighting
         /// A vehicle's light by what it looks like. <paramref name="facing"/>: its direction along the
         /// vehicle's forward (1 straight ahead; meaningless without <paramref name="spot"/>, a light that
         /// has none). <paramref name="ground"/>: the vehicle runs on the ground (an aircraft's red
-        /// navigation light is no tail light). A blinking light is a siren or a beacon.
+        /// navigation light is no tail light). <paramref name="siren"/>: <see cref="IsSiren"/>.
         /// </summary>
-        public static VehicleLightKind Classify(double r, double g, double b, bool spot, bool blinks, double facing, bool ground)
+        public static VehicleLightKind Classify(double r, double g, double b, bool spot, bool siren, double facing, bool ground)
         {
-            if (!ground || blinks)
+            if (!ground)
                 return VehicleLightKind.Other;
+            if (siren)
+                return VehicleLightKind.Siren;
             if (r >= 0.4 && g < 0.6 * r && b < 0.6 * r && (!spot || facing < 0.3))
                 return VehicleLightKind.Tail;
             double top = Math.Max(r, Math.Max(g, b)), low = Math.Min(r, Math.Min(g, b));
             if (spot && facing > 0.5 && low >= 0.6 * top)
                 return VehicleLightKind.Head;
             return VehicleLightKind.Other;
+        }
+
+        /// <summary>
+        /// A siren or a beacon: it blinks, it turns, or -- the game's own, which do neither (read from its assets 2026-12-20:
+        /// police, ambulance and fire engine lights are plain spots, 20 m, taken in turns by a MultiEffect) -- it never goes
+        /// off by day (<paramref name="offFrom"/>, LightEffect.m_offRange.x: 1000; a headlight's 0.1, the Workshop's tail
+        /// lights' 0.6) and reaches farther than a tail light does (the Workshop's 7 and 10 m). Until then the red half of a
+        /// police car's and an ambulance's was taken for a tail light.
+        /// </summary>
+        public static bool IsSiren(bool blinks, bool turns, double offFrom, double range)
+        {
+            return blinks || turns || (offFrom > 1.0 && range >= SirenRange);
+        }
+
+        /// <summary>A light on all day reaching this far (m) is a siren's, not a tail light's.</summary>
+        public const double SirenRange = 15.0;
+
+        /// <summary>
+        /// A siren's strength x the game's: the game's own in full daylight, the other vehicle lights' (<paramref name="car"/>,
+        /// the Headlight brightness row) at night, when every lamp is that much stronger. <paramref name="day"/>: the
+        /// game's LightSystem.DayLightIntensity.
+        /// </summary>
+        public static double SirenScale(double car, double day)
+        {
+            return 1.0 + (car - 1.0) * (1.0 - Math.Max(0.0, Math.Min(1.0, day)));
         }
 
         /// <summary>A value after <paramref name="seconds"/> easing to its target; rise and fall are time constants (s).</summary>

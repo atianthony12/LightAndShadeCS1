@@ -499,6 +499,24 @@ $funcType = [System.Func``3].MakeGenericType([double[]], [double], $rgbType)
 $skyAtFn = { param([double[]]$d, [double]$ct) $rs.ColourAt($d, $sunDir, $ct) } -as $funcType
 $hp = [Activator]::CreateInstance($hzParamsType)
 $hp.Height = 700.0
+# The softer horizon (Horizon.SoftWeight, 2026-12-20): from 300 m up, 10 km from the edge, the sky's share grows with the
+# distance; the near city and the row at 0% untouched; all of it at the edge; little looking down, or close to the edge.
+$softAt = { param([double]$far, [double]$up, [double]$edge, [double]$row) $hzType::SoftWeight(8640.0 - $edge, 0.0, $up, $far, -$up, 0.0, $row) }
+$softRow = @(500.0, 1500.0, 3000.0, 4000.0, 5000.0, 6000.0, 8000.0, 10000.0 | ForEach-Object { & $softAt $_ 300.0 10000.0 1.0 })
+$softMono = $true; for ($i = 1; $i -lt $softRow.Count; $i++) { if ($softRow[$i] -lt $softRow[$i - 1]) { $softMono = $false } }
+Check "the softer horizon: none near, under 1% at 3 km, half at 6-7.5 km, all at the edge" ($softMono -and $softRow[0] -eq 0 -and $softRow[1] -eq 0 -and $softRow[2] -lt 0.01 -and $softRow[5] -lt 0.5 -and (& $softAt 7500.0 300.0 10000.0 1.0) -gt 0.5 -and $softRow[7] -gt 0.9999) (($softRow | ForEach-Object { "{0:P0}" -f $_ }) -join " ")
+Check "  at 0% none anywhere, to the bit" ((& $softAt 9999.0 300.0 10000.0 0.0) -eq 0 -and (& $softAt 10000.0 300.0 10000.0 0.0) -eq 0) ""
+Check "  looking down near the edge (1.5 km up, 400 of 500 m to it) and at the street there: under 2%" ((& $softAt 400.0 1500.0 500.0 1.0) -lt 0.02 -and (& $softAt 200.0 5.0 500.0 1.0) -lt 0.01) ("{0:P2} {1:P2}" -f (& $softAt 400.0 1500.0 500.0 1.0), (& $softAt 200.0 5.0 500.0 1.0))
+$street = @(0.5, 0.8, 0.9, 0.95 | ForEach-Object { & $softAt ($_ * 1000.0) 30.0 1000.0 1.0 }); $street5 = @(0.9, 0.95 | ForEach-Object { & $softAt ($_ * 500.0) 30.0 500.0 1.0 })
+Check "  a player building at the edge, the camera 1 km inside: under 5% at 900 m, under 20% at 950; 500 m inside: under 2%" ($street[2] -lt 0.05 -and $street[3] -lt 0.2 -and $street5[1] -lt 0.02) ((($street + $street5) | ForEach-Object { "{0:P1}" -f $_ }) -join " ")
+# The land keeps its colours: at every distance short of the edge, 15 m over the sea or more.
+$landMost = 0.0; foreach ($far in 3000.0, 6000.0, 8000.0, 9900.0) { foreach ($up in 15.0, 40.0, 290.0, 800.0) { $landMost = [Math]::Max($landMost, $hzType::SoftWeight(-1360.0, 0.0, 300.0, $far, $up - 300.0, 0.0, 3.0)) } }
+$shore = @(0.0, 2.0, 5.0, 10.0, 15.0 | ForEach-Object { $hzType::SoftWeight(-1360.0, 0.0, 300.0, 8000.0, $_ - 300.0, 0.0, 1.0) })
+Check "  none on the land from 15 m over the sea up, at 300% too; a shore 8 km away goes over to it" ($landMost -eq 0 -and $shore[0] -gt 0.7 -and $shore[1] -gt 0.7 -and $shore[2] -gt $shore[3] -and $shore[3] -gt 0 -and $shore[4] -eq 0) (($shore | ForEach-Object { "{0:P0}" -f $_ }) -join " ")
+# The depth has the seabed under the game's water: the same stretch of sea hazed alike over a bed 10 or 40 m under it.
+$bedAt = { param([double]$far, [double]$deep) $k = (300.0 + $deep) / 300.0; $hzType::SoftWeight(-1360.0, 0.0, 300.0, $far * $k, -300.0 * $k, 0.0, 1.0) }
+$bedOff = 0.0; foreach ($far in 3000.0, 5000.0, 6000.0, 7000.0) { $bedOff = [Math]::Max($bedOff, [Math]::Abs((& $bedAt $far 10.0) - (& $bedAt $far 40.0))) }
+Check "  the sea over a bed 10 and 40 m deep: the same haze up to 7 km of 10; all sky where the bed ends" ($bedOff -lt 0.002 -and (& $bedAt (10000.0 * 300.0 / 340.0) 40.0) -gt 0.9999) ("{0:P2} apart" -f $bedOff)
 $hp.Ground = $hzType::Ground(0.15, (Rgb 3.0 2.9 2.7), 0.77, (Rgb 0.45 0.5 0.6))
 $hp.AerosolSigma = $airType::AerosolSigma(60.0, 1.0)
 function Down([double]$below, [double]$az = 90.0) { $e = -$below * $deg; $a = $az * $deg; return [double[]]@(([math]::Cos($e) * [math]::Cos($a)), ([math]::Sin($e)), ([math]::Cos($e) * [math]::Sin($a))) }
@@ -1094,8 +1112,14 @@ $vl = $asm.GetType('RealLight.Lighting.VehicleLamps', $true)
 function Kind($r, $g, $b, $spot, $blinks, $facing, $ground) { return $vl::Classify([double]$r, [double]$g, [double]$b, [bool]$spot, [bool]$blinks, [double]$facing, [bool]$ground).ToString() }
 Check "vehicle lights: headlight, both Workshop tail lights (Area, no direction), a spot tail, siren, chassis, aircraft" `
     ((Kind 1 1 0.97 $true $false 0.99 $true) -eq 'Head' -and (Kind 1 0.39 0.39 $false $false 1 $true) -eq 'Tail' -and (Kind 1 0 0 $false $false 1 $true) -eq 'Tail' -and
-     (Kind 1 0 0 $true $false -0.97 $true) -eq 'Tail' -and (Kind 1 0 0 $true $true 0.47 $true) -eq 'Other' -and (Kind 0.38 1 0.29 $true $false 0 $true) -eq 'Other' -and
+     (Kind 1 0 0 $true $false -0.97 $true) -eq 'Tail' -and (Kind 1 0 0 $true $true 0.47 $true) -eq 'Siren' -and (Kind 1 0 0 $true $true 0.47 $false) -eq 'Other' -and (Kind 0.38 1 0.29 $true $false 0 $true) -eq 'Other' -and
      (Kind 1 0.38 0.38 $true $false 0.57 $false) -eq 'Other' -and (Kind 1 1 1 $true $false -1 $true) -eq 'Other') "as expected"
+# The game's and the Workshop's lights as their assets have them (2026-12-20): blink, turn, m_offRange.x, range.
+Check "vehicle lights: the game's sirens told by their day and reach; headlights, tail lights, blinkers" `
+    ($vl::IsSiren($false, $false, 1000.0, 20.0) -and -not $vl::IsSiren($false, $false, 0.1, 15.0) -and -not $vl::IsSiren($false, $false, 0.6, 7.0) -and -not $vl::IsSiren($false, $false, 1000.0, 10.0) -and
+     $vl::IsSiren($true, $false, 0.5, 5.0) -and $vl::IsSiren($false, $true, 0.5, 5.0)) "as expected"
+Check "vehicle lights: a siren at the game's strength by day, the headlights' at night" `
+    ($vl::SirenScale(4.0, 1.0) -eq 1.0 -and $vl::SirenScale(4.0, 0.0) -eq 4.0 -and $vl::SirenScale(0.5, 0.5) -eq 0.75) "1 / 4 / 0.75"
 $b65 = $vl::Blackbody(6504.0); $b34 = $vl::Blackbody(3400.0); $b39 = $vl::Blackbody(3999.0); $b40 = $vl::Blackbody(4001.0)
 Check "vehicle lights: a black body at 6504 K is about the white; 3400 K warm, luminance 1; continuous at 4000 K" `
     ([Math]::Abs($b65.R / $b65.B - 1) -lt 0.1 -and $b34.R / $b34.B -gt 3 -and [Math]::Abs($b34.Luminance - 1) -lt 1e-9 -and [Math]::Abs($b39.R / $b40.R - 1) -lt 0.02) `

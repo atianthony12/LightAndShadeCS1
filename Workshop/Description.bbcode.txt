@@ -2,7 +2,6 @@ An opinionated, all-in-one graphics overhaul mod, with one purpose: to bring rea
 
 [h1]Work in progress, expect to find bugs[/h1]
 The mod won't save anything to your savefile, so you can unsubscribe any time. It's still in active development, so it's not fully polished. It was only tested on DX11 (Windows) and OpenGL (Linux).
-[b]⚠️🖥️ Unstable on Mac for now, can cause crashing[/b]
 
 [h1]What it does[/h1]
 [list]

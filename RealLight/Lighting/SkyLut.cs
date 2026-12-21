@@ -123,17 +123,19 @@ namespace RealLight.Lighting
         /// While Light and Shade's horizon is drawn (<see cref="HorizonOverlay"/>): how far in from the
         /// map's edge (metres) what the game drew is faded into the distance -- the LUT keeps off it by
         /// the same weight (x the bypass), as off the sky it fades into. NaN or 0: off (only the sky).
+        /// The softer horizon uses <paramref name="softness"/> and <paramref name="seaLevel"/> together
+        /// with the eye position from OnPreRender (see <see cref="Horizon.Params.SeaLevel"/>).
         /// </summary>
-        public static void SetEdgeFade(double width)
+        public static void SetEdgeFade(double width, double softness = 0.0, double seaLevel = 0.0)
         {
             Shader.SetGlobalVector(IdEdgeFade, double.IsNaN(width) || width <= 0.0
                 ? Vector4.zero
-                : new Vector4((float)Horizon.MapHalf, (float)width, 0f, 0f));
+                : new Vector4((float)Horizon.MapHalf, (float)width, (float)System.Math.Max(0.0, softness), (float)seaLevel));
         }
 
         /// <summary>
         /// The camera's corner rays (to the far plane) for the shader's edge fade, just before it
-        /// renders (so never a frame late); w of the first two: the camera's x and z.
+        /// renders (so never a frame late); w of the first three: the camera's x, z and y.
         /// </summary>
         private void OnPreRender(Camera camera)
         {
@@ -146,7 +148,8 @@ namespace RealLight.Lighting
             Vector3 r1 = camera.ViewportToWorldPoint(new Vector3(1f, 0f, far)) - eye;
             Shader.SetGlobalVector(IdRays[0], new Vector4(r0.x, r0.y, r0.z, eye.x));
             Shader.SetGlobalVector(IdRays[1], new Vector4(r1.x, r1.y, r1.z, eye.z));
-            Shader.SetGlobalVector(IdRays[2], camera.ViewportToWorldPoint(new Vector3(0f, 1f, far)) - eye);
+            Vector3 r2 = camera.ViewportToWorldPoint(new Vector3(0f, 1f, far)) - eye;
+            Shader.SetGlobalVector(IdRays[2], new Vector4(r2.x, r2.y, r2.z, eye.y));
             Shader.SetGlobalVector(IdRays[3], camera.ViewportToWorldPoint(new Vector3(1f, 1f, far)) - eye);
         }
 

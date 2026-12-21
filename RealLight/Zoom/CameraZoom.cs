@@ -215,6 +215,7 @@ namespace RealLight.Zoom
             _cinematic = null;
             _cinematicLooked = false;
             _engagedLogged = false;
+            Guard.Reset();
         }
 
         /// <summary>
@@ -233,6 +234,7 @@ namespace RealLight.Zoom
         internal static void Drawing()
         {
             _drawing = true;
+            Guard.Reset();
         }
 
         /// <summary>The patch stood down (back at the game's values, or Light and Shade off): the game's own field of view once.</summary>
@@ -257,6 +259,21 @@ namespace RealLight.Zoom
             }
 
             return _cinematic != null && _cinematic.enabled;
+        }
+
+        private static readonly FovGuard Guard = new FovGuard();
+
+        /// <summary>The mod is off: our own field of view brought back by something that kept it goes (<see cref="FovGuard"/>).</summary>
+        internal static void KeepOff(Camera camera)
+        {
+            float fov = camera.fieldOfView;
+            if (!Guard.PutBack(fov, Original, LooksLikeOurs(fov)))
+                return;
+
+            camera.fieldOfView = Original;
+            if (Guard.First)
+                Log.Msg("camera: Light and Shade is off but its field of view came back (" + fov.ToString("0.0") +
+                        "°, kept by the game or another mod): the game's own again (" + Original.ToString("0.0") + "°)");
         }
 
         /// <summary>One line for the first frame taken over (a city), and one when the popup closes.</summary>
@@ -295,6 +312,8 @@ namespace RealLight.Zoom
             if (!CameraZoom.Engaged || !CameraZoom.LightOn)
             {
                 CameraZoom.Release(camera);
+                if (!CameraZoom.LightOn)
+                    CameraZoom.KeepOff(camera);
                 return;
             }
 

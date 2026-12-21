@@ -70,6 +70,12 @@ namespace RealLight.Lighting
         // SMAA before the solver (the Quick settings' "SMAA + Temporal") and the solver's filters (the hidden TaaFilters).
         private bool _smaaOn;
         private bool _filters = true;
+
+        // FSR 3.1 in the solver's place (the Quick settings' "SMAA + FSR 3.1"), and said once where it cannot run.
+        private bool _fsrOn, _loggedNoFsr;
+
+        // FSR's three sliders, 0..1; the middle, the middle and 0 are AMD's own FSR.
+        private double _fsrStrength = 0.5, _fsrMotion = 0.5, _fsrTrails;
         private readonly Texture2D _smaaArea, _smaaSearch;
 
         /// <summary>The camera asked for motion vectors before ours did (another effect's): left on when ours goes.</summary>
@@ -219,6 +225,10 @@ namespace RealLight.Lighting
             effect.SmaaArea = _smaaArea;
             effect.SmaaSearch = _smaaSearch;
             effect.Filters = _filters;
+            effect.FsrOn = _fsrOn;
+            effect.FsrStrength = _fsrStrength;
+            effect.FsrMotion = _fsrMotion;
+            effect.FsrTrails = _fsrTrails;
         }
 
         /// <summary>
@@ -247,10 +257,55 @@ namespace RealLight.Lighting
                 _effect.Filters = on;
         }
 
+        /// <summary>
+        /// FSR 3.1's upscaler at the render's own size ("Native AA") in place of the temporal solver (2026-12-20, the author: "SMAA +
+        /// TAA is not enough on its own. Can we try FSR?"); docs/PLAN-fsr.md. Where it cannot run (not Direct3D 11) the solver draws.
+        /// </summary>
+        public void UseFsr(bool on)
+        {
+            bool can = on && FsrShaders.Offered;
+            if (on && !can && !_loggedNoFsr)
+            {
+                _loggedNoFsr = true;
+                Log.Msg("anti-aliasing: FSR 3.1 needs Direct3D 11 and compute shaders (here " + SystemInfo.graphicsDeviceType + "): SMAA + temporal drawn instead");
+            }
+
+            if (can != _fsrOn)
+                Log.Msg(can ? "anti-aliasing: AMD FSR 3.1 in the temporal solver's place, at the render's own size" : "anti-aliasing: FSR 3.1 off");
+            _fsrOn = can;
+            if (_effect != null)
+                _effect.FsrOn = can;
+        }
+
+        /// <summary>
+        /// FSR's sliders (2026-12-20, the author: "Can we give more control though, like intensity, sliders, etc.?"), each 0..1: how long
+        /// it blends frames, how clear it keeps the picture in motion (both AMD's own at 0.5), how much it shortens trails (none at 0).
+        /// </summary>
+        public void TuneFsr(double strength, double motion, double trails)
+        {
+            if (strength != _fsrStrength || motion != _fsrMotion || trails != _fsrTrails)
+                Log.Msg("anti-aliasing: FSR 3.1 tuned -- " + FsrTuning(strength, motion, trails));
+            _fsrStrength = strength;
+            _fsrMotion = motion;
+            _fsrTrails = trails;
+            if (_effect == null)
+                return;
+            _effect.FsrStrength = strength;
+            _effect.FsrMotion = motion;
+            _effect.FsrTrails = trails;
+        }
+
+        private static string FsrTuning(double strength, double motion, double trails)
+        {
+            return "strength " + strength.ToString("P0") + " (a new frame x" + Fsr.NewFrameAt(strength).ToString("F2") + " AMD's weight), clarity in motion " +
+                   motion.ToString("P0") + " (history kept at " + Fsr.MotionFloorAt(motion).ToString("F2") + ", AMD's 0.15), trail removal " + trails.ToString("P0");
+        }
+
         /// <summary>For the log: SMAA before the solver or not, and the filters.</summary>
         public string SmaaLine
         {
-            get { return (_smaaOn && SmaaReady ? "SMAA + temporal" : "temporal alone") + (_filters ? ", history by Catmull-Rom" : ", history bilinear (PPv1)"); }
+            get { return _fsrOn ? (_smaaOn && SmaaReady ? "SMAA + FSR 3.1" : "FSR 3.1") + ", " + FsrTuning(_fsrStrength, _fsrMotion, _fsrTrails) + (_effect != null && _effect.FsrFailed != null ? " STOOD DOWN (" + _effect.FsrFailed + "), the temporal solver drawn" : "") :
+                         (_smaaOn && SmaaReady ? "SMAA + temporal" : "temporal alone") + (_filters ? ", history by Catmull-Rom" : ", history bilinear (PPv1)"); }
         }
 
         /// <summary>The depth un-jittered for the see-through queue is drawn (RFloat at the picture's size, a read of four texels a pixel).</summary>
@@ -558,6 +613,12 @@ namespace RealLight.Lighting
         private static readonly int IdOwn = Shader.PropertyToID("_RLTaaOwn");
         private static readonly int IdOwnPrev = Shader.PropertyToID("_RLTaaOwnPrev");
         private static readonly int IdReproject = Shader.PropertyToID("_RLTaaReproject");
+        private static readonly int IdCars = Shader.PropertyToID("_RLCars");
+        private static readonly int IdCarDepth = Shader.PropertyToID("_RLCarDepth");
+        private static readonly int IdCarView = Shader.PropertyToID("_RLCarView");
+        private static readonly int IdCarViewBefore = Shader.PropertyToID("_RLCarViewBefore");
+        private static readonly int IdCarProj = Shader.PropertyToID("_RLCarProj");
+        private static readonly int IdCarSize = Shader.PropertyToID("_RLCarSize");
         private static readonly int IdFilters = Shader.PropertyToID("_RLTaaFilters");
         private static readonly int IdSmaaMetrics = Shader.PropertyToID("_SmaaMetrics");
         private static readonly int IdSmaaArea = Shader.PropertyToID("_SmaaArea");
@@ -595,6 +656,33 @@ namespace RealLight.Lighting
         /// <summary>The solver's filter: the history read by Catmull-Rom; false = PPv1's bilinear read.</summary>
         public bool Filters = true;
 
+        /// <summary>FSR 3.1 in the solver's place.</summary>
+        public bool FsrOn;
+
+        /// <summary>FSR's sliders (TemporalAA.TuneFsr), 0..1.</summary>
+        public double FsrStrength = 0.5, FsrMotion = 0.5, FsrTrails;
+
+        /// <summary>Why FSR gave up in this city, or null.</summary>
+        public string FsrFailed { get; private set; }
+
+        // FSR, what it reads beside the picture, what it writes; this render's jitter as it wants it.
+        private Fsr _fsr;
+        private Material _fsrInputs;
+        private RenderTexture _fsrMotion, _fsrDepth, _fsrOutput;
+        private Vector2 _fsrJitter;
+        private bool _fsrNow;
+        private int _fsrResized;
+        private Vector4 _own, _ownPrev;
+
+        // The moving vehicles' motion (VehicleMotion): the boxes, the frame last drawn, this render's camera and the one before it.
+        private ComputeBuffer _cars;
+        private int _carsFrame = -1;
+        private Matrix4x4 _viewNow, _viewBefore;
+        private Vector2 _projNow, _projBefore;
+        private Vector3 _eyeNow, _eyeBefore;
+        private bool _beforeValid;
+        private Matrix4x4 _reproject = Matrix4x4.identity;
+
         private readonly RenderBuffer[] _targets = new RenderBuffer[2];
         private Camera _camera;
         private RenderTexture _history;
@@ -623,11 +711,25 @@ namespace RealLight.Lighting
             if (_camera == null || Material == null)
                 return;
 
-            Vector2 jitter = new Vector2(Halton(_sample & 1023, 2), Halton(_sample & 1023, 3)) * (float)Independence.TaaJitter;
+            // FSR's own jitter is centred on the pixel, and it is told where the PICTURE went: the opposite of the projection's offset.
+            _fsrNow = FsrOn && FsrFailed == null && !_camera.orthographic;
+            if (!_fsrNow)
+                ReleaseFsr();
+            if (!FsrOn)
+            {
+                // Chosen again later, it tries again.
+                FsrFailed = null;
+                _fsrResized = 0;
+            }
+
+            _fsrJitter = Fsr.JitterAt(_sample, SampleCount);
+            Vector2 jitter = _fsrNow ? -_fsrJitter
+                : new Vector2(Halton(_sample & 1023, 2), Halton(_sample & 1023, 3)) * (float)Independence.TaaJitter;
             if (++_sample >= SampleCount)
                 _sample = 0;
 
             _camera.nonJitteredProjectionMatrix = _camera.projectionMatrix;
+            Performance.ImtDecals.Pixel = _camera.orthographic ? 0f : Performance.ImtDecals.PixelAt1M(_camera.projectionMatrix.m11, _camera.pixelHeight);
             OwnMotion(_camera.projectionMatrix);
             _camera.projectionMatrix = _camera.orthographic ? Orthographic(_camera, jitter) : Perspective(_camera, jitter);
             // Transparents NOT jittered (PPv1's). Tried jittered on 2026-10-29 for Workshop 2722988384's
@@ -667,14 +769,18 @@ namespace RealLight.Lighting
             bool own = !_camera.enabled && !_camera.orthographic;
             if (own && _lastValid)
             {
-                Material.SetMatrix(IdReproject, _lastView * view.inverse);
-                Material.SetVector(IdOwn, new Vector4(1f, proj.x, proj.y, 0f));
-                Material.SetVector(IdOwnPrev, new Vector4(_lastProj.x, _lastProj.y, 0f, 0f));
+                _reproject = _lastView * view.inverse;
+                _own = new Vector4(1f, proj.x, proj.y, 0f);
+                _ownPrev = new Vector4(_lastProj.x, _lastProj.y, 0f, 0f);
+                Material.SetMatrix(IdReproject, _reproject);
+                Material.SetVector(IdOwnPrev, _ownPrev);
             }
             else
             {
-                Material.SetVector(IdOwn, Vector4.zero);
+                _own = Vector4.zero;
             }
+
+            Material.SetVector(IdOwn, _own);
 
             if (own != _loggedOwn)
             {
@@ -685,6 +791,13 @@ namespace RealLight.Lighting
                     : "anti-aliasing: '" + _camera.name + "' draws itself again: its history follows Unity's motion vectors");
             }
 
+            _beforeValid = _lastValid;
+            _viewBefore = _lastView;
+            _projBefore = _lastProj;
+            _eyeBefore = _eyeNow;
+            _viewNow = view;
+            _projNow = proj;
+            _eyeNow = t.position;
             _lastView = view;
             _lastProj = proj;
             _lastValid = true;
@@ -710,6 +823,13 @@ namespace RealLight.Lighting
             // SMAA on this (jittered) frame first; the solver then takes SMAA's picture as the frame.
             RenderTexture smoothed = Smaa && SmaaArea != null && SmaaSearch != null ? SmaaFrame(Material, source, SmaaArea, SmaaSearch) : null;
             RenderTexture frame = smoothed != null ? smoothed : source;
+            if (_fsrNow && RunFsr(frame, destination))
+            {
+                if (smoothed != null)
+                    RenderTexture.ReleaseTemporary(smoothed);
+                return;
+            }
+
             Material.SetVector(IdFilters, Filters ? new Vector4(1f, 0f, 0f, 0f) : Vector4.zero);
 
             if (_history == null || _history.width != source.width || _history.height != source.height)
@@ -761,6 +881,177 @@ namespace RealLight.Lighting
         }
 
         /// <summary>
+        /// The frame through FSR and, sharpened or not, on its way. False: it failed or stood down, and the solver draws from now on.
+        /// </summary>
+        private bool RunFsr(RenderTexture frame, RenderTexture destination)
+        {
+            int w = frame.width, h = frame.height;
+            try
+            {
+                if (_fsr == null)
+                {
+                    Shader inputs = FsrShaders.Inputs;
+                    if (inputs == null)
+                        throw new System.InvalidOperationException("its input shader is missing");
+                    _fsr = new Fsr(FsrShaders.Get, false);
+                    VehicleMotion.Wanted = true;
+                    _fsrInputs = new Material(inputs) { name = "RealLightFsrInputs", hideFlags = HideFlags.HideAndDontSave };
+                }
+
+                // Two mods rendering the camera at two sizes a frame would have some 600 MB (at 4K) made again each time: the solver, then.
+                bool fits = _fsrOutput != null && _fsrOutput.width == w && _fsrOutput.height == h &&
+                            _fsrOutput.IsCreated() && _fsrMotion.IsCreated() && _fsrDepth.IsCreated();
+                _fsrResized = fits ? Mathf.Max(0, _fsrResized - 1) : _fsrResized + 60;
+                if (_fsrResized > 600)
+                    throw new System.InvalidOperationException("the render's size keeps changing");
+                if (!fits)
+                {
+                    DropFsrTextures();
+                    _fsrMotion = FsrTexture("motion in", w, h, RenderTextureFormat.RGHalf, false);
+                    _fsrDepth = FsrTexture("depth in", w, h, RenderTextureFormat.RFloat, false);
+                    _fsrOutput = FsrTexture("picture", w, h, RenderTextureFormat.ARGBHalf, true);
+                    RenderSize.Note("FSR 3.1", _camera, w, h);
+                }
+
+                if (_history != null)
+                    RenderTexture.ReleaseTemporary(_history);
+                _history = null;
+
+                _fsrInputs.SetVector(IdOwn, _own);
+                _fsrInputs.SetVector(IdOwnPrev, _ownPrev);
+                _fsrInputs.SetMatrix(IdReproject, _reproject);
+                _targets[0] = _fsrMotion.colorBuffer;
+                _targets[1] = _fsrDepth.colorBuffer;
+                Graphics.SetRenderTarget(_targets, _fsrMotion.depthBuffer);
+                DrawQuad(_fsrInputs, 0);
+                CarMotion(w, h);
+
+                var f = new Fsr.Frame
+                {
+                    Color = frame,
+                    Depth = _fsrDepth,
+                    Motion = _fsrMotion,
+                    Output = _fsrOutput,
+                    Reset = !fits,
+                    Jitter = _fsrJitter,
+                    Near = _camera.nearClipPlane,
+                    Far = _camera.farClipPlane,
+                    FieldOfView = _camera.fieldOfView,
+                    Seconds = Time.unscaledDeltaTime,
+                };
+                _fsr.NewFrame = Fsr.NewFrameAt(FsrStrength);
+                _fsr.MotionFloor = Fsr.MotionFloorAt(FsrMotion);
+                _fsr.Narrow = (float)FsrTrails;
+                _fsr.Run(ref f);
+            }
+            catch (System.Exception e)
+            {
+                FsrFailed = e.Message;
+                _fsrNow = false;
+                // A failure inside Fsr.Run can leave the motion target or a compute scratch texture
+                // bound. Unity warns if ReleaseFsr releases the active target. The solver draws next.
+                RenderTexture.active = destination;
+                ReleaseFsr();
+                Log.Warn("anti-aliasing: FSR 3.1 stands down until it is chosen again or the next city -- " + e.Message + "; the temporal solver draws");
+                return false;
+            }
+
+            if (SharpenPeak < 0f)
+            {
+                Material.SetFloat(IdSharpenPeak, SharpenPeak);
+                Graphics.Blit(_fsrOutput, destination, Material, 2);
+            }
+            else
+            {
+                Graphics.Blit(_fsrOutput, destination);
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// The moving vehicles' own motion over the camera's (<see cref="VehicleMotion"/>): one draw call, a box each. A second render
+        /// of the same frame (Dynamic Resolution and Lumina together) has the first one's cars where they were: none.
+        /// </summary>
+        private void CarMotion(int w, int h)
+        {
+            bool fresh = VehicleMotion.Frame != _carsFrame;
+            _carsFrame = VehicleMotion.Frame;
+            int count = VehicleMotion.Count;
+            if (!fresh || count == 0 || !_beforeValid)
+                return;
+
+            VehicleMotion.Box[] boxes = VehicleMotion.From(_eyeNow, _eyeBefore);
+            if (_cars == null || _cars.count < boxes.Length)
+            {
+                if (_cars != null)
+                    _cars.Release();
+                _cars = new ComputeBuffer(boxes.Length, VehicleMotion.Stride);
+            }
+
+            _cars.SetData(boxes);
+            _fsrInputs.SetBuffer(IdCars, _cars);
+            _fsrInputs.SetTexture(IdCarDepth, _fsrDepth);
+            _fsrInputs.SetMatrix(IdCarView, _viewNow);
+            _fsrInputs.SetMatrix(IdCarViewBefore, _viewBefore);
+            _fsrInputs.SetVector(IdCarProj, new Vector4(_projNow.x, _projNow.y, _projBefore.x, _projBefore.y));
+            _fsrInputs.SetVector(IdCarSize, new Vector4(w, h, 1f / w, 1f / h));
+            Graphics.SetRenderTarget(_fsrMotion);
+            _fsrInputs.SetPass(1);
+            Graphics.DrawProcedural(MeshTopology.Triangles, 36, count);
+        }
+
+        private static RenderTexture FsrTexture(string name, int w, int h, RenderTextureFormat format, bool written)
+        {
+            var t = new RenderTexture(w, h, 0, format, RenderTextureReadWrite.Linear)
+            {
+                name = "RealLight FSR " + name,
+                enableRandomWrite = written,
+                filterMode = written ? FilterMode.Bilinear : FilterMode.Point,
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+            // Not made (the graphics card's memory full): FSR stands down (RunFsr's catch), the solver draws.
+            if (!t.Create())
+            {
+                DestroyImmediate(t);
+                throw new System.InvalidOperationException("its texture '" + name + "' (" + w + " x " + h + ") could not be made");
+            }
+
+            return t;
+        }
+
+        private void DropFsrTextures()
+        {
+            foreach (RenderTexture t in new[] { _fsrMotion, _fsrDepth, _fsrOutput })
+            {
+                if (t == null)
+                    continue;
+                t.Release();
+                Destroy(t);
+            }
+
+            _fsrMotion = _fsrDepth = _fsrOutput = null;
+        }
+
+        private void ReleaseFsr()
+        {
+            if (_fsr == null && _fsrInputs == null)
+                return;
+            if (_fsr != null)
+                _fsr.Release();
+            _fsr = null;
+            DropFsrTextures();
+            if (_cars != null)
+                _cars.Release();
+            _cars = null;
+            VehicleMotion.Wanted = false;
+            if (_fsrInputs != null)
+                Destroy(_fsrInputs);
+            _fsrInputs = null;
+        }
+
+        /// <summary>
         /// SMAA 1x (Jimenez et al. 2012, SMAA 2.8's three passes) on a frame at its own size (the render's: Dynamic Resolution's
         /// and Lumina's too, never the screen's): the edges and the blending weights in 8-bit linear targets, the blend into
         /// the frame's own format (values over 1 kept). Returns a temporary the caller releases.
@@ -797,6 +1088,7 @@ namespace RealLight.Lighting
             if (_jittered && _camera != null)
                 _camera.ResetProjectionMatrix();
             _jittered = false;
+            Performance.ImtDecals.Pixel = 0f;
 
             if (_camera != null)
                 _camera.useJitteredProjectionMatrixForTransparentRendering = true;
@@ -804,6 +1096,8 @@ namespace RealLight.Lighting
             if (_history != null)
                 RenderTexture.ReleaseTemporary(_history);
             _history = null;
+            ReleaseFsr();
+            _fsrResized = 0;
             _sample = 0;
             _lastValid = false;
         }

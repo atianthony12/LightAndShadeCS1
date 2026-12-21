@@ -9,20 +9,24 @@
 //   - nothing, above it: left alone (the real sky is there already);
 //   - something, in the map's last _RLHorizonGeom.z metres before its edge (or past it): faded into
 //     Beyond along the same ray, so the edge and what lies past it meet without a line.
+//   - and before that, the sea (not the land) hazed into it by distance and angle (HorizonSoft.cginc, _RLHorizonLook.z: the
+//     row "Horizon softness", 2026-12-20), so the horizon is a gradient, not a line.
 // All x the day weight (the real sky's opacity).
 Shader "RealLight/Horizon"
 {
     CGINCLUDE
     #include "UnityCG.cginc"
     #include "RealSky.cginc"
+    #include "HorizonSoft.cginc"
 
     UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
 
-    // x: the camera above the ground's level (m); y: half the map's side; z: the edge's fade (m in
+    // x: height at Refresh (for older bundles only); y: half the map's side; z: the edge's fade (m in
     // from the edge); w: the Earth's radius.
     float4 _RLHorizonGeom;
 
-    // x: the look (0 a ground under the haze, 1 the sky carried on); y: opacity (the day weight).
+    // x: the look (0 a ground under the haze, 1 the sky carried on); y: opacity (the day weight). z: the softness (0: none);
+    // w: sea level (world y). The camera may have moved since Refresh set the uniforms.
     float4 _RLHorizonLook;
 
     // rgb: the ground's light (Horizon.Ground).
@@ -66,7 +70,7 @@ Shader "RealLight/Horizon"
     }
 
     // Horizon.Colour: what lies along d past the map.
-    float3 Beyond(float3 d)
+    float3 Beyond(float3 d, float h)
     {
         // Above the horizon the sky; below it the sky carried on (its height mirrored), or -- the
         // haze's look -- the horizon's colour in this azimuth (the sky's height clamped at 0).
@@ -79,7 +83,6 @@ Shader "RealLight/Horizon"
         float transmittance = 0.0;
         if (d.y < 0.0 && !carried)
         {
-            float h = max(1.0, _RLHorizonGeom.x);
             float R = _RLHorizonGeom.w;
             float k = h + R;
             float c = h * (h + 2.0 * R);
@@ -119,6 +122,7 @@ Shader "RealLight/Horizon"
                 float2 uv = i.screen.xy / i.screen.w;
                 float raw = SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture, float4(uv, 0.0, 0.0));
 
+                float height = max(_WorldSpaceCameraPos.y - _RLHorizonLook.w, 1.0);
                 float w;
                 if (Linear01Depth(raw) > 0.9999)
                 {
@@ -135,13 +139,14 @@ Shader "RealLight/Horizon"
                     float2 p = _WorldSpaceCameraPos.xz + d.xz * distance;
                     float outside = max(abs(p.x), abs(p.y)) - _RLHorizonGeom.y;
                     w = smoothstep(-max(1.0, _RLHorizonGeom.z), 0.0, outside);
+                    w += (1.0 - w) * RLHorizonSoft(_WorldSpaceCameraPos.xz, height, d * distance, _RLHorizonGeom.y, _RLHorizonLook.z);
                 }
 
                 float a = w * _RLHorizonLook.y;
                 if (a <= 0.0)
                     return float4(0.0, 0.0, 0.0, 0.0);
 
-                return float4(Beyond(d) * a, a);
+                return float4(Beyond(d, height) * a, a);
             }
             ENDCG
         }

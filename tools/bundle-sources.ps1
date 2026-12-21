@@ -9,17 +9,21 @@
 # Main: every .shader and .cginc under UnityProject\Assets\RealLight (Ports\ included) + Editor\BundleBuilder.cs.
 # Performance: every .shader, .cginc and .compute under UnityProject\Assets\Performance, every .cginc under
 # Assets\RealLight (PropInstance.shader includes Ports\PropDefault.cginc) + Editor\PerformanceBundleBuilder.cs.
+# Fsr (2026-12-20, build-fsr-bundle.ps1): everything under UnityProject\Assets\Fsr + Editor\FsrBundleBuilder.cs.
 # Names relative to Assets and contents, line endings made LF (a checkout's autocrlf changes nothing).
 # build-bundle.ps1 and build-performance-bundle.ps1 write it, per bundle they built, into
 # RealLight\Resources\bundles-built-from.txt ("win <hash>", "perf-mac <hash>", ...); tools\release.ps1 refuses
 # unless every bundle's line matches.
 
-param([switch]$Performance)
+param([switch]$Performance, [switch]$Fsr)
 
 $root = Split-Path -Parent $PSScriptRoot
 $assets = Join-Path $root "UnityProject\Assets"
 
-if ($Performance) {
+if ($Fsr) {
+    $files = @(Get-ChildItem (Join-Path $assets "Fsr") -File -Recurse | Where-Object { @(".shader", ".cginc", ".compute", ".hlsl", ".h") -contains $_.Extension })
+    $files += Get-Item (Join-Path $assets "Editor\FsrBundleBuilder.cs")
+} elseif ($Performance) {
     $files = @(Get-ChildItem (Join-Path $assets "Performance") -File -Recurse | Where-Object { @(".shader", ".cginc", ".compute") -contains $_.Extension })
     $files += @(Get-ChildItem (Join-Path $assets "RealLight") -File -Recurse -Filter *.cginc)
     $files += Get-Item (Join-Path $assets "Editor\PerformanceBundleBuilder.cs")

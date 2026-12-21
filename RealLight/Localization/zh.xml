@@ -78,9 +78,13 @@
   <String key="AntialiasingMode.Label">抗锯齿</String>
   <String key="AntialiasingMode.SmaaTemporal">SMAA + 时间性</String>
   <String key="AntialiasingMode.Temporal">时间性（更锐利）</String>
+  <String key="AntialiasingMode.Fsr">SMAA + FSR 3.1</String>
   <String key="AntialiasingMode.Game">游戏自带</String>
   <String key="AntialiasingMode.Off">关闭</String>
   <String key="AntialiasingMotion.Label">运动时更清晰</String>
+  <String key="FsrStrength.Label">FSR 强度</String>
+  <String key="FsrMotion.Label">FSR 运动清晰度</String>
+  <String key="FsrTrails.Label">FSR 拖影消除</String>
   <String key="Sharpening.Label">锐化画面</String>
   <String key="SharpeningStrength.Label">锐度</String>
 
@@ -266,6 +270,7 @@
   <String key="SkyBelowLook.Haze">地面 + 薄雾</String>
   <String key="SkyBelowLook.Sky">天空延伸</String>
   <String key="EdgeFade.Label">地图边缘淡出距离</String>
+  <String key="HorizonSoftness.Label">地平线柔和度</String>
 
   <String key="Group.Reflections">反射</String>
 
@@ -444,6 +449,8 @@
   <String key="WeatherProfileOf012.Label">已应用 0.1.2 的 VW 配置</String>
   <String key="NaturalOf012.Label">已应用 0.1.2 的“自然”</String>
   <String key="NaturalOf013.Label">已应用 0.1.3 的“自然”</String>
+  <String key="NaturalOf014.Label">已应用 0.1.4 的“自然”</String>
+  <String key="FsrForAll.Label">已为所有人应用 FSR</String>
   <String key="LookBase.Label">重置目标：画面风格</String>
   <String key="PerformanceBase.Label">重置目标：画质等级</String>
 

@@ -925,6 +925,20 @@ namespace RealLight.UI
             return AntialiasingOurs() && (Settings.AntialiasingMode == null || Settings.AaIsTemporal(Settings.AntialiasingMode.value));
         }
 
+        /// <summary>
+        /// FSR 3.1 is picked and can run here: its own sliders are drawn, the temporal solver's is not (FSR sets its own blend).
+        /// It is the default, so a Mac has it picked too: the solver draws there, with the solver's slider.
+        /// </summary>
+        private static bool FsrPicked()
+        {
+            return Settings.AntialiasingMode != null && Settings.AntialiasingMode.value == Settings.AaFsr && Lighting.FsrShaders.Offered;
+        }
+
+        private static bool FsrNotPicked()
+        {
+            return !FsrPicked();
+        }
+
         /// <summary>The textures' sharpness is Light and Shade's (not handed to Render It!'s profile on the Unlock tab).</summary>
         private static bool OwnTexturesOn()
         {
@@ -1492,12 +1506,13 @@ namespace RealLight.UI
                 Panel = PanelPage.Presets,
                 Int = Settings.AntialiasingMode,
                 DefaultInt = Settings.Defaults.AntialiasingMode,
-                ChoiceValues = new[] { Settings.AaSmaaTemporal, Settings.AaTemporal, Settings.AaGame, Settings.AaOff },
-                ChoiceKeys = new[] { "AntialiasingMode.SmaaTemporal", "AntialiasingMode.Temporal", "AntialiasingMode.Game", "AntialiasingMode.Off" },
+                ChoiceValues = new[] { Settings.AaFsr, Settings.AaSmaaTemporal, Settings.AaTemporal, Settings.AaGame, Settings.AaOff },
+                ChoiceKeys = new[] { "AntialiasingMode.Fsr", "AntialiasingMode.SmaaTemporal", "AntialiasingMode.Temporal", "AntialiasingMode.Game", "AntialiasingMode.Off" },
                 Enabled = AntialiasingOurs,
                 AfterChange = State("anti-aliasing", () => Settings.AntialiasingMode == null ? "?" :
                     Settings.AntialiasingMode.value == Settings.AaGame ? "the game's own (its SMAA as its options set it)" :
                     Settings.AntialiasingMode.value == Settings.AaOff ? "none (the game's SMAA held off too)" :
+                    Settings.AntialiasingMode.value == Settings.AaFsr ? "AMD FSR 3.1 after SMAA" :
                     Settings.AntialiasingMode.value == Settings.AaSmaaTemporal ? "Light and Shade's SMAA + temporal" : "Light and Shade's temporal"),
             });
 
@@ -1508,6 +1523,44 @@ namespace RealLight.UI
                 Float = Settings.AntialiasingMotion,
                 DefaultFloat = Settings.Defaults.AntialiasingMotion,
                 Min = 0f, Max = 100f, Step = 5f,
+                Shown = FsrNotPicked,
+                Enabled = OwnAntialiasingOn,
+                AfterChange = Changed,
+            });
+
+            // FSR 3.1's own (2026-12-20, the author: "more control ... like intensity, sliders"), only while it is picked.
+            Add(new Row
+            {
+                Kind = RowKind.Percent,
+                Panel = PanelPage.Presets,
+                Float = Settings.FsrStrength,
+                DefaultFloat = Settings.Defaults.FsrStrength,
+                Min = 0f, Max = 100f, Step = 5f,
+                Shown = FsrPicked,
+                Enabled = OwnAntialiasingOn,
+                AfterChange = Changed,
+            });
+
+            Add(new Row
+            {
+                Kind = RowKind.Percent,
+                Panel = PanelPage.Presets,
+                Float = Settings.FsrMotion,
+                DefaultFloat = Settings.Defaults.FsrMotion,
+                Min = 0f, Max = 100f, Step = 5f,
+                Shown = FsrPicked,
+                Enabled = OwnAntialiasingOn,
+                AfterChange = Changed,
+            });
+
+            Add(new Row
+            {
+                Kind = RowKind.Percent,
+                Panel = PanelPage.Presets,
+                Float = Settings.FsrTrails,
+                DefaultFloat = Settings.Defaults.FsrTrails,
+                Min = 0f, Max = 100f, Step = 5f,
+                Shown = FsrPicked,
                 Enabled = OwnAntialiasingOn,
                 AfterChange = Changed,
             });
@@ -2870,8 +2923,8 @@ namespace RealLight.UI
                 AfterChange = Changed,
             });
 
-            // The Cinematic look's city glow dome (2026-11-21, the author's ask: Lighting/CityDome.cs). Not part of any look, so
-            // changing them never makes the look read Custom; they act only while the look's Cinematic sky (SkyStyle) is on.
+            // The Cinematic look's city glow dome (2026-11-21, the author's ask: Lighting/CityDome.cs): they act only while the
+            // look's Cinematic sky (SkyStyle) is on. The looks' rows since 0.1.2; Cinematic's own values since 0.1.4 (LookPresets.Cine).
             Add(new Row
             {
                 Kind = RowKind.Percent,
@@ -2928,6 +2981,17 @@ namespace RealLight.UI
                 // to its edge, only what lies past it faded (Horizon.shader keeps at least a 1 m fade; the LUT bypass none).
                 Min = 0f, Max = 4f, Step = 0.25f,
                 Format = KilometresFine,
+                Enabled = BelowOn,
+                AfterChange = Changed,
+            });
+
+            Add(new Row
+            {
+                Kind = RowKind.Percent,
+                Panel = PanelPage.Sky,
+                Float = Settings.HorizonSoftness,
+                DefaultFloat = Settings.Defaults.HorizonSoftness,
+                Min = 0f, Max = 300f, Step = 5f,
                 Enabled = BelowOn,
                 AfterChange = Changed,
             });
@@ -3560,6 +3624,24 @@ namespace RealLight.UI
             {
                 Kind = RowKind.Toggle,
                 Bool = Settings.NaturalOf013,
+                DefaultBool = true,
+            });
+
+            // A file from 0.1.4 or later (Cinematic's night): a 0.1.3 file without it moves once if its look was
+            // untouched (SettingsXml's load, LookPresets.MoveTo014). No row.
+            Add(new Row
+            {
+                Kind = RowKind.Toggle,
+                Bool = Settings.NaturalOf014,
+                DefaultBool = true,
+            });
+
+            // A file from 0.1.4 or later: every player was moved to SMAA + FSR 3.1 once, whatever their look or profile
+            // (SettingsXml's load, 2026-12-21). No row.
+            Add(new Row
+            {
+                Kind = RowKind.Toggle,
+                Bool = Settings.FsrForAll,
                 DefaultBool = true,
             });
 

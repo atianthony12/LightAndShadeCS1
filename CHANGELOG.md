@@ -3,6 +3,68 @@
 All notable changes to Light and Shade. The version is `Mod.Version` in `RealLight/Mod.cs`, shown after
 the mod's name in the game.
 
+## 0.1.4 (alpha) — 2026-12-21
+
+### Police, ambulance and fire engine lights
+
+- The red half of a police car's and an ambulance's flashing lights was missing: Light and Shade took it for a tail light. Both
+  colors flash again.
+- Emergency lights are no longer too bright by day: in full daylight they have the game's own strength. At night they are as
+  strong as before, with the headlights (**Headlight brightness**).
+
+### The light at the mouse
+
+- At night the game hangs a light at the mouse. It no longer throws long, strange shadows around it, and it reaches as far as
+  it does in the game.
+
+### The camera with Light and Shade switched off
+
+- With Light and Shade switched off, its narrower field of view could come back, for example after ESC. The game's own now stays.
+
+### Intersection Marking Tool: fillers no longer blink far away
+
+- Flat fillers and crosswalks made with Intersection Marking Tool blinked when seen from far away,
+  because of the small movement temporal anti-aliasing gives the picture. They now stay whole.
+
+### Anti-aliasing: SMAA + AMD FSR 3.1, the new default (Windows, DirectX 11)
+
+- The Quick settings' anti-aliasing has a new mode, **SMAA + FSR 3.1**, now the default: AMD's FSR 3.1 in place of the temporal
+  step, at the game's full resolution. In our measurements edges and thin wires are smoother, still and while the camera
+  moves. Still edges shimmer slightly more. Light and Shade gives FSR the motion of nearby vehicles
+  to reduce trails behind them. It takes more of the graphics card's time
+  and memory (about 600 MB at 4K): **SMAA + Temporal**, the default before, is one click away.
+- The update switches everyone to it once, whatever look, profile or anti-aliasing you had. You can pick another one
+  afterwards. On a Mac, on Linux and without DirectX 11, SMAA + Temporal is used in its place.
+- The anti-aliasing, its sliders and the sharpening are now your own settings, like the Quality tier: picking a look or a profile no longer
+  changes them, saving a profile no longer stores them, and changing them no longer turns the look into Custom.
+- Three sliders appear under it. Each starts at AMD's own FSR:
+  - **FSR strength**: higher is calmer, with less shimmer on fine lines and longer trails; lower is crisper, with shorter
+    trails and more shimmer.
+  - **FSR clarity in motion**: higher keeps edges sharper while the camera moves; lower is steadier and softer.
+  - **FSR trail removal**: shortens any trails that are left; thin wires get fainter, and it can flicker. Off by default.
+
+### A softer horizon
+
+- The sea now fades into the sky toward the horizon by day, instead of ending in a sharp line. The city, the mountains and
+  the rest of the land keep their colors. **Horizon softness** starts at 10% in both looks. Set it to 0% under
+  "Below horizon" on the Atmosphere tab to restore the previous horizon.
+
+### Cinematic: darker city nights, brighter stars
+
+- The **Cinematic** look's glow over the city at night is down to a fifth (**Skyglow dome** on the Atmosphere tab) and rises over the
+  densest blocks only, and its stars are brighter and twinkle more. An untouched Cinematic takes the new night once; a
+  look you changed is kept.
+
+### Mac: fewer stalls from the sky's reflections
+
+- On a Mac, Light and Shade draws the two small pictures of the sky that surfaces and Real Glass's water reflect with a
+  hidden camera, four times a second, and each time the game had to wait for the graphics card. They are now drawn again
+  only when the sky has changed, and at least every 4 seconds. It helps most with the game paused or the sun standing
+  still; around sunrise and sunset they are drawn as often as before. Found and first built by
+  [thedevdavid](https://github.com/thedevdavid), who measured the game's day and night update at 2 ms instead of 33 on an
+  M3 Max with that first version ([LightAndShadeCS1#3](https://github.com/atianthony12/LightAndShadeCS1/pull/3)), thank you.
+  Windows and Linux are unchanged.
+
 ## 0.1.3 (alpha) — 2026-12-15
 
 ### Spanish, French and Chinese

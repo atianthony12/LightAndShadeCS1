@@ -181,6 +181,25 @@ public static class ToneShaderTest
                                   " " + S(m.g > 1e-3f ? m.r / m.g : 0f));
             }
 
+            // (3b) At the horizon: every ray 0 (LutBypass.cginc), so the point drawn is the camera's own place: inside the map,
+            // half way through the edge's fade, on the edge; and on the edge at night (the real sky's weight 0).
+            foreach (Vector3 c in new[] { new Vector3(100f, 1f, 0f), new Vector3(225f, 1f, 0.5f), new Vector3(230f, 1f, 1f), new Vector3(230f, 0f, 0f) })
+            {
+                Shader.SetGlobalFloat("_RLSkyLutBypass", c.y);
+                Shader.SetGlobalVector("_RLEdgeFade", new Vector4(230f, 10f, 0f, 50f));
+                for (int k = 0; k < 4; k++)
+                    Shader.SetGlobalVector("_RLViewRay" + k, new Vector4(0f, 0f, 0f, k == 0 ? c.x : 0f));
+                Graphics.Blit(picture, after3, material, 0);
+                Color[] hazed = Read(after3, W, H, true);
+                for (int k = 0; k < points.Length; k++)
+                {
+                    int at = points[k][1] * W + points[k][0];
+                    output.AppendLine("hazed " + names[k] + " " + S(c.z) + " " + S(pixels[at].g) + " " + S(defined[at].g) + " " + S(hazed[at].g));
+                }
+            }
+            Shader.SetGlobalFloat("_RLSkyLutBypass", 0f);
+            Shader.SetGlobalVector("_RLEdgeFade", Vector4.zero);
+
             // (4) Trees and grass apart: the dark square written thin in the normals' alpha, drawn again
             // with their share of the deepening 0 and 0.5.
             var thin = new Texture2D(W / 4, H / 4, TextureFormat.RGBAFloat, false, true) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };

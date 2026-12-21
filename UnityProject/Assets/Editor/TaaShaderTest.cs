@@ -570,6 +570,12 @@ public sealed class TaaTestEffect : MonoBehaviour
     public Vector4 Filters;
     public bool Smaa;
     private Texture2D _motion;
+
+    /// <summary>The motion vectors drawn by somebody else (a moving thing's own: FsrTest), in place of Motion.</summary>
+    public Texture MotionTexture;
+
+    /// <summary>Called with the frame, the solved picture and the history to keep, before they are used (FsrTest's car mask).</summary>
+    public System.Action<RenderTexture, RenderTexture, RenderTexture> Solved;
     private Vector2 _motionIn = new Vector2(float.NaN, float.NaN);
 
     private readonly RenderBuffer[] _targets = new RenderBuffer[2];
@@ -641,7 +647,7 @@ public sealed class TaaTestEffect : MonoBehaviour
             _motionIn = Motion;
         }
 
-        Shader.SetGlobalTexture("_CameraMotionVectorsTexture", _motion);
+        Shader.SetGlobalTexture("_CameraMotionVectorsTexture", MotionTexture != null ? MotionTexture : _motion);
 
         RenderTexture smoothed = Smaa ? TaaSynthetic.SmaaFrame(Material, source, TaaShaderTest.SmaaArea, TaaShaderTest.SmaaSearch) : null;
         RenderTexture frame = smoothed != null ? smoothed : source;
@@ -676,6 +682,8 @@ public sealed class TaaTestEffect : MonoBehaviour
         GL.TexCoord2(1f, 1f); GL.Vertex3(1f, 1f, 0.1f);
         GL.End();
         GL.PopMatrix();
+        if (Solved != null)
+            Solved(frame, output, next);
 
         if (sharpen)
         {

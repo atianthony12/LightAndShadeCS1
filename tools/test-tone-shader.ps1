@@ -145,6 +145,21 @@ foreach ($line in ($got | Where-Object { $_ -like "definition *" })) {
 }
 if ($i -ne 5) { Write-Host "FAIL  $i of 5 definition points came back"; $failed++ }
 
+# (3b) At the horizon the definition fades by the haze's own weight (by the real sky's day weight): none where the ground is
+# hazed whole into the sky, half half way, all of it inside the map and at night.
+$i = 0
+foreach ($line in ($got | Where-Object { $_ -like "hazed *" })) {
+    $q = $line.Split(' ')
+    $w = [double]::Parse($q[2], $inv); $before = [double]::Parse($q[3], $inv); $full = [double]::Parse($q[4], $inv); $after = [double]::Parse($q[5], $inv)
+    $want = (1.0 - $w) * [Math]::Log($full / $before, 2)
+    $have = [Math]::Log([Math]::Max($after, 1e-9) / $before, 2)
+    $ok = [Math]::Abs($have - $want) -le 0.002
+    if (-not $ok) { $failed++ }
+    Write-Host ("{0}  definition, {1,-10} hazed {2,4:P0}: {3,6:F3} stops, want {4,6:F3}" -f $(if ($ok) { "ok  " } else { "FAIL" }), $q[1], $w, $have, $want)
+    $i++
+}
+if ($i -ne 20) { Write-Host "FAIL  $i of 20 hazed points came back"; $failed++ }
+
 # (4) Trees and grass keep the share they are given of the deepening, and the lift; the solid square beside them what it had.
 $i = 0
 foreach ($line in ($got | Where-Object { $_ -like "trees *" })) {

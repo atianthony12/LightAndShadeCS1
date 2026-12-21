@@ -30,8 +30,14 @@ namespace RealLight.UI
             if (row.Bool != null && row.Bool == Settings.CubemapSky)
                 return false;
 
+            // The anti-aliasing, its sliders and the sharpening (2026-12-21, the author: "AA should be decoupled from profiles",
+            // then the sharpening too): the player's own, as the quality tier is; no look or profile sets them, and changing
+            // them never makes a look read Custom.
+            if (IsAntialiasing(row))
+                return false;
+
             // The Quick settings tab's own rows too (2026-12-09, the author: "these quick settings do go in the profiles"): its
-            // picture sliders and Anti-aliasing; its Profile bar and Quality tier are no setting a look holds (below).
+            // picture sliders (the anti-aliasing and sharpening no longer, above); its Profile bar and Quality tier are no setting a look holds (below).
             if (row.Panel != PanelPage.Light && row.Panel != PanelPage.Sky && row.Panel != PanelPage.Picture && row.Panel != PanelPage.Presets)
                 return false;
 
@@ -39,6 +45,23 @@ namespace RealLight.UI
                 return row.Int != Settings.Look && row.Int != Settings.Performance;
 
             return row.Float != null || row.Bool != null;
+        }
+
+        /// <summary>
+        /// The Quick settings' anti-aliasing group: the choice, the sliders that tune it, and the sharpening switch and its
+        /// strength (2026-12-21, the author: "let's also decouple Sharpening from profiles").
+        /// </summary>
+        public static bool IsAntialiasing(Row row)
+        {
+            if (row == null)
+                return false;
+            if (row.Int != null)
+                return row.Int == Settings.AntialiasingMode;
+            if (row.Bool != null)
+                return row.Bool == Settings.Sharpening;
+            return row.Float != null && (row.Float == Settings.AntialiasingMotion || row.Float == Settings.FsrStrength ||
+                                         row.Float == Settings.FsrMotion || row.Float == Settings.FsrTrails ||
+                                         row.Float == Settings.SharpeningStrength);
         }
     }
 }

@@ -28,6 +28,9 @@
 // cent -- the definition as fitted; across a silhouette the other depth drops out. Within half a block of the edge none of
 // the four may be at the pixel's depth: then the 3 x 3 blocks round its own count by likeness. Where no block is at the
 // pixel's depth (a pole a pixel or two wide before the far sea), DEF_DEPTH_KEEP of the bilinear weights stays: as before.
+// At the horizon (2026-12-20) the whole change fades out by the same weight as the haze that draws the far ground and sea
+// into the sky (LutBypass.cginc's RLEdgeFaded x the real sky's day weight): its surroundings leave the sky out, so a pixel
+// hazed whole into the sky stood above the sea below it and was taken down by up to 8 codes against the sky beside it.
 // Trees and grass (the normals' alpha under a half: they are dark of themselves, not in shade) keep
 // _RLDefTrees of the gain below the surroundings: a quarter-size share of them per 4 x 4 block, whole
 // from half the block so the ground seen through a canopy is left too. Pass 3 makes it before the
@@ -46,10 +49,10 @@ Shader "RealLight/Tone"
 
     CGINCLUDE
     #include "UnityCG.cginc"
+    #include "LutBypass.cginc" // the depth texture, and how far a pixel is faded into the distance
 
     sampler2D _MainTex;
     float4 _MainTex_TexelSize;
-    UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
     sampler2D _CameraNormalsTexture;
 
     // x: the table's first entry in stops of screen luminance; y: 1 / its span in stops;
@@ -234,6 +237,7 @@ Shader "RealLight/Tone"
         if (ring > 0.0)
         {
             float2 centre = clamp(floor(uv * size), 0.0, size - 1.0);
+            UNITY_UNROLL // the compiler warns on j % 3 and j / 3 in a loop it keeps
             for (int j = 0; j < 9; j++)
             {
                 float2 at = clamp(centre + float2(j % 3, j / 3) - 1.0, 0.0, size - 1.0);
@@ -275,7 +279,9 @@ Shader "RealLight/Tone"
             float d = near.g > 1e-3 && around.g > 1e-3 ? clamp(kept.r / max(kept.g, 1e-9) - around.r / max(around.g, 1e-3), -6.0, 6.0) : 0.0;
             float dark = _RLDefinition.x * lerp(1.0, _RLDefTrees, saturate(tex2D(_RLDefThin, DepthUv(i.uv)).r * 2.0));
             float change = (d < 0.0 ? dark * d : _RLDefinition.y * d) + _RLDefinition.z * (1.0 - saturate(dot(o, Lum)));
-            o *= exp2(change * Ground(i.uv));
+            float2 at = DepthUv(i.uv);
+            float hazed = saturate(_RLSkyLutBypass) * RLEdgeFaded(at, Linear01Depth(SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture, at)));
+            o *= exp2(change * Ground(i.uv) * (1.0 - hazed));
         }
         UNITY_BRANCH
         if (_RLGrade.w > 0.5)

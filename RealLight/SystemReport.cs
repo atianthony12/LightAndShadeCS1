@@ -147,6 +147,7 @@ namespace RealLight
                         " | below the horizon=" + On(Settings.SkyBelow, Settings.Defaults.SkyBelow) +
                         " look " + ((Settings.SkyBelowLook != null ? Settings.SkyBelowLook.value : Settings.Defaults.SkyBelowLook) == 1 ? "the sky carries on" : "haze over the ground") +
                         " edge fade " + Number(Settings.EdgeFade, Settings.Defaults.EdgeFade, "F2") + " km" +
+                        " softness " + Percent(Settings.HorizonSoftness, Settings.Defaults.HorizonSoftness) +
                         " | reflections of the real sky=" + On(Settings.SkyReflections, Settings.Defaults.SkyReflections) +
                         " " + Percent(Settings.SkyReflectionStrength, Settings.Defaults.SkyReflectionStrength) +
                         " (the map's own water: Real Glass's Water tab)");

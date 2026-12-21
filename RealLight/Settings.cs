@@ -87,6 +87,12 @@ namespace RealLight
         /// <summary>A file from 0.1.3 or later (Natural with the sun shafts at 50%; Cinematic on Natural's base, 2026-12-12). No row.</summary>
         public static BoolSetting NaturalOf013 { get; private set; }
 
+        /// <summary>A file from 0.1.4 or later (Cinematic's night, 2026-12-20; the anti-aliasing moves by <see cref="FsrForAll"/>). No row.</summary>
+        public static BoolSetting NaturalOf014 { get; private set; }
+
+        /// <summary>A file from 0.1.4 or later: every player moved to SMAA + FSR 3.1 once (2026-12-21, SettingsXml's load). No row.</summary>
+        public static BoolSetting FsrForAll { get; private set; }
+
 
         /// <summary>
         /// The picked profile (UI/Profiles.cs, 0.1.2, the author: "it should behave how profiles behave in VW/RealGlass"):
@@ -544,6 +550,9 @@ namespace RealLight
         /// <summary>How far in from the map's edge it fades into the distance, km.</summary>
         public static FloatSetting EdgeFade { get; private set; }
 
+        /// <summary>The softer horizon: the map hazed into the sky below the horizon toward its edge, 1 = as measured in a CS2 picture (Horizon.SoftWeight); 0 = none.</summary>
+        public static FloatSetting HorizonSoftness { get; private set; }
+
         /// <summary>The game's shiny surfaces reflect the real sky and the city as lit, not the map theme's fixed daytime cubemap (Lighting/Reflection.cs).</summary>
         public static BoolSetting SkyReflections { get; private set; }
 
@@ -693,16 +702,18 @@ namespace RealLight
         /// the game's own (its SMAA as its options set it), <see cref="AaOff"/> none (the SMAA held off too). Render It!'s
         /// anti-aliasing (RenderItAntialiasing) still wins when chosen. Replaces 12-09's bool "Antialiasing" (SettingsXml reads it:
         /// false = the game's). <see cref="AaSmaaTemporal"/> (2026-12-13, the author: "an option for SMAA+TAA ... that would be the
-        /// default"): Light and Shade's temporal with SMAA 1x on each frame before it (TemporalAA.Smaa); the default since.
+        /// default"): Light and Shade's temporal with SMAA 1x on each frame before it (TemporalAA.Smaa); 0.1.3's default.
+        /// <see cref="AaFsr"/> (2026-12-20, the author: "let's make SMAA + FSR the default"): AMD's FSR 3.1 in the solver's place, SMAA
+        /// before it (TemporalAA.UseFsr); the default since 0.1.4. Where it cannot run (not Direct3D 11) SMAA + Temporal draws.
         /// </summary>
         public static IntSetting AntialiasingMode { get; private set; }
 
-        public const int AaTemporal = 0, AaGame = 1, AaOff = 2, AaSmaaTemporal = 3;
+        public const int AaTemporal = 0, AaGame = 1, AaOff = 2, AaSmaaTemporal = 3, AaFsr = 4;
 
-        /// <summary>Either of Light and Shade's temporal modes (SMAA + Temporal, Temporal).</summary>
+        /// <summary>Any of Light and Shade's own modes over time (SMAA + Temporal, Temporal, SMAA + FSR 3.1).</summary>
         public static bool AaIsTemporal(int mode)
         {
-            return mode == AaTemporal || mode == AaSmaaTemporal;
+            return mode == AaTemporal || mode == AaSmaaTemporal || mode == AaFsr;
         }
 
         /// <summary>
@@ -719,6 +730,16 @@ namespace RealLight
         public static FloatSetting AntialiasingMotion { get; private set; }
 
         public const double TaaClearestMovingBlend = 0.85;
+
+        /// <summary>
+        /// FSR 3.1's sliders (Lighting/Fsr.cs), 0..1, drawn only while FSR is chosen. Strength: how long it blends frames (more =
+        /// calmer, less = fewer trails); Motion: how clear it keeps a moving picture (less = steadier). 0.5 = AMD's own, both.
+        /// </summary>
+        public static FloatSetting FsrStrength { get; private set; }
+        public static FloatSetting FsrMotion { get; private set; }
+
+        /// <summary>0..1: the trails behind what moves by itself (cars) shortened, at the price of calm; 0 = AMD's own.</summary>
+        public static FloatSetting FsrTrails { get; private set; }
 
         /// <summary>
         /// Quick settings (2026-12-09, the author: "a quick Sun intensity setting ... a quick all-in-one slider"): 0.25..2, the
@@ -1258,6 +1279,9 @@ namespace RealLight
             public const int SkyBelowLook = 1;
             public const float EdgeFade = 0.25f;
 
+            /// <summary>The author, 2026-12-20, with a CS2 sea: "the horizon is too sharp ... like a linear gradient, can we try to make ours the same?" (Horizon.SoftWeight).</summary>
+            public const float HorizonSoftness = 0.1f;
+
             /// <summary>Step 6 of the engine overhaul (10-24): the theme's cube is a noon picture, at night too.</summary>
             public const bool SkyReflections = true;
             public const float SkyReflectionStrength = 1f;
@@ -1305,9 +1329,12 @@ namespace RealLight
             public const float PictureGamma = 1f;
             public const float PictureSaturation = 1f;
             public const float PictureWarmth = 0f;
-            public const int AntialiasingMode = AaSmaaTemporal;
+            public const int AntialiasingMode = AaFsr;
             public const bool TaaFilters = true;
             public const float AntialiasingMotion = 0f;
+            public const float FsrStrength = 0.5f;
+            public const float FsrMotion = 0.5f;
+            public const float FsrTrails = 0f;
             public const float SunIntensity = 1f;
 
             /// <summary>The author, 2026-10-25 ("sharpening first"); AMD's default lobe (its sharpness 0) was 62.5%, the author's 55%.</summary>
@@ -1513,6 +1540,7 @@ namespace RealLight
                 SkyBelow = new BoolSetting("SkyBelow", Defaults.SkyBelow);
                 SkyBelowLook = new IntSetting("SkyBelowLook", Defaults.SkyBelowLook);
                 EdgeFade = new FloatSetting("EdgeFade", Defaults.EdgeFade);
+                HorizonSoftness = new FloatSetting("HorizonSoftness", Defaults.HorizonSoftness);
                 SkyReflections = new BoolSetting("SkyReflections", Defaults.SkyReflections);
                 SkyReflectionStrength = new FloatSetting("SkyReflectionStrength", Defaults.SkyReflectionStrength);
                 TakeAir = new BoolSetting("TakeAir", Defaults.TakeAir);
@@ -1534,6 +1562,9 @@ namespace RealLight
                 AntialiasingMode = new IntSetting("AntialiasingMode", Defaults.AntialiasingMode);
                 TaaFilters = new BoolSetting("TaaFilters", Defaults.TaaFilters);
                 AntialiasingMotion = new FloatSetting("AntialiasingMotion", Defaults.AntialiasingMotion);
+                FsrStrength = new FloatSetting("FsrStrength", Defaults.FsrStrength);
+                FsrMotion = new FloatSetting("FsrMotion", Defaults.FsrMotion);
+                FsrTrails = new FloatSetting("FsrTrails", Defaults.FsrTrails);
                 SunIntensity = new FloatSetting("SunIntensity", Defaults.SunIntensity);
                 Sharpening = new BoolSetting("Sharpening", Defaults.Sharpening);
                 SharpeningStrength = new FloatSetting("SharpeningStrength", Defaults.SharpeningStrength);
@@ -1590,6 +1621,8 @@ namespace RealLight
                 WeatherProfileOf012 = new BoolSetting("WeatherProfileOf012", false);
                 NaturalOf012 = new BoolSetting("NaturalOf012", true);
                 NaturalOf013 = new BoolSetting("NaturalOf013", true);
+                NaturalOf014 = new BoolSetting("NaturalOf014", true);
+                FsrForAll = new BoolSetting("FsrForAll", true);
                 Profile = new TextSetting("Profile", Defaults.Profile);
 
                 HudButtonX = new FloatSetting("HudButtonX", Defaults.HudButtonX);

@@ -86,9 +86,13 @@
   <String key="AntialiasingMode.Label">Anti-aliasing</String>
   <String key="AntialiasingMode.SmaaTemporal">SMAA + Temporal</String>
   <String key="AntialiasingMode.Temporal">Temporal (sharper)</String>
+  <String key="AntialiasingMode.Fsr">SMAA + FSR 3.1</String>
   <String key="AntialiasingMode.Game">Game's own</String>
   <String key="AntialiasingMode.Off">Off</String>
   <String key="AntialiasingMotion.Label">Clearer in motion</String>
+  <String key="FsrStrength.Label">FSR strength</String>
+  <String key="FsrMotion.Label">FSR clarity in motion</String>
+  <String key="FsrTrails.Label">FSR trail removal</String>
   <!-- Moved here from Post-FX 2026-12-09 (AMD's contrast adaptive sharpening of the anti-aliased picture). -->
   <String key="Sharpening.Label">Sharpen the picture</String>
   <String key="SharpeningStrength.Label">Sharpness</String>
@@ -278,6 +282,7 @@
   <String key="SkyBelowLook.Haze">Ground + haze</String>
   <String key="SkyBelowLook.Sky">Sky extension</String>
   <String key="EdgeFade.Label">Map edge fade distance</String>
+  <String key="HorizonSoftness.Label">Horizon softness</String>
 
   <String key="Group.Reflections">Reflections</String>
 
@@ -463,6 +468,8 @@
   <String key="WeatherProfileOf012.Label">VW profile of 0.1.2 applied</String>
   <String key="NaturalOf012.Label">Natural of 0.1.2 applied</String>
   <String key="NaturalOf013.Label">Natural of 0.1.3 applied</String>
+  <String key="NaturalOf014.Label">Natural of 0.1.4 applied</String>
+  <String key="FsrForAll.Label">FSR for everyone applied</String>
   <!-- What the reset icons put back: the look / quality tier last picked or matched. -->
   <String key="LookBase.Label">Reset target: look</String>
   <String key="PerformanceBase.Label">Reset target: quality tier</String>

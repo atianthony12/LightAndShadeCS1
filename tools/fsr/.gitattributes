@@ -1,0 +1,2 @@
+# bash cannot read CRLF
+*.sh text eol=lf

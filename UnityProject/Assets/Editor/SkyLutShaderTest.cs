@@ -106,18 +106,20 @@ public static class SkyLutShaderTest
                 output.AppendLine("bypass " + S(bypass) + " box " + S(got[boxPixel]) + " sky " + S(got[skyPixel]));
             }
 
-            // The map's edge faded into the distance (SkyLut.SetEdgeFade): the camera moved to (10, 0,
-            // -100), its corner rays as SkyLut.OnPreRender sets them (w: the camera's x and z), a "map"
+            // The map's edge faded into the distance (SkyLut.SetEdgeFade): the camera moved to (10, -12,
+            // -100), its corner rays as SkyLut.OnPreRender sets them (w: the camera's x, z and y), a "map"
             // 230 m across half its side with a 60 m fade -- the box's face (world z 200) lies 30 m in
             // from that edge, half faded: half graded; the sky (w 1) untouched; with no fade, graded.
-            cam.transform.position = new Vector3(10f, 0f, -100f);
+            // At y = 0 a missing eye.y would pass. Here it would put the face 13 m above the sea.
+            cam.transform.position = new Vector3(10f, -12f, -100f);
             Vector3 eye = cam.transform.position;
             float far = cam.farClipPlane;
             Vector3 r0 = cam.ViewportToWorldPoint(new Vector3(0f, 0f, far)) - eye;
             Vector3 r1 = cam.ViewportToWorldPoint(new Vector3(1f, 0f, far)) - eye;
             Shader.SetGlobalVector("_RLViewRay0", new Vector4(r0.x, r0.y, r0.z, eye.x));
             Shader.SetGlobalVector("_RLViewRay1", new Vector4(r1.x, r1.y, r1.z, eye.z));
-            Shader.SetGlobalVector("_RLViewRay2", cam.ViewportToWorldPoint(new Vector3(0f, 1f, far)) - eye);
+            Vector3 r2 = cam.ViewportToWorldPoint(new Vector3(0f, 1f, far)) - eye;
+            Shader.SetGlobalVector("_RLViewRay2", new Vector4(r2.x, r2.y, r2.z, eye.y));
             Shader.SetGlobalVector("_RLViewRay3", cam.ViewportToWorldPoint(new Vector3(1f, 1f, far)) - eye);
             effect.enabled = false;
             Color[] movedPlain = Grab(cam, target);
@@ -125,10 +127,20 @@ public static class SkyLutShaderTest
             Shader.SetGlobalFloat("_RLSkyLutBypass", 1f);
             Shader.SetGlobalVector("_RLEdgeFade", new Vector4(230f, 60f, 0f, 0f));
             Color[] faded = Grab(cam, target);
+            // ... and with the softer horizon over it (HorizonSoft.cginc; the row x 1000, so that 300 m away shows it).
+            Shader.SetGlobalVector("_RLEdgeFade", new Vector4(230f, 60f, 1000f, eye.y - 1f));
+            Color[] soft = Grab(cam, target);
+            // Rise 20 m without another Refresh. The corner directions stay fixed. The centre
+            // now sees the same flat face above the beach, with only the map-edge fade.
+            cam.transform.position = eye + Vector3.up * 20f;
+            Shader.SetGlobalVector("_RLViewRay2", new Vector4(r2.x, r2.y, r2.z, cam.transform.position.y));
+            Color[] land = Grab(cam, target);
+            cam.transform.position = eye;
             Shader.SetGlobalVector("_RLEdgeFade", Vector4.zero);
             Color[] unfaded = Grab(cam, target);
             output.AppendLine("edge plain " + S(movedPlain[boxPixel]) + " faded " + S(faded[boxPixel]) + " unfaded " + S(unfaded[boxPixel]) +
-                              " skyplain " + S(movedPlain[skyPixel]) + " sky " + S(faded[skyPixel]));
+                              " skyplain " + S(movedPlain[skyPixel]) + " sky " + S(faded[skyPixel]) + " soft " + S(soft[boxPixel]) +
+                              " softsky " + S(soft[skyPixel]) + " land " + S(land[boxPixel]));
             cam.transform.position = Vector3.zero;
 
             // A see-through layer (premultiplied over, alpha 0.6) over the box's upper-left corner and

@@ -15,12 +15,15 @@ multiple visual mods like RenderIt! and Lumina.
   across the street, with soft corners and bounced light.
 - **Contact shadows** under props, cars and balconies.
 - **A physical sky**: real sunsets, twilight and a moon with its phases. Reflections and the
-  distance haze come from the same sky.
+  distance haze come from the same sky. **Horizon softness** controls how the sea fades into
+  the sky by day. It starts at 10% in both looks.
 - **Real stars and the Milky Way**: the real night sky, fewer stars under a bright moon or a
   polluted city sky, with a light pollution slider.
 - **Better materials** and sun glints on roads and buildings.
 - **Enhanced car headlights**, tail and brake lights, and better street lamps with their own shadows.
 - **Its own picture**: contrast, color, anti-aliasing, sharpening and a soft glare. No LUT needed.
+- **SMAA + FSR 3.1** smooths edges at full resolution on Windows with DirectX 11. It uses about
+  600 MB more graphics memory at 4K. Select **SMAA + Temporal** in Quick settings to save memory.
 - **Two looks** to pick from: Natural (the default) and Cinematic. A look sets every light setting;
   the **Quality tier** (Low, Medium, High, Ultra (hidden)) sets the costly ones.
 - **A Performance tab** that draws props and trees with fewer calls.
@@ -33,9 +36,9 @@ multiple visual mods like RenderIt! and Lumina.
    to compare.
 3. Frame rate too low? Set **Quality tier** to **Low** on the Quick settings tab.
 4. To make the picture your own, use the sliders under it on the same tab: sun intensity, brightness
-   (gamma), contrast, color intensity, warmth, and the anti-aliasing (which one, clearer in motion,
-   sharpening). They are saved in your profile with
-   the rest of your look.
+   (gamma), contrast, color intensity and warmth. They are saved in your profile with
+   the rest of your look. The anti-aliasing and sharpening beside them are your own settings: picking a look or a
+   profile never changes them.
 
 By default the mod overrides every setting from RenderIt!, Lumina, Theme Mixer, etc., but you can
 unlock features from those mods on the panel's **Unlock** tab.
@@ -79,7 +82,9 @@ See [BUILDING.md](BUILDING.md).
 
 ## Credits
 
-Every technique is written from published papers. The full list of sources, and everything the mod
+The sea fade uses Koschmieder's visibility model. Anti-aliasing uses SMAA and AMD's FidelityFX
+Super Resolution 3.1, adapted from [FSR3Unity](https://github.com/ndepoel/FSR3Unity).
+The full list of sources, and everything the mod
 uses from others, is in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## License

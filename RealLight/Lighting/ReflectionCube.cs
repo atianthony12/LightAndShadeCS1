@@ -35,6 +35,7 @@ namespace RealLight.Lighting
         private Texture _theirs;
         private bool _swapped, _drawn, _failed;
         private float _next;
+        private readonly CubeInputs _inputs;
 
         private ReflectionCube(Shader shader)
         {
@@ -61,6 +62,7 @@ namespace RealLight.Lighting
                 filterMode = FilterMode.Trilinear,
             };
             _cube.Create();
+            _inputs = new CubeInputs(CubeInputs.Reflection);
 
             _object = new GameObject("RealLightSkyReflectionCamera") { hideFlags = HideFlags.HideAndDontSave };
             _capture = _object.AddComponent<Camera>();
@@ -105,6 +107,12 @@ namespace RealLight.Lighting
             get { return _drawn; }
         }
 
+        /// <summary>For the log: how often a hidden camera really drew it (empty without one).</summary>
+        public string DrawsLine
+        {
+            get { return _inputs != null ? "; its cube " + _inputs.Line : ""; }
+        }
+
         /// <summary>Where it stands in, for the log.</summary>
         public string Where
         {
@@ -119,7 +127,7 @@ namespace RealLight.Lighting
             Shader.SetGlobalVector(IdGain, new Vector4((float)gain.R, (float)gain.G, (float)gain.B, 0f));
         }
 
-        /// <summary>The cube re-drawn when due (the globals as they stand).</summary>
+        /// <summary>The cube re-drawn when due (the globals as they stand); by a hidden camera only if they changed (<see cref="CubeInputs"/>).</summary>
         public void Draw()
         {
             float now = Time.realtimeSinceStartup;
@@ -127,7 +135,20 @@ namespace RealLight.Lighting
                 return;
 
             _next = now + Interval;
-            _drawn = (_capture != null ? _capture.RenderToCubemap(_cube) : CubeFaces.Draw(_material, _cube)) || _drawn;
+            if (_capture == null)
+            {
+                _drawn = CubeFaces.Draw(_material, _cube) || _drawn;
+                return;
+            }
+
+            if (_inputs.Same(now) && _drawn && _cube.IsCreated())
+                return;
+
+            if (_capture.RenderToCubemap(_cube))
+            {
+                _drawn = true;
+                _inputs.Drawn(now);
+            }
         }
 
         /// <summary>Stands in on this camera (the main one) from its next frame; moves over if the main camera changed.</summary>
@@ -145,7 +166,7 @@ namespace RealLight.Lighting
             Detach();
             _camera = camera;
             Log.Msg("reflections: the real sky in the game's reflections on " + Where + " (a " + Size + " px cube re-drawn every " +
-                    Interval.ToString("F2") + " s " + (_capture != null ? "by a hidden camera" : "without a camera") + ", in the map theme's cubemap's place while the camera draws; the theme's was '" +
+                    Interval.ToString("F2") + " s " + (_capture != null ? "by a hidden camera, when the sky has changed" : "without a camera") + ", in the map theme's cubemap's place while the camera draws; the theme's was '" +
                     Name(Shader.GetGlobalTexture(IdEnvironment)) + "')");
         }
 

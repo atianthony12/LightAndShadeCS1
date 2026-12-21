@@ -8,7 +8,10 @@
 #     colour below the horizon, fully (the fog under it gone);
 #   - between the true horizon and the level: the sky's horizon colour;
 #   - the map in its last kilometre: faded into it by Horizon.EdgeWeight;
-#   - the box 1.7 km inside, the sky above the level: untouched.
+#   - the box 1.7 km inside, the sky above the level: untouched;
+#   - with "Horizon softness" at 10%, 100% and 200%, from 300 m up and 10 km from the edge, the sea
+#     hazed by Horizon.SoftWeight over the edge's fade, the box and near ground untouched.
+#   - move the camera up and down after setting the uniforms, including smaller, repeated and larger renders.
 # Then the sky-light cube Real Glass's water reflects (Editor\SkyLightCubeTest.cs).
 # Run after build-bundle.ps1 (the shader compiles) and a DLL build:
 #
@@ -16,7 +19,9 @@
 
 param(
     [string]$Dll = (Join-Path $PSScriptRoot "..\RealLight\bin\Debug\LightAndShade.dll"),
-    [string]$Unity = "C:\Program Files\Unity\Editor\Unity.exe"
+    [string]$Unity = "C:\Program Files\Unity\Editor\Unity.exe",
+    # Only these of the cases below (0, 1, ...; a run of Unity each), to share them out over copies of the project; all of them without it.
+    [string]$Only = ""
 )
 . (Join-Path $PSScriptRoot "unity-api.ps1")
 
@@ -45,7 +50,11 @@ function Check([string]$name, $ok, $detail) {
 }
 function Worst([double[]]$got, [double[]]$want) {
     $w = 0.0
-    foreach ($k in 0..2) { $rel = [Math]::Abs($got[$k] - $want[$k]) / [Math]::Max(2e-3, [Math]::Abs($want[$k])); if ($rel -gt $w) { $w = $rel } }
+    foreach ($k in 0..2) {
+        $rel = [Math]::Abs($got[$k] - $want[$k]) / [Math]::Max(2e-3, [Math]::Abs($want[$k]))
+        if ([double]::IsNaN($rel)) { return [double]::PositiveInfinity }
+        if ($rel -gt $w) { $w = $rel }
+    }
     return $w
 }
 function Show([double[]]$c) { return "{0:F4} {1:F4} {2:F4}" -f $c[0], $c[1], $c[2] }
@@ -75,8 +84,31 @@ $cases = @(
     @{ Name = "the sky above the level"; D = (HzDir -below:-5.0 0.0); Kind = "same" }
 )
 
-foreach ($case in @(@{ Sun = 50.0; Vis = 60.0; Look = 0 }, @{ Sun = 50.0; Vis = 60.0; Look = 1 },
-                    @{ Sun = 8.0; Vis = 30.0; Look = 0 }, @{ Sun = 8.0; Vis = 30.0; Look = 1 })) {
+# The softer horizon's view: 10 km from the edge, 300 m up, the ground at these distances.
+$plainCases = $cases; $plainEye = $eye; $plainHeight = $height
+$softEye = [double[]]@(-1360.0, ($level + 300.0), 0.0)
+$softCases = @()
+foreach ($far in 3000.0, 900.0, 4500.0, 5500.0, 6500.0, 8000.0, 9300.0, 9700.0, 9950.0) {
+    $len = [Math]::Sqrt($far * $far + 300.0 * 300.0)
+    $softCases += @{ Name = ("the map {0:F1} km away" -f ($far / 1000.0)); D = [double[]]@(($far / $len), (-300.0 / $len), 0.0); Kind = $(if ($far -lt 1000.0) { "same" } else { "below" }) }
+}
+$bl = [Math]::Sqrt(8260.0 * 8260.0 + 200.0 * 200.0 + 300.0 * 300.0)
+$softCases += @{ Name = "the box 8.2 km away, 60 m or more over the sea"; D = [double[]]@((8260.0 / $bl), (-200.0 / $bl), (300.0 / $bl)); Kind = "same"; At = 8230.0 }
+$softCases += @{ Name = "the void 1 deg down, past the edge"; D = (HzDir -below:1.0 0.0); Kind = "below" }
+$softCases += @{ Name = "the sky above the level"; D = (HzDir -below:-5.0 0.0); Kind = "same" }
+
+foreach ($case in @(@{ Sun = 50.0; Vis = 60.0; Look = 1; Soft = 1.0 }, @{ Sun = 8.0; Vis = 30.0; Look = 0; Soft = 2.0; Bed = 40.0 },
+                    @{ Sun = 50.0; Vis = 60.0; Look = 1; Soft = 1.0; Bed = -8.0; Stale = 60.0 },
+                    @{ Sun = 50.0; Vis = 60.0; Look = 0 }, @{ Sun = 50.0; Vis = 60.0; Look = 1 },
+                    @{ Sun = 8.0; Vis = 30.0; Look = 0 }, @{ Sun = 8.0; Vis = 30.0; Look = 1 },
+                    @{ Sun = 50.0; Vis = 60.0; Look = 1; Soft = 0.1; Stale = 60.0 })) {
+    $caseIndex = 1 + $(if ($null -eq $caseIndex) { -1 } else { $caseIndex })
+    if ($Only -ne "" -and ($Only -split "[ ,]+") -notcontains "$caseIndex") { continue }
+    $softness = $(if ($case.ContainsKey('Soft')) { $case.Soft } else { 0.0 })
+    if ($softness -gt 0.0) { $cases = $softCases; $eye = $softEye; $height = 300.0; $edgeFade = 250.0 }
+    else { $cases = $plainCases; $eye = $plainEye; $height = $plainHeight; $edgeFade = 1000.0 }
+    # The ground drawn 40 m under the sea's level (the depth has the seabed under the game's water), or 8 m over it (a shore).
+    $seaHeight = $(if ($case.ContainsKey('Bed')) { $height - $case.Bed } else { $height })
     $table = $tableType::Build($case.Vis, 0.15)
     $p = [Activator]::CreateInstance($paramsType)
     $bm = Rgb 0.0036 0.0036 0.0036
@@ -90,7 +122,7 @@ foreach ($case in @(@{ Sun = 50.0; Vis = 60.0; Look = 0 }, @{ Sun = 50.0; Vis = 
 
     $hp = [Activator]::CreateInstance($hzParamsType)
     $hp.Look = [Enum]::ToObject($hzLookType, $case.Look)
-    $hp.Height = $height
+    $hp.Height = $seaHeight
     $hp.Ground = $hzType::Ground(0.15, $f.Sun, $sunDir[1], $f.Up)
     $hp.AerosolSigma = $airType::AerosolSigma($case.Vis, 1.0)
     $hp.EdgeFade = $edgeFade
@@ -99,11 +131,15 @@ foreach ($case in @(@{ Sun = 50.0; Vis = 60.0; Look = 0 }, @{ Sun = 50.0; Vis = 
     foreach ($u in $sky.Uniforms(1.0)) { $lines.Add($u.Name + " " + (N $u.X) + " " + (N $u.Y) + " " + (N $u.Z) + " " + (N $u.W)) }
     $lines.Add("_RLSunDir " + (N $sunDir[0]) + " " + (N $sunDir[1]) + " " + (N $sunDir[2]) + " 1")
     $lines.Add("_RLSkyParams 1 " + (N ([Math]::Cos(0.4 * $deg))) + " 0 0")
-    $lines.Add("_RLHorizonGeom " + (N $height) + " " + (N $hzType::MapHalf) + " " + (N $edgeFade) + " " + (N $hzType::EarthRadius))
-    $lines.Add("_RLHorizonLook " + $case.Look + " 1 0 0")
+    # Stale: after a 60 m descent, using the height from Refresh would classify the whole shore as land.
+    $geomHeight = $seaHeight + $(if ($case.ContainsKey('Stale')) { $case.Stale } else { 0.0 })
+    $lines.Add("_RLHorizonGeom " + (N $geomHeight) + " " + (N $hzType::MapHalf) + " " + (N $edgeFade) + " " + (N $hzType::EarthRadius))
+    $lines.Add("_RLHorizonLook " + $case.Look + " 1 " + (N $softness) + " " + (N ($eye[1] - $seaHeight)))
     $lines.Add("_RLHorizonGround " + (N $hp.Ground.R) + " " + (N $hp.Ground.G) + " " + (N $hp.Ground.B) + " 0")
     $lines.Add("_RLHorizonAir " + (N $hp.AerosolSigma) + " " + (N $airType::RayleighSigma) + " " + (N (1.0 / $airType::AerosolHeight)) + " " + (N (1.0 / $airType::RayleighHeight)))
     $lines.Add("eye " + (N $eye[0]) + " " + (N $eye[1]) + " " + (N $eye[2]))
+    if ($softness -gt 0.0) { $lines.Add("from -1500") }
+    $lines.Add("level " + (N ($eye[1] - $height)))
     foreach ($c in $cases) { $lines.Add("dir " + (N $c.D[0]) + " " + (N $c.D[1]) + " " + (N $c.D[2])) }
     [System.IO.File]::WriteAllLines((Join-Path $project "horizon-test-input.txt"), $lines)
 
@@ -116,8 +152,19 @@ foreach ($case in @(@{ Sun = 50.0; Vis = 60.0; Look = 0 }, @{ Sun = 50.0; Vis = 
     if (-not (Test-Path $out)) { Write-Host "FAIL  Unity wrote no output (exit $($proc.ExitCode)); see UnityProject\horizon-test.log"; exit 1 }
     $got = Get-Content $out
     $lookName = $(if ($case.Look -eq 1) { "the sky carries on" } else { "haze over the ground" })
-    Write-Host ("sun {0} deg, visibility {1} km, the sky the model's own, {2}: {3}" -f $case.Sun, $case.Vis, $lookName, $got[0])
+    Write-Host ("sun {0} deg, visibility {1} km, the sky the model's own, {2}, softness {4:P0}: {3}" -f $case.Sun, $case.Vis, $lookName, $got[0], $softness)
     $got | Where-Object { $_ -like "EXCEPTION*" } | ForEach-Object { Write-Host $_; $script:failed++ }
+
+    if ($softness -gt 0.0) {
+        $moves = @($got | Where-Object { $_ -like "move *" })
+        $worstMove = 0.0
+        foreach ($line in $moves) {
+            $v = $line.Split(' ')
+            $w = Worst ([double[]]$v[3..5]) ([double[]]$v[6..8])
+            $worstMove = [Math]::Max($worstMove, $w)
+        }
+        Check "8 km away after a descent, climb and return, including repeated and resized renders" ($moves.Count -eq 15 -and $worstMove -lt 0.01) ("{0} renders, worst versus stationary {1:P3}" -f $moves.Count, $worstMove)
+    }
 
     $rows = @($got | Where-Object { $_ -like "dir *" })
     for ($i = 0; $i -lt $cases.Count; $i++) {
@@ -136,14 +183,17 @@ foreach ($case in @(@{ Sun = 50.0; Vis = 60.0; Look = 0 }, @{ Sun = 50.0; Vis = 
         $void = $plain[0] -gt 0.99 -and $plain[1] -lt 1e-4 -and $plain[2] -lt 1e-4
         if ($void) { $cover = 1.0 }
         else {
-            $tFlat = $height / -$d[1]
+            $tFlat = $(if ($c.ContainsKey('At')) { $c.At / $d[0] } else { $height / -$d[1] })
             $cover = $hzType::EdgeWeight($hzType::Outside(($eye[0] + $d[0] * $tFlat), ($eye[2] + $d[2] * $tFlat)), $edgeFade)
+            $cover += (1.0 - $cover) * $hzType::SoftWeight($eye[0], $eye[2], $seaHeight, ($d[0] * $tFlat), ($d[1] * $tFlat), ($d[2] * $tFlat), $softness)
         }
         $beyond = $hzType::Colour($hp, $d, $skyAtFn)
         $want = [double[]]@(($beyond.R * $cover + $plain[0] * (1 - $cover)), ($beyond.G * $cover + $plain[1] * (1 - $cover)), ($beyond.B * $cover + $plain[2] * (1 - $cover)))
         $w = Worst $shader $want
+        # On the shore's few metres a depth step shows as height: OpenGL's 24-bit depth steps 6 m at 9.7 km, 0.2 m of height here.
+        $off = $(if ($case.Bed -lt 0.0 -and $env:REALLIGHT_UNITY_API -eq "GLCore") { 0.05 } else { 0.01 })
         $what = $(if ($void) { "void" } else { "the map, cover" })
-        Check ("{0}: {1} {2:F3}" -f $c.Name, $what, $cover) ($w -lt 0.01) ("shader {0}  model {1}  worst {2:P2}" -f (Show $shader), (Show $want), $w)
+        Check ("{0}: {1} {2:F3}" -f $c.Name, $what, $cover) ($w -lt $off) ("shader {0}  model {1}  worst {2:P2}" -f (Show $shader), (Show $want), $w)
     }
 }
 

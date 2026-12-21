@@ -38,6 +38,7 @@ namespace RealLight.UI
     ///                (Night light colour 50%: the night reference picture, 2026-11-19).
     ///                0.1.3 (2026-12-12): the day's light is Natural's (its high-key day -- the clear sun 50%, the light
     ///                in the shade 240%, its blue 20% -- and its sun shafts off went), the style rows stay (<see cref="CinematicRows"/>).
+    ///                0.1.4 (2026-12-20): the author's night -- the city's dome 20% over the densest blocks, the stars 400%.
     /// Values in each setting's stored units (a percent row as a fraction, km as km; a switch 0 or 1, a choice its number).
     /// </remarks>
     public static class LookPresets
@@ -72,7 +73,7 @@ namespace RealLight.UI
         /// <summary>
         /// Cinematic's own values (<see cref="Cine"/>), its style; every other row a look owns is Natural's, the default, in
         /// Cinematic too (0.1.3: the base is the same in both looks, so whatever goes into Natural goes into Cinematic): the
-        /// sun, the shade, the materials, the shadows, the tone, the glare, the sun shafts, the stars, the lamps.
+        /// sun, the shade, the materials, the shadows, the tone, the glare, the sun shafts, the lamps.
         /// </summary>
         private static IEnumerable<KeyValuePair<FloatSetting, float>> CinematicRows
         {
@@ -86,6 +87,10 @@ namespace RealLight.UI
                 yield return Cinematic(Settings.BlueHour,      Cine.BlueHour);
                 yield return Cinematic(Settings.SkyStyle,      Cine.SkyStyle);
                 yield return Cinematic(Settings.NightColour,   Cine.NightColour);
+                yield return Cinematic(Settings.CityDomeBrightness, Cine.CityDomeBrightness);
+                yield return Cinematic(Settings.CityDomeSpread, Cine.CityDomeSpread);
+                yield return Cinematic(Settings.StarBrightness, Cine.StarBrightness);
+                yield return Cinematic(Settings.StarTwinkle,   Cine.StarTwinkle);
             }
         }
 
@@ -214,6 +219,13 @@ namespace RealLight.UI
             // violet lands on it (.36/.28/.36). The brightness, the night sky (NightSky), the night air and the dusk
             // tone stay Natural's.
             public const float NightColour = 0.5f;
+
+            // The night sky, the author's own (2026-12-20, their profile "Cinematic (without dome)"): the city's glow dome down to a
+            // fifth and over the densest blocks only, the stars brighter and livelier in its place. Until 0.1.3 Natural's values.
+            public const float CityDomeBrightness = 0.2f;
+            public const float CityDomeSpread = 0.1f;
+            public const float StarBrightness = 4f;
+            public const float StarTwinkle = 1.5f;
 
             // The street lamps' pools: NOT a look row (2026-11-22). the reference's pools read near-white (red : blue 55-59 : 41-45,
             // picture 16), but Lamp colour takes the colour out of EVERY lamp on surfaces (Lamps.shader: signs and signals
@@ -533,18 +545,42 @@ namespace RealLight.UI
                 yield return Was(Settings.ShadeBlue, 0.2f);
                 yield return Was(Settings.SunShafts, 0f);
                 yield return Was(Settings.DuskLight, 0.3f);
+                foreach (KeyValuePair<FloatSetting, float> o in Cinematic013)
+                    yield return o;
+            }
+        }
+
+        /// <summary>Cinematic in 0.1.3 (and 0.1.2), where it differs from today's: the night sky's rows (2026-12-20, 0.1.4).</summary>
+        private static IEnumerable<KeyValuePair<FloatSetting, float>> Cinematic013
+        {
+            get
+            {
+                yield return Was(Settings.CityDomeBrightness, 1f);
+                yield return Was(Settings.CityDomeSpread, 0.5f);
+                yield return Was(Settings.StarBrightness, 1.75f);
+                yield return Was(Settings.StarTwinkle, 1f);
             }
         }
 
         /// <summary>
-        /// The choices both looks held in 0.1.2 where today's differ (0.1.3, 2026-12-13): the anti-aliasing was Temporal before
-        /// SMAA + Temporal became the default (the author: "that would be the default").
+        /// The choices (int rows) both looks held in 0.1.2 where today's differ. None: the anti-aliasing, the one there was,
+        /// is no look's row since 2026-12-21 (MyPresets.IsAntialiasing; every file moves to SMAA + FSR 3.1 once, SettingsXml's
+        /// FsrForAll). Kept, empty, for tools\test-settings.ps1's check that a look's int row changed since 0.1.2 is listed.
         /// </summary>
         private static IEnumerable<KeyValuePair<IntSetting, int>> Choices012
         {
             get
             {
-                yield return new KeyValuePair<IntSetting, int>(Settings.AntialiasingMode, Settings.AaTemporal);
+                yield break;
+            }
+        }
+
+        /// <summary>The choices both looks held in 0.1.3 where today's differ: none (see <see cref="Choices012"/>).</summary>
+        private static IEnumerable<KeyValuePair<IntSetting, int>> Choices013
+        {
+            get
+            {
+                yield break;
             }
         }
 
@@ -608,7 +644,7 @@ namespace RealLight.UI
         {
             if (Settings.Profile != null && Settings.Profile.value != Profiles.NaturalId)
                 return new List<Row>();
-            return MoveLook(Settings.LookNatural, Natural012, new KeyValuePair<BoolSetting, bool>[0], Choices012, "0.1.3's", "Natural");
+            return MoveLook(Settings.LookNatural, Natural012, new KeyValuePair<BoolSetting, bool>[0], Choices012, "0.1.4's", "Natural");
         }
 
         /// <summary>
@@ -620,7 +656,21 @@ namespace RealLight.UI
         {
             if (Settings.Profile != null && Settings.Profile.value != Profiles.CinematicId)
                 return new List<Row>();
-            return MoveLook(Settings.LookCinematic, Cinematic012, new KeyValuePair<BoolSetting, bool>[0], Choices012, "0.1.3's", "Cinematic");
+            return MoveLook(Settings.LookCinematic, Cinematic012, new KeyValuePair<BoolSetting, bool>[0], Choices012, "0.1.4's", "Cinematic");
+        }
+
+        /// <summary>
+        /// A file from 0.1.3 (SettingsXml's load, no NaturalOf014): when its profile is the built-in Natural or Cinematic and
+        /// every row that look owns holds 0.1.3's value, Cinematic takes its night sky's rows (<see cref="Cinematic013"/>);
+        /// Natural has nothing to move. Anyone else keeps theirs. (The anti-aliasing moves for everyone: SettingsXml's FsrForAll.)
+        /// </summary>
+        public static List<Row> MoveTo014()
+        {
+            string profile = Settings.Profile == null ? null : Settings.Profile.value;
+            int look = Settings.Look == null ? Settings.LookCustom : Settings.Look.value;
+            if ((look != Settings.LookNatural && look != Settings.LookCinematic) || (profile != null && profile != Profiles.IdOf(look)))
+                return new List<Row>();
+            return MoveLook(look, look == Settings.LookCinematic ? Cinematic013 : new KeyValuePair<FloatSetting, float>[0], new KeyValuePair<BoolSetting, bool>[0], Choices013, "0.1.4's", Name(look));
         }
 
         private static List<Row> MoveLook(int look, IEnumerable<KeyValuePair<FloatSetting, float>> table,

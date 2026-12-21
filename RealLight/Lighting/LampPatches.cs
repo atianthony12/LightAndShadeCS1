@@ -64,6 +64,12 @@ namespace RealLight.Lighting
         /// <summary>True while LightEffect.RenderEffect draws a vehicle's light.</summary>
         internal static bool Vehicle;
 
+        /// <summary>True while LightEffect.RenderEffect draws any lamp.</summary>
+        internal static bool InEffect;
+
+        /// <summary>True while a tool draws its things: a light drawn then outside a LightEffect is the mouse's (<see cref="MouseLightPatch"/>).</summary>
+        internal static bool InTool;
+
         /// <summary>All back to the game's.</summary>
         public static void Reset()
         {
@@ -106,6 +112,7 @@ namespace RealLight.Lighting
         {
             bool vehicle = id.Vehicle != 0;
             LampScale.Vehicle = vehicle;
+            LampScale.InEffect = true;
             VehicleLights.Effect effect;
             if (vehicle)
             {
@@ -125,6 +132,29 @@ namespace RealLight.Lighting
         private static void Postfix()
         {
             LampScale.Vehicle = false;
+            LampScale.InEffect = false;
+        }
+    }
+
+    /// <summary>
+    /// The light the game hangs at the mouse at night (2026-12-20): DefaultTool.RenderGeometry gives it to
+    /// LightSystem.DrawLight itself, no LightEffect (IL: a spot 90 degrees across down the view, 0.2 of its range short of
+    /// the mouse). It is the player's torch, not a lamp in the city: drawn with the game's reach and no lamp shadows, which
+    /// from a light that close to the ground threw long shadows round the mouse.
+    /// </summary>
+    [HarmonyPatch(typeof(DefaultTool), "RenderGeometry")]
+    internal static class MouseLightPatch
+    {
+        private static void Prefix()
+        {
+            LampScale.InTool = true;
+            LampScale.InEffect = false;
+        }
+
+        // A finalizer: the tool throwing must not leave every later lamp taken for the mouse's.
+        private static void Finalizer()
+        {
+            LampScale.InTool = false;
         }
     }
 
@@ -198,9 +228,11 @@ namespace RealLight.Lighting
         private static void Prefix(ref LightType type, ref Vector3 dir, ref Color color, ref float intensity, ref float range, ref float spotAngle, ref float spotLeaking)
         {
             // A vehicle's light is its own affair (VehicleLights): its reach, its colour, told apart for
-            // RealLight/Lamps by the leak (0..1) + 2 (no spotlight shadows) or + 4 (a tail light).
+            // RealLight/Lamps by the leak (0..1) + 2 (no spotlight shadows) or + 4 (a tail light, the mouse's light).
             if (LampScale.Vehicle)
                 VehicleLights.Apply(ref type, ref dir, ref color, ref intensity, ref range, ref spotAngle, ref spotLeaking);
+            else if (LampScale.InTool && !LampScale.InEffect)
+                spotLeaking += LampScale.MarkVehicles ? LampScale.TailMark : 0f; // the mouse's: its own range, a soft cone, no shadows
             else
                 range *= LampScale.Reach;
         }

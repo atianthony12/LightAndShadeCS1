@@ -72,7 +72,7 @@ namespace RealLight.Lighting
             public string Name;
             public float FadeStart, FadeEnd;
             public float Intensity;
-            public bool Blinks;
+            public bool Siren;
             public bool Logged;
         }
 
@@ -115,7 +115,8 @@ namespace RealLight.Lighting
                     FadeStart = fadeStart,
                     FadeEnd = fadeEnd,
                     Intensity = component != null ? component.intensity : 0f,
-                    Blinks = light.m_blinkType != LightEffect.BlinkType.None,
+                    Siren = VehicleLamps.IsSiren(light.m_blinkType != LightEffect.BlinkType.None, light.m_rotationSpeed != 0, light.m_offRange.x,
+                                                 component != null ? component.range : 0f),
                 };
                 Effects.Add(light, found);
                 LampScale.CarFadeEnd = Mathf.Max(LampScale.CarFadeEnd, fadeEnd);
@@ -256,7 +257,7 @@ namespace RealLight.Lighting
             bool spot = type == LightType.Spot;
             float facing = ground ? Vector3.Dot(dir, _forward) : 0f;
             Effect effect = _effect;
-            VehicleLightKind kind = VehicleLamps.Classify(color.r, color.g, color.b, spot, effect != null && effect.Blinks, facing, ground);
+            VehicleLightKind kind = VehicleLamps.Classify(color.r, color.g, color.b, spot, effect != null && effect.Siren, facing, ground);
             if (effect != null && !effect.Logged)
             {
                 effect.Logged = true;
@@ -303,6 +304,13 @@ namespace RealLight.Lighting
                     return;
                 }
 
+                case VehicleLightKind.Siren:
+                    // Its range with the others' (the shader takes one reach for all vehicles, its falloff the game's range's).
+                    intensity *= (float)VehicleLamps.SirenScale(LampScale.Car, Singleton<RenderManager>.instance.lightSystem.DayLightIntensity);
+                    range *= CarReach;
+                    spotLeaking += mark;
+                    return;
+
                 default:
                     intensity *= LampScale.Car;
                     range *= CarReach;
@@ -331,7 +339,7 @@ namespace RealLight.Lighting
         {
             int frames = Math.Max(_frames, 1);
             string text = "vehicle lights a frame: " + (_heads / frames) + " head (" + (_highs / frames) + " on high beam), " + (_tails / frames) + " tail, " + Effects.Count + " kinds seen; " +
-                          LitGrid.Count + " cells of road lit";
+                          LitGrid.Count + " cells of road lit" + (VehicleMotion.Wanted ? "; " + VehicleMotion.Count + " moving now, their motion given to FSR" : "");
             _heads = _highs = _tails = _frames = 0;
             return text;
         }
@@ -348,6 +356,7 @@ namespace RealLight.Lighting
             _brake = null;
             _beam = null;
             _clear = null;
+            VehicleBoxes.Forget();
             LitGrid.Clear();
         }
     }
@@ -400,6 +409,52 @@ namespace RealLight.Lighting
         }
     }
 
+    /// <summary>Each kind of vehicle's box for <see cref="VehicleMotion"/>: its meshes' bounds, off the road under it.</summary>
+    internal static class VehicleBoxes
+    {
+        // The road must stay outside the box: from this high over the wheels' foot. The sides a little wide: the body sways.
+        private const float Foot = 0.08f, Margin = 0.1f;
+
+        private static readonly Dictionary<VehicleInfo, Bounds> Boxes = new Dictionary<VehicleInfo, Bounds>();
+
+        public static void Add(VehicleInfo info, Vector3 position, Quaternion rotation, ushort id)
+        {
+            Bounds box;
+            if (!Boxes.TryGetValue(info, out box))
+                Boxes[info] = box = Of(info);
+            VehicleMotion.Add(Time.frameCount, id, position, rotation, box.center, box.extents);
+        }
+
+        private static Bounds Of(VehicleInfo info)
+        {
+            Vector3 size = info.m_generatedInfo != null ? info.m_generatedInfo.m_size : new Vector3(2f, 2f, 5f);
+            var box = new Bounds(new Vector3(0f, size.y * 0.5f, 0f), size);
+            if (info.m_mesh != null)
+                box.Encapsulate(info.m_mesh.bounds);
+            if (info.m_subMeshes != null)
+            {
+                foreach (VehicleInfo.MeshInfo part in info.m_subMeshes)
+                {
+                    var sub = part != null ? part.m_subInfo as VehicleInfoSub : null;
+                    if (sub != null && sub.m_mesh != null)
+                        box.Encapsulate(sub.m_mesh.bounds);
+                }
+            }
+
+            box.Expand(Margin * 2f);
+            // Not a ship's hull or a hanging cabin, which reach well under their own zero.
+            if (box.min.y > -1f)
+                box.min = new Vector3(box.min.x, Foot, box.min.z);
+            return box;
+        }
+
+        public static void Forget()
+        {
+            Boxes.Clear();
+            VehicleMotion.Forget();
+        }
+    }
+
     /// <summary>
     /// Vehicle.RenderInstance (the 16-argument one every vehicle goes through, its lights and its LOD): the
     /// brake state its meshes show eased, what <see cref="VehicleLights.Apply"/> needs noted.
@@ -414,6 +469,8 @@ namespace RealLight.Lighting
         private static void Prefix(VehicleInfo info, Vector3 position, Quaternion rotation, ref Vector4 lightState, Vector3 velocity, InstanceID id, bool underground)
         {
             VehicleLights.Begin(info, position, rotation, ref lightState, velocity, id, underground);
+            if (VehicleMotion.Wanted && !underground && info != null)
+                VehicleBoxes.Add(info, position, rotation, id.Vehicle);
         }
     }
 }

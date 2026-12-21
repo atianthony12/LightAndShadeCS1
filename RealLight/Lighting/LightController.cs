@@ -114,6 +114,7 @@ namespace RealLight.Lighting
         private bool _takeBelow, _wantBelow;
         private Horizon.Look _belowLook = Horizon.Look.Haze;
         private double _edgeFade = 1000.0;
+        private double _horizonSoftness = Settings.Defaults.HorizonSoftness;
         private readonly Horizon.Params _belowParams = new Horizon.Params();
         private double _groundLevel = double.NaN;
 
@@ -268,6 +269,7 @@ namespace RealLight.Lighting
         private double _gradeContrast = 1.0, _gradeGamma = 1.0, _gradeSaturation = 1.0, _gradeWarmth;
         private int _aaMode = Settings.Defaults.AntialiasingMode;
         private double _aaMotion;
+        private double _fsrStrength = Settings.Defaults.FsrStrength, _fsrMotion = Settings.Defaults.FsrMotion, _fsrTrails = Settings.Defaults.FsrTrails;
         private bool _taaFilters = Settings.Defaults.TaaFilters;
 
         // The Quick settings' sun (Settings.SunIntensity): x the drawn sun's light, with ClearSun's share.
@@ -1667,6 +1669,8 @@ namespace RealLight.Lighting
                 p.Ground = Horizon.Ground(_params.GroundAlbedo, sunLight, game.sunDir.y, up);
                 p.AerosolSigma = Air.AerosolSigma(Air.VisibilityInFog(_params.VisibilityKm, fog), 1.0);
                 p.EdgeFade = _edgeFade;
+                p.Softness = _horizonSoftness;
+                p.SeaLevel = _groundLevel;
                 _horizon.SetUniforms(p, opacity);
                 _wantBelow = true;
 
@@ -1681,7 +1685,7 @@ namespace RealLight.Lighting
             }
 
             // The LUT keeps off the faded edge as off the sky it fades into.
-            SkyLut.SetEdgeFade(_wantBelow ? Math.Max(_edgeFade, 1.0) : double.NaN); // at 0 km the 1 m the horizon draws too (0 = no fade)
+            SkyLut.SetEdgeFade(_wantBelow ? Math.Max(_edgeFade, 1.0) : double.NaN, _horizonSoftness, _groundLevel); // at 0 km the 1 m the horizon draws too (0 = no fade)
         }
 
         /// <summary>Real Glass's Water tab holds the map's water (<see cref="MapWater.HeldByRealGlass"/>); logged when it changes.</summary>
@@ -1900,6 +1904,9 @@ namespace RealLight.Lighting
             _aaMode = Settings.AntialiasingMode != null ? Settings.AntialiasingMode.value : Settings.Defaults.AntialiasingMode;
             _taaFilters = Settings.TaaFilters != null ? Settings.TaaFilters.value : Settings.Defaults.TaaFilters;
             _aaMotion = Value(Settings.AntialiasingMotion, Settings.Defaults.AntialiasingMotion);
+            _fsrStrength = Math.Max(0.0, Math.Min(1.0, Value(Settings.FsrStrength, Settings.Defaults.FsrStrength)));
+            _fsrMotion = Math.Max(0.0, Math.Min(1.0, Value(Settings.FsrMotion, Settings.Defaults.FsrMotion)));
+            _fsrTrails = Math.Max(0.0, Math.Min(1.0, Value(Settings.FsrTrails, Settings.Defaults.FsrTrails)));
             _sunIntensity = Math.Max(0.25, Math.Min(2.0, Value(Settings.SunIntensity, Settings.Defaults.SunIntensity)));
             _duskToneRow = Value(Settings.DuskTone, Settings.Defaults.DuskTone);
             _duskTone = BlueHour.DuskTone(_duskToneRow, _blueHour, _blueWeight);
@@ -1961,6 +1968,7 @@ namespace RealLight.Lighting
             _takeBelow = Settings.SkyBelow == null || Settings.SkyBelow.value;
             _belowLook = (Settings.SkyBelowLook != null ? Settings.SkyBelowLook.value : Settings.Defaults.SkyBelowLook) == 1 ? Horizon.Look.Sky : Horizon.Look.Haze;
             _edgeFade = 1000.0 * Value(Settings.EdgeFade, Settings.Defaults.EdgeFade);
+            _horizonSoftness = Value(Settings.HorizonSoftness, Settings.Defaults.HorizonSoftness);
 
             _takeAir = Scope.Air && (Settings.TakeAir == null || Settings.TakeAir.value);
             _airHaze = Value(Settings.AirHaze, Settings.Defaults.AirHaze);
@@ -2274,7 +2282,9 @@ namespace RealLight.Lighting
                         _taa.GiveBackGame();
                         _taa.Sharpen(_sharpen, _sharpenStrength);
                         _taa.Motion(_aaMotion);
-                        _taa.Smaa(_aaMode == Settings.AaSmaaTemporal);
+                        _taa.Smaa(_aaMode == Settings.AaSmaaTemporal || _aaMode == Settings.AaFsr);
+                        _taa.UseFsr(_aaMode == Settings.AaFsr);
+                        _taa.TuneFsr(_fsrStrength, _fsrMotion, _fsrTrails);
                         _taa.Filters(_taaFilters);
                         _taa.Attach(main);
                     }
@@ -3229,7 +3239,7 @@ namespace RealLight.Lighting
 
             return "reflections: " + (_reflection.Attached ? "the real sky's on " + _reflection.Where : "not attached yet") + " -- the real sky x" +
                    _reflectionDay.ToString("F2") + ", gain " + _reflectionGain.R.ToString("F3") + "/" + _reflectionGain.G.ToString("F3") + "/" +
-                   _reflectionGain.B.ToString("F3") + " (" + (_reflectionStrength * 100).ToString("F0") + "%)" + cube;
+                   _reflectionGain.B.ToString("F3") + " (" + (_reflectionStrength * 100).ToString("F0") + "%)" + cube + _reflection.DrawsLine;
         }
 
         private void GiveBackProbe()
@@ -3334,11 +3344,11 @@ namespace RealLight.Lighting
                              (Horizon.GroundTransmittance(p, -Math.Sin(2.0 * rad)) * 100).ToString("F0") + "% at 2 deg down / " +
                              (Horizon.GroundTransmittance(p, -Math.Sin(10.0 * rad)) * 100).ToString("F0") + "% at 10 / " +
                              (Horizon.GroundTransmittance(p, -1.0) * 100).ToString("F0") + "% straight down";
-                below += ", the map's last " + p.EdgeFade.ToString("F0") + " m faded into it, the game's edge fog " + (_edgeFogHeld ? "held off" : "its own");
+                below += ", the map's last " + p.EdgeFade.ToString("F0") + " m faded into it, the horizon's softness " + (p.Softness * 100).ToString("F0") + "%, the game's edge fog " + (_edgeFogHeld ? "held off" : "its own");
             }
 
             string water = _skyLightCube == null ? "water: no sky-light cube shader"
-                         : _skyLightCube.Held ? "water: the real sky's light published for Real Glass's water"
+                         : _skyLightCube.Held ? "water: the real sky's light published for Real Glass's water" + _skyLightCube.DrawsLine
                          : "water: " + (_waterByRealGlass ? "Real Glass holds it, the cube not drawn (night)" : "not Real Glass's (nothing published)");
             return below + " | " + water;
         }

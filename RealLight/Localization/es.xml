@@ -79,9 +79,13 @@
   <String key="AntialiasingMode.Label">Antialiasing</String>
   <String key="AntialiasingMode.SmaaTemporal">SMAA + temporal</String>
   <String key="AntialiasingMode.Temporal">Temporal (más nítido)</String>
+  <String key="AntialiasingMode.Fsr">SMAA + FSR 3.1</String>
   <String key="AntialiasingMode.Game">El del juego</String>
   <String key="AntialiasingMode.Off">Desactivado</String>
   <String key="AntialiasingMotion.Label">Más nítido en movimiento</String>
+  <String key="FsrStrength.Label">Intensidad de FSR</String>
+  <String key="FsrMotion.Label">Nitidez al moverse (FSR)</String>
+  <String key="FsrTrails.Label">Quitar estelas (FSR)</String>
   <String key="Sharpening.Label">Enfocar la imagen</String>
   <String key="SharpeningStrength.Label">Nitidez</String>
 
@@ -267,6 +271,7 @@
   <String key="SkyBelowLook.Haze">Suelo + bruma</String>
   <String key="SkyBelowLook.Sky">Extensión del cielo</String>
   <String key="EdgeFade.Label">Fundido en el borde del mapa</String>
+  <String key="HorizonSoftness.Label">Suavidad del horizonte</String>
 
   <String key="Group.Reflections">Reflejos</String>
 
@@ -445,6 +450,8 @@
   <String key="WeatherProfileOf012.Label">Perfil de VW de 0.1.2 aplicado</String>
   <String key="NaturalOf012.Label">Natural de 0.1.2 aplicado</String>
   <String key="NaturalOf013.Label">Natural de 0.1.3 aplicado</String>
+  <String key="NaturalOf014.Label">Natural de 0.1.4 aplicado</String>
+  <String key="FsrForAll.Label">FSR para todos aplicado</String>
   <String key="LookBase.Label">Destino del restablecimiento: aspecto</String>
   <String key="PerformanceBase.Label">Destino del restablecimiento: nivel de calidad</String>
 

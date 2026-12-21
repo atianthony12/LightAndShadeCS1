@@ -9,12 +9,79 @@ using UnityEngine;
 
 public static class CubeFacesTest
 {
+    // CubeInputs (2026-12-18): with nothing changed a cube is kept; any one input moved, the cube is due.
+    private static void Inputs(StringBuilder output)
+    {
+        var all = new System.Collections.Generic.List<string>(RealLight.Lighting.CubeInputs.Sky);
+        all.AddRange(RealLight.Lighting.CubeInputs.Reflection);
+        output.AppendLine("inputs listed " + string.Join(" ", all.ToArray()) + " " + RealLight.Lighting.CubeInputs.Sun + " " +
+                          string.Join(" ", RealLight.Lighting.CubeInputs.Tables));
+        var was = new System.Collections.Generic.Dictionary<string, Vector4>();
+        foreach (string n in all) was[n] = Shader.GetGlobalVector(n);
+        Vector4 sunWas = Shader.GetGlobalVector(RealLight.Lighting.CubeInputs.Sun);
+
+        var inputs = new RealLight.Lighting.CubeInputs(RealLight.Lighting.CubeInputs.Reflection);
+        var v = new Vector4(0.5f, 0.02f, 1.5f, 0.0005f);
+        foreach (string n in all) Shader.SetGlobalVector(n, v);
+        Sun(40f, 0f);
+        output.AppendLine("inputs never-drawn same " + inputs.Same(100f));
+        inputs.Drawn(100f);
+        output.AppendLine("inputs still same " + inputs.Same(100.25f) + " " + inputs.Same(103.9f));
+        output.AppendLine("inputs heartbeat same " + inputs.Same(104f));
+        foreach (string n in all)
+        {
+            for (int c = 0; c < 4; c++)
+            {
+                Vector4 moved = v;
+                moved[c] = v[c] * 1.01f;
+                Shader.SetGlobalVector(n, moved);
+                bool due = !inputs.Same(100.25f);
+                moved[c] = v[c] * 1.002f;
+                Shader.SetGlobalVector(n, moved);
+                output.AppendLine("inputs moved " + n + "." + "xyzw"[c] + " due " + due + " kept " + inputs.Same(100.25f));
+            }
+            Shader.SetGlobalVector(n, v);
+        }
+        foreach (string n in RealLight.Lighting.CubeInputs.Tables)
+        {
+            Texture t = Shader.GetGlobalTexture(n);
+            Shader.SetGlobalTexture(n, Texture2D.whiteTexture);
+            output.AppendLine("inputs moved " + n + " due " + !inputs.Same(100.25f) + " kept True");
+            Shader.SetGlobalTexture(n, t);
+        }
+        foreach (float height in new[] { 40f, 5f, -4f })
+        {
+            Sun(height, 0f);
+            inputs.Drawn(100f);
+            var line = new StringBuilder("inputs sun " + height.ToString(CultureInfo.InvariantCulture));
+            foreach (float turn in new[] { 0f, 0.08f, 0.3f, 0.4f })
+            {
+                Sun(height + turn, 0f);
+                line.Append(" " + turn.ToString(CultureInfo.InvariantCulture) + " " + inputs.Same(100.25f));
+            }
+            output.AppendLine(line.ToString());
+        }
+        Sun(40f, 0f);
+        inputs.Drawn(100f);
+        inputs.Forget();
+        output.AppendLine("inputs forgotten same " + inputs.Same(100.25f));
+        foreach (string n in all) Shader.SetGlobalVector(n, was[n]);
+        Shader.SetGlobalVector(RealLight.Lighting.CubeInputs.Sun, sunWas);
+    }
+
+    private static void Sun(float height, float cover)
+    {
+        float h = height * Mathf.Deg2Rad;
+        Shader.SetGlobalVector(RealLight.Lighting.CubeInputs.Sun, new Vector4(Mathf.Cos(h), Mathf.Sin(h), 0f, cover));
+    }
+
     public static void Run()
     {
         string dir = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
         var output = new StringBuilder();
         try
         {
+            Inputs(output);
             Shader.SetGlobalVector("_RLReflSky", new Vector4(0.6f, 0.8f, 1.1f, 0.0f));
             Shader.SetGlobalVector("_RLReflCity", new Vector4(0.3f, 0.25f, 0.2f, 0f));
             Shader.SetGlobalVector("_RLReflGain", new Vector4(1.2f, 1.1f, 1.0f, 0f));

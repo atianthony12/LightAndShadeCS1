@@ -263,7 +263,7 @@ namespace RealLight.Performance
                 }
 
                 _patched = applied > 0;
-                Log.Msg("Harmony patches applied (" + HarmonyId + ", " + applied + " of 9)");
+                Log.Msg("Harmony patches applied (" + HarmonyId + ", " + applied + " of 10)");
                 LogSharedMethods();
             }
             catch (Exception e)
@@ -447,6 +447,13 @@ namespace RealLight.Performance
             }
         }
 
+        /// <summary>IMT's decals (<see cref="ImtDecalPatch"/>), once it is found: it may load after this mod.</summary>
+        public static void HookImt(System.Reflection.Assembly imt)
+        {
+            if (_patched)
+                ImtDecalPatch.Hook(new Harmony(HarmonyId), imt);
+        }
+
         public static void Unpatch()
         {
             if (!_patched)
@@ -463,6 +470,7 @@ namespace RealLight.Performance
             }
 
             _patched = false;
+            ImtFar.Forget();
         }
     }
 }

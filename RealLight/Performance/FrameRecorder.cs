@@ -83,8 +83,8 @@ namespace RealLight.Performance
         private void Start()
         {
             gameObject.AddComponent<EarlyMarker>();
-            Camera.onPreCull += OnPreCull;
-            Camera.onPostRender += OnPostRender;
+            Camera.onPreCull += CameraPreCull;
+            Camera.onPostRender += CameraPostRender;
             StartCoroutine(EndOfFrameLoop());
             Log.Msg("recorder: started (" + (RenderProbe.Replaced > 0 ? "render loop probed, " + RenderProbe.Replaced + " calls" : "NO render loop probe") +
                     ", clock " + Stopwatch.Frequency + " ticks/s, high resolution " + Stopwatch.IsHighResolution + ")");
@@ -92,14 +92,16 @@ namespace RealLight.Performance
 
         private void OnDestroy()
         {
-            Camera.onPreCull -= OnPreCull;
-            Camera.onPostRender -= OnPostRender;
+            Camera.onPreCull -= CameraPreCull;
+            Camera.onPostRender -= CameraPostRender;
             Latest = null;
             if (Instance == this)
                 Instance = null;
         }
 
-        private void OnPreCull(Camera camera)
+        // Not named OnPreCull / OnPostRender: Unity reads those names as its own messages, which take no
+        // argument, and logs "Script error ... The message will be ignored" for each (2026-12-21).
+        private void CameraPreCull(Camera camera)
         {
             long now = Stopwatch.GetTimestamp();
             if (_firstPreCull == 0)
@@ -107,7 +109,7 @@ namespace RealLight.Performance
             Slot(camera).Start = now;
         }
 
-        private void OnPostRender(Camera camera)
+        private void CameraPostRender(Camera camera)
         {
             long now = Stopwatch.GetTimestamp();
             CameraSlot slot = Slot(camera);

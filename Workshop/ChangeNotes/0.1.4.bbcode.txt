@@ -1,0 +1,12 @@
+[h1]Version 0.1.4 (alpha)[/h1]
+[list]
+[*][b]New default anti-aliasing, SMAA + FSR 3.1 (Windows, DirectX 11):[/b] AMD's FSR 3.1 in place of the temporal step, at your full resolution. Edges and thin wires are smoother, still and while the camera moves, and moving vehicles leave shorter trails. It takes more of the graphics card's time and memory (about 600 MB more at 4K): "SMAA + Temporal", the default before, is one click away in Quick settings. Everyone is switched to it once with this update, whatever look, profile or anti-aliasing you had; you can pick another one afterwards. On a Mac, on Linux and without DirectX 11, SMAA + Temporal is used in its place. Three sliders appear under it: FSR strength, FSR clarity in motion and FSR trail removal.
+[*][b]Anti-aliasing and sharpening are your own settings:[/b] like the Quality tier, picking a look or a profile no longer changes them, saving a profile no longer stores them, and changing them no longer turns the look into Custom.
+[*][b]A softer horizon:[/b] by day the sea fades into the sky toward the horizon instead of ending in a sharp line. The city, the mountains and the rest of the land keep their colors. "Horizon softness" starts at 10% in both looks. Set it to 0% on the Atmosphere tab to restore the previous horizon.
+[*][b]Cinematic:[/b] darker city nights (the glow over the city is down to a fifth and rises over the densest blocks only) and brighter, livelier stars. If you were on Cinematic and had changed nothing, you get the new night automatically.
+[*][b]Police, ambulance and fire engine lights:[/b] the red half of the flashing lights is back, and they are no longer too bright by day.
+[*][b]The light at the mouse:[/b] at night it no longer throws long, strange shadows around it.
+[*][b]Intersection Marking Tool:[/b] fillers and crosswalks no longer blink when seen from far away.
+[*][b]Light and Shade switched off:[/b] its narrower field of view no longer comes back, for example after ESC.
+[*][b]Mac:[/b] fewer stalls from the sky's reflections, most of all with the game paused. Found and first built by [url=https://github.com/thedevdavid]thedevdavid[/url] on GitHub, thank you!
+[/list]

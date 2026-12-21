@@ -130,6 +130,12 @@ namespace RealLight.Performance
             Nodes.Count = Segments.Count = 0;
         }
 
+        /// <summary>The Harmony patches were taken off: IMT is looked for (and hooked) again at the next city.</summary>
+        public static void Forget()
+        {
+            _lookedUp = false;
+        }
+
         // ---------------------------------------------------------------- the patches' targets
 
         public static MethodInfo SegmentTarget()
@@ -375,6 +381,8 @@ namespace RealLight.Performance
                 Log.Msg("imt far: Intersection Marking Tool is not loaded; nothing to draw");
                 return;
             }
+
+            PerfPatcher.HookImt(imt);
 
             try
             {

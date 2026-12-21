@@ -76,11 +76,11 @@ $builtDll = Join-Path $root "RealLight\bin\Debug\LightAndShade.dll"
 $deployedDll = Join-Path $deployed "LightAndShade.dll"
 
 # Offline tests (no Unity editor).
-$offlineTests = @("light", "settings", "localization", "capture", "game-light", "stars", "performance-probe", "performance-verdict", "sister-profiles", "profiles")
+$offlineTests = @("light", "settings", "localization", "capture", "game-light", "stars", "performance-probe", "performance-verdict", "sister-profiles", "profiles", "fov-guard")
 # Every test that draws in the Unity 5.6 editor: run on Direct3D 11, then on OpenGL Core.
 $unityTests = @("dr-camera", "depth-binds", "motion-vectors",
     "tone-shader", "glare-shader", "sun-glare", "lens", "picture-shader", "lut-shader", "horizon-shader", "sky-shader", "cubemap-sky", "stars-shader",
-    "reflection-shader", "cube-faces", "surface-shader", "material-shader", "ground-glint", "relief", "taa-shader", "taa-jitter-timing", "depth-unjitter", "cascade-edges",
+    "reflection-shader", "cube-faces", "surface-shader", "material-shader", "ground-glint", "relief", "taa-shader", "taa-jitter-timing", "depth-unjitter", "imt-fillers", "cascade-edges",
     "prop-instance-shader", "performance-instancing", "atmosphere",
     "light-passes", "shade-probe", "shade-pixel", "shade-halo", "bounce", "shine", "city-height", "contact-shadows", "lamp-bench")
 $apis = @("D3D11", "GLCore")
@@ -88,6 +88,7 @@ $apis = @("D3D11", "GLCore")
 # (build-bundle.ps1's table), and whether the release needs it (the Performance tab's Mac and Linux bundles are the
 # author's keep-or-drop call: checked when present, a note when not).
 $bundles = @(
+    @{ File = "reallight-fsr-win";           Stamp = "fsr-win";    Builder = "FsrBundleBuilder.cs";         Folder = "Fsr";         Platforms = "4";     Needed = $true },
     @{ File = "reallight-win";               Stamp = "win";        Builder = "BundleBuilder.cs";            Folder = "RealLight";   Platforms = "4,15";  Needed = $true },
     @{ File = "reallight-linux";             Stamp = "linux";      Builder = "BundleBuilder.cs";            Folder = "RealLight";   Platforms = "15";    Needed = $true },
     @{ File = "reallight-mac";               Stamp = "mac";        Builder = "BundleBuilder.cs";            Folder = "RealLight";   Platforms = "14,15"; Needed = $true },
@@ -320,8 +321,8 @@ else {
     $hits = @(git -C $root grep -w -i -l -E ($words -join "|") -- .)
     if ($hits.Count -gt 0) { Stop-Release "the author's name is in: $($hits -join ', ')" } else { Ok "in no tracked file (README.md and LICENSE name '$shownName')" }
 }
-$private = @(git -C $root ls-files CLAUDE.md docs | Where-Object { $_ -ne "docs/RELEASE-CHECKLIST.md" })
-if ($private.Count -gt 0) { Stop-Release "tracked though local-only: $($private -join ', ')" } else { Ok "CLAUDE.md and docs\ not tracked" }
+$private = @(git -C $root ls-files AGENTS.md CLAUDE.md docs | Where-Object { $_ -ne "docs/RELEASE-CHECKLIST.md" })
+if ($private.Count -gt 0) { Stop-Release "tracked though local-only: $($private -join ', ')" } else { Ok "local working notes excluded" }
 
 # Day to day only the Windows bundles are built: the Mac and Linux ones go stale, and an old Mac bundle would pass
 # every check below (test-metal included) while shipping old shaders. By hash, not by date (a checkout's dates
@@ -329,20 +330,21 @@ if ($private.Count -gt 0) { Stop-Release "tracked though local-only: $($private 
 Step "Every bundle was built from these shader sources (.\build-bundle.ps1 and .\build-performance-bundle.ps1 -All)"
 $mainHash = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "bundle-sources.ps1")
 $perfHash = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "bundle-sources.ps1") -Performance
+$fsrHash = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "bundle-sources.ps1") -Fsr
 $stampFile = Join-Path $root "RealLight\Resources\bundles-built-from.txt"
 $stamps = @{}
 if (Test-Path $stampFile) { foreach ($line in Get-Content $stampFile) { if ($line -match '^(\S+)\s+(\S+)') { $stamps[$Matches[1]] = $Matches[2] } } }
 $present = @()
 foreach ($b in $bundles) {
     $path = Join-Path $root "RealLight\Resources\$($b.File).bundle"
-    $want = if ($b.Folder -eq "Performance") { $perfHash } else { $mainHash }
+    $want = if ($b.Folder -eq "Performance") { $perfHash } elseif ($b.Folder -eq "Fsr") { $fsrHash } else { $mainHash }
     if (-not (Test-Path $path)) {
         if ($b.Needed) { Stop-Release "$($b.File).bundle is missing" } else { Note "$($b.File).bundle is not there: the Performance tab stands down on that platform (the author's keep-or-drop call)" }
         continue
     }
     $present += $b
-    if ($stamps[$b.Stamp] -ne $want) {
-        $how = if ($b.Folder -eq "Performance") { ".\build-performance-bundle.ps1 -All" } else { ".\build-bundle.ps1" }
+    if ($want -notmatch '^[0-9a-f]{64}$' -or $stamps[$b.Stamp] -ne $want) {
+        $how = if ($b.Folder -eq "Performance") { ".\build-performance-bundle.ps1 -All" } elseif ($b.Folder -eq "Fsr") { ".\build-fsr-bundle.ps1" } else { ".\build-bundle.ps1" }
         Stop-Release "$($b.File).bundle was built from older sources (or never recorded): run $how, commit, run again"
     } else { Ok "$($b.File).bundle from sources $($want.Substring(0, 12))" }
 }
@@ -441,7 +443,7 @@ else {
 
 # The csproj embeds a bundle only if its file exists, so a missing file gives a clean build and a stand-down on
 # that platform. Read the DLL, from its bytes (Windows' application control can block a fresh DLL loaded by path).
-Step "The deployed DLL embeds every resource, each at its size on disk"
+Step "The deployed DLL embeds every resource, byte for byte"
 $asm = [System.Reflection.Assembly]::ReflectionOnlyLoad([System.IO.File]::ReadAllBytes($deployedDll))
 $resourceNames = @($asm.GetManifestResourceNames())
 $embedded = @()
@@ -459,9 +461,9 @@ $embedded += ,@("ModsLibCS1.icons.txt", (Join-Path $root "RealLight\Resources\Pa
 $badRes = @()
 foreach ($e in $embedded) {
     if ($resourceNames -notcontains $e[0]) { $badRes += "$($e[0]) not embedded"; continue }
-    $stream = $asm.GetManifestResourceStream($e[0]); $length = $stream.Length; $stream.Close()
-    $onDisk = (Get-Item $e[1]).Length
-    if ($length -ne $onDisk) { $badRes += "$($e[0]) $length bytes in the DLL, $onDisk on disk" }
+    $stream = $asm.GetManifestResourceStream($e[0])
+    try { $inside = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash } finally { $stream.Close() }
+    if ($inside -ne (Get-FileHash -LiteralPath $e[1] -Algorithm SHA256).Hash) { $badRes += "$($e[0]) differs from disk" }
 }
 foreach ($b in $present) { if ($resourceNames -notcontains "RealLight.Resources.$($b.File).bundle") { $badRes += "$($b.File).bundle not embedded" } }
 # Guard against a regex that reads nothing from the csproj: icon, the Real Glass profile (Volumetric Weather's is made from
@@ -562,11 +564,12 @@ foreach ($perf in $(if ($skipCompilers) { @() } else { @($false, $true) })) {
     else { Ok ("$name : " + ((@($out | Where-Object { $_ -match 'Metal programs of' }) | Select-Object -First 1) -join "")) }
 }
 
-Step "AMD's compiler on both win bundles (every Direct3D 11 program and compute, RDNA4..Vega, no spills; about an hour)"
+Step "AMD's compiler on the three win bundles (every Direct3D 11 program and compute, RDNA4..Vega, no spills; about an hour)"
 if ($skipCompilers) { Ok "SKIPPED (-CompilersPassedAt $CompilersPassedAt): the bundles are the bytes that passed there" }
-foreach ($perf in $(if ($skipCompilers) { @() } else { @($false, $true) })) {
-    $name = if ($perf) { "reallight-performance-win" } else { "reallight-win" }
-    $out = Run (Join-Path $PSScriptRoot "test-amd.ps1") $(if ($perf) { @("-Performance") } else { @() })
+# FSR 3.1's own bundle too (2026-12-20): its compute passes are the default anti-aliasing on every Direct3D 11 card.
+foreach ($which in $(if ($skipCompilers) { @() } else { @("", "-Performance", "-Fsr") })) {
+    $name = if ($which -eq "-Fsr") { "reallight-fsr-win" } elseif ($which) { "reallight-performance-win" } else { "reallight-win" }
+    $out = Run (Join-Path $PSScriptRoot "test-amd.ps1") $(if ($which) { @($which) } else { @() })
     if (-not (Passed $out)) { $out | Where-Object { $_ -match '^FAIL' } | Select-Object -First 8 | ForEach-Object { Write-Host "   $_" }; Stop-Release "test-amd on $name failed ($(Last $out))" }
     else { Ok ("$name : " + ((@($out | Where-Object { $_ -match 'compiled program builds' }) | Select-Object -First 1) -join "")) }
 }

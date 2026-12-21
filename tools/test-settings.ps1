@@ -252,6 +252,9 @@ $presetsSource = Get-Content (Join-Path $root "UI\Presets.cs") -Raw
 $scopeType = $asm.GetType('RealLight.Scope', $true)
 $tierRows = @([regex]::Matches($presetsSource, '(?:Switch\(Settings\.|Int = Settings\.)(\w+)') | ForEach-Object { $_.Groups[1].Value })
 $hiddenRows = @([regex]::Matches(([regex]::Match($looks, 'IEnumerable<FloatSetting> HiddenRows[\s\S]*?\n        \}').Value), 'yield return Settings\.(\w+);') | ForEach-Object { $_.Groups[1].Value })
+# The anti-aliasing rows (MyPresets.IsAntialiasing, 2026-12-21): no look's, read from the source as the rule above.
+$myPresetsSource = Get-Content (Join-Path $root "UI\MyPresets.cs") -Raw
+$aaRows = @([regex]::Matches(([regex]::Match($myPresetsSource, 'bool IsAntialiasing\(Row row\)[\s\S]*?\n        \}').Value), 'Settings\.(\w+)') | ForEach-Object { $_.Groups[1].Value })
 $ranges = @{}
 $lookRows = @(); $tierShown = @(); $blockNames = @{}
 foreach ($b in $blocks) {
@@ -272,7 +275,7 @@ foreach ($b in $blocks) {
     if ($blockNames.ContainsKey($n)) { continue }
     $blockNames[$n] = 1
     # 'Presets' = the Quick settings tab's rows (2026-12-09: the profiles hold them; its Profile bar has no setting, Performance is the tier).
-    $covered = (@('Light', 'Sky', 'Picture', 'Presets') -contains $panel) -and -not $held -and -not $master -and $n -ne 'Look' -and $n -ne 'Performance'
+    $covered = (@('Light', 'Sky', 'Picture', 'Presets') -contains $panel) -and -not $held -and -not $master -and $n -ne 'Look' -and $n -ne 'Performance' -and -not ($aaRows -contains $n)
     $hidden = ($panel -eq '') -and ($hiddenRows -contains $n) -and ($b -notmatch 'Options = OptionsPage\.') -and -not $held
     if ($tierRows -contains $n) { if ($covered) { $tierShown += $n }; continue }
     if ($covered -or $hidden) { $lookRows += $n }
@@ -285,9 +288,14 @@ Check "Specular BRDF's rows are the look's (the author's example, 0.1.2): Materi
 Check "the master switch, the Camera / Performance / Unlock tabs and held rows are no look's" `
     ((@('LightEnabled', 'CamDof', 'RealisticCamera', 'ZoomPopup', 'GpuTrees', 'StutterProbe', 'RenderItLight', 'ShadowStrength', 'Contrast') | Where-Object { $lookRows -contains $_ }) -join ' ') ""
 Check "a look owns over 100 rows (24 before 0.1.2)" ($lookRows.Count -gt 100) $true
-Check "the Quick settings' rows are the looks' (the profiles hold them, 2026-12-09)" `
-    ((@('SunIntensity', 'PictureGamma', 'PictureContrast', 'PictureSaturation', 'PictureWarmth', 'AntialiasingMode', 'AntialiasingMotion', 'Sharpening', 'SharpeningStrength') |
-        ForEach-Object { if ($lookRows -contains $_) { 'look' } else { 'none' } }) -join ' ') "look look look look look look look look look"
+Check "the Quick settings' picture rows are the looks' (the profiles hold them, 2026-12-09)" `
+    ((@('SunIntensity', 'PictureGamma', 'PictureContrast', 'PictureSaturation', 'PictureWarmth') |
+        ForEach-Object { if ($lookRows -contains $_) { 'look' } else { 'none' } }) -join ' ') "look look look look look"
+Check "the anti-aliasing, its sliders and the sharpening are no look's or profile's (2026-12-21: decoupled from the profiles)" `
+    ((@('AntialiasingMode', 'AntialiasingMotion', 'FsrStrength', 'FsrMotion', 'FsrTrails', 'Sharpening', 'SharpeningStrength') |
+        ForEach-Object { if ($lookRows -contains $_) { 'look' } else { 'none' } }) -join ' ') "none none none none none none none"
+Check "every file from before 0.1.4 moves to SMAA + FSR 3.1 once (FsrForAll), whatever its look" `
+    ([regex]::IsMatch([IO.File]::ReadAllText((Join-Path $root "SettingsXml.cs")), 'Remove\("FsrForAll"\)[\s\S]*AntialiasingMode\.value = Settings\.AaFsr[\s\S]*FsrForAll\.value = true')) $true
 
 # ---- the quality tiers (UI\Presets.cs) -----------------------------------------------------------
 # Four tiers since 2026-12-09 (Low 0, Medium 4, High 2, Ultra 5; 1 the retired Medium, never reused), the table read from the
@@ -418,9 +426,9 @@ Check "the sun shafts: one row on the Sky page, a look's row, default 50%, Natur
 # Cinematic on Natural's base (0.1.3, the author 2026-12-12: "Cinematic and Natural should both have the same bases -- where they
 # differ is Cinematic has that purple-ish haze and tone, the city glow dome, etc. like GTA 6"): its own rows are its style
 # alone, each off Natural's (a row at Natural's value would be a copy that a later Natural change leaves behind).
-$style = @('AirHaze', 'AirStart', 'BlueHour', 'DuskLight', 'LightStyle', 'NightColour', 'SkyStyle')
+$style = @('AirHaze', 'AirStart', 'BlueHour', 'CityDomeBrightness', 'CityDomeSpread', 'DuskLight', 'LightStyle', 'NightColour', 'SkyStyle', 'StarBrightness', 'StarTwinkle')
 $same = @($cineRows.Keys | Where-Object { [math]::Abs([double][single](Default $_) - $cineRows[$_]) -lt 1e-6 })
-Check "Cinematic's own rows are its style alone (the haze, the sunset, the night's violet, the blue hour, its sky, its lights), none at Natural's" `
+Check "Cinematic's own rows are its style alone (the haze, the sunset, the night's violet, the blue hour, its sky, its dome and stars, its lights), none at Natural's" `
     ("" + ((@($cineRows.Keys | Sort-Object)) -join ' ') + " | " + ($same -join ' ')) ("" + ($style -join ' ') + " | ")
 Check "Cinematic's dusk light 72% (its 0.1.2 fit, 30% x the old shade fill 240%, on Natural's shade)" ("" + $cineRows['DuskLight']) "0.72"
 # Cinematic's way with lights (2026-11-19): the look's alone, a row with no UI as NightSky, 0 by default, Cinematic's 1.
@@ -616,6 +624,7 @@ else {
         if ([math]::Abs($v012 - $now) -gt 1e-6) { $changed012 += ("{0}={1}" -f $f.Name, $v012) }
     }
     $c012Block = [regex]::Match($lpSource, '> Cinematic012\s*\{[\s\S]*?\n        \}').Value
+    $c012Block += [regex]::Match($lpSource, '> Cinematic013\s*\{[\s\S]*?\n        \}').Value # Cinematic012 hands these on
     $listed012 = @([regex]::Matches($c012Block, 'Was\(Settings\.(\w+), (-?[0-9.]+)f\)') | ForEach-Object { "{0}={1}" -f $_.Groups[1].Value, [double]$_.Groups[2].Value } | Sort-Object)
     Check "0.1.2's Cinematic table = the look rows whose Cinematic value changed since 0.1.2, at 0.1.2's values" ($listed012 -join " ") ((@($changed012 | Sort-Object)) -join " ")
 
@@ -639,6 +648,39 @@ else {
     $choiceBlock = [regex]::Match($lpSource, '> Choices012\s*\{[\s\S]*?\n        \}').Value
     $listedInt = @([regex]::Matches($choiceBlock, 'KeyValuePair<IntSetting, int>\(Settings\.(\w+), Settings\.(\w+)\)') | ForEach-Object { "{0}={1}" -f $_.Groups[1].Value, $nowSym[$_.Groups[2].Value] } | Sort-Object)
     Check "0.1.2's choices = the looks' int rows whose default changed since 0.1.2, at 0.1.2's values" ($listedInt -join " ") ((@($changedInt | Sort-Object)) -join " ")
+}
+# 0.1.4's move (LookPresets.MoveTo014, 2026-12-20): a look row's default or Cinematic value changed since 0.1.3 (c3f57b8) must be in
+# Choices013, else an untouched 0.1.3 player is not moved and reads Custom.
+$lp013 = git -C (Join-Path $PSScriptRoot "..") show "c3f57b8:RealLight/UI/LookPresets.cs" 2>$null
+$set013 = git -C (Join-Path $PSScriptRoot "..") show "c3f57b8:RealLight/Settings.cs" 2>$null
+if ($LASTEXITCODE -ne 0 -or -not $lp013 -or -not $set013) { Write-Host "skip  0.1.3's looks: 0.1.3's source (c3f57b8) not in this clone" }
+else {
+    function Consts([string]$source) {
+        $h = @{}
+        foreach ($m in [regex]::Matches($source, 'public const (?:float|int|bool) (\w+) = ([^;]+);')) { $h[$m.Groups[1].Value] = $m.Groups[2].Value.Trim() }
+        return $h
+    }
+    $was013 = Consts ($set013 -join "`n")
+    $is014 = Consts ([IO.File]::ReadAllText((Join-Path $root "Settings.cs")))
+    $moved013 = @($lookRows | Where-Object { $was013.ContainsKey($_) -and $was013[$_] -ne $is014[$_] } | Sort-Object -Unique | ForEach-Object { "$_=$($was013[$_])" })
+    $c013Block = [regex]::Match($lpSource, '> Choices013\s*\{[\s\S]*?\n        \}').Value
+    $listed013 = @([regex]::Matches($c013Block, 'KeyValuePair<IntSetting, int>\(Settings\.(\w+), Settings\.(\w+)\)') | ForEach-Object { "{0}={1}" -f $_.Groups[1].Value, $_.Groups[2].Value } | Sort-Object)
+    Check "0.1.3's choices = the look rows whose default changed since 0.1.3, at 0.1.3's values" ($listed013 -join " ") ($moved013 -join " ")
+    # Cinematic013 = the look rows whose Cinematic value changed since 0.1.3 (both looks' rows; Natural's floats are 0.1.3's, checked above).
+    $cine013 = @{}
+    foreach ($m in [regex]::Matches(($lp013 -join "`n"), 'public const float (\w+) = (-?[\d.]+)f;')) { $cine013[$m.Groups[1].Value] = [double]$m.Groups[2].Value }
+    $rows013 = @{}
+    foreach ($m in [regex]::Matches(($lp013 -join "`n"), 'yield return Cinematic\(Settings\.(\w+),\s*Cine\.(\w+)\);')) { $rows013[$m.Groups[1].Value] = $cine013[$m.Groups[2].Value] }
+    $movedCine = @()
+    foreach ($f in $defaults.GetFields()) {
+        if ($f.FieldType -ne [float] -or -not ($lookRows -contains $f.Name) -or -not $was013.ContainsKey($f.Name)) { continue }
+        $was = if ($rows013.ContainsKey($f.Name)) { $rows013[$f.Name] } else { [double]($was013[$f.Name] -replace 'f$', '') }
+        $now = if ($cineRows.ContainsKey($f.Name)) { $cineRows[$f.Name] } else { [double][single]$f.GetValue($null) }
+        if ([math]::Abs($was - $now) -gt 1e-6) { $movedCine += ("{0}={1}" -f $f.Name, $was) }
+    }
+    $c13Block = [regex]::Match($lpSource, '> Cinematic013\s*\{[\s\S]*?\n        \}').Value
+    $listedCine = @([regex]::Matches($c13Block, 'Was\(Settings\.(\w+), (-?[0-9.]+)f\)') | ForEach-Object { "{0}={1}" -f $_.Groups[1].Value, [double]$_.Groups[2].Value } | Sort-Object)
+    Check "0.1.3's Cinematic table = the look rows whose Cinematic value changed since 0.1.3, at 0.1.3's values ($($rows013.Count) own rows then)" ($listedCine -join " ") ((@($movedCine | Sort-Object)) -join " ")
 }
 Check "SettingsXml moves an untouched 0.1.2 Cinematic with the same flag as Natural's (NaturalOf013)" `
     ([regex]::IsMatch($sxSource, 'Remove\("NaturalOf013"\)[\s\S]*MoveToNatural013\(\)[\s\S]*MoveToCinematic013\(\)[\s\S]*NaturalOf013\.value = true')) $true

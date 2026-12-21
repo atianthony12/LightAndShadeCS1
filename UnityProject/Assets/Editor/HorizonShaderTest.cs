@@ -47,6 +47,8 @@ public static class HorizonShaderTest
 
             var directions = new List<Vector3>();
             Vector3 eye = Vector3.zero;
+            float from = 6000f;
+            float level = 0f;
             foreach (string raw in File.ReadAllLines(Path.Combine(dir, "horizon-test-input.txt")))
             {
                 string[] p = raw.Split(' ');
@@ -56,6 +58,10 @@ public static class HorizonShaderTest
                     Shader.SetGlobalVector(p[0], new Vector4(F(p[1]), F(p[2]), F(p[3]), F(p[4])));
                 else if (p[0] == "eye")
                     eye = new Vector3(F(p[1]), F(p[2]), F(p[3]));
+                else if (p[0] == "from")
+                    from = F(p[1]);
+                else if (p[0] == "level")
+                    level = F(p[1]);
                 else if (p[0] == "dir")
                     directions.Add(new Vector3(F(p[1]), F(p[2]), F(p[3])));
             }
@@ -80,12 +86,11 @@ public static class HorizonShaderTest
             cameraObject.transform.position = eye;
             cameraObject.AddComponent<Fog>().Material = new Material(Shader.Find("Hidden/RealLightTest/Fog"));
 
-            // The map: a plane at the ground's level from x = 6000 to the map's edge (8640).
-            float level = eye.y - material.GetVector("_RLHorizonGeom").x;
+            // The map: a plane at the ground's level from x = 6000 (or the input's) to the map's edge (8640).
             GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
             ground.GetComponent<Renderer>().sharedMaterial = new Material(Shader.Find("Legacy Shaders/Diffuse")) { color = new Color(0.1f, 0.3f, 0.35f) };
-            ground.transform.localScale = new Vector3(264f, 1f, 200f);
-            ground.transform.position = new Vector3(7320f, level, 0f);
+            ground.transform.localScale = new Vector3((8640f - from) * 0.1f, 1f, 200f);
+            ground.transform.position = new Vector3((8640f + from) * 0.5f, level, 0f);
 
             // A box standing on it, 1.7 km in from the edge (past the fade).
             GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -115,6 +120,12 @@ public static class HorizonShaderTest
                 camera.RemoveCommandBuffer(CameraEvent.AfterImageEffectsOpaque, buffer);
                 output.AppendLine("dir " + S(d.x) + " " + S(d.y) + " " + S(d.z) + " plain " + S(plain) + " got " + S(got));
             }
+
+            if (material.GetVector("_RLHorizonLook").z > 0f)
+            {
+                camera.AddCommandBuffer(CameraEvent.AfterImageEffectsOpaque, buffer);
+                CheckMotion(camera, target, material, eye, level, output);
+            }
         }
         catch (Exception e)
         {
@@ -124,14 +135,60 @@ public static class HorizonShaderTest
         File.WriteAllText(Path.Combine(dir, "horizon-test-output.txt"), output.ToString());
     }
 
+    // Look at the same patch 8 km away while descending and climbing. With the height from
+    // Refresh still on the material, each render must match a stationary camera at the new height.
+    private static void CheckMotion(Camera camera, RenderTexture target, Material material, Vector3 eye, float level, StringBuilder output)
+    {
+        Vector4 geom = material.GetVector("_RLHorizonGeom");
+        float sea = material.GetVector("_RLHorizonLook").w;
+        Vector3 patch = new Vector3(eye.x + 8000f, level, eye.z);
+        var small = new RenderTexture(17, 17, 24, target.format, RenderTextureReadWrite.Linear);
+        var large = new RenderTexture(65, 65, 24, target.format, RenderTextureReadWrite.Linear);
+        RenderTexture swap = null;
+        Camera.CameraCallback pre = c => { if (c == camera && swap != null) c.targetTexture = swap; };
+        Camera.CameraCallback post = c => { if (c == camera && swap != null) c.targetTexture = target; };
+        Camera.onPreCull += pre;
+        Camera.onPostRender += post;
+        try
+        {
+            foreach (float move in new[] { -60f, 60f, 0f })
+            {
+                camera.transform.position = eye + Vector3.up * move;
+                camera.transform.LookAt(patch);
+                Vector4 current = geom;
+                current.x = camera.transform.position.y - sea;
+                material.SetVector("_RLHorizonGeom", current);
+                swap = null;
+                Color still = Grab(camera, target);
+                material.SetVector("_RLHorizonGeom", geom);
+                foreach (RenderTexture rt in new[] { target, small, small, large, small })
+                {
+                    swap = rt == target ? null : rt;
+                    Color moving = Grab(camera, rt);
+                    if (camera.targetTexture != target) throw new InvalidOperationException("Camera target not restored");
+                    output.AppendLine("move " + S(move) + " " + rt.width + " " + S(still) + " " + S(moving));
+                }
+            }
+        }
+        finally
+        {
+            Camera.onPreCull -= pre;
+            Camera.onPostRender -= post;
+            small.Release();
+            large.Release();
+        }
+    }
+
     private static Color Grab(Camera camera, RenderTexture target)
     {
         camera.Render();
         RenderTexture.active = target;
-        var texture = new Texture2D(Size, Size, TextureFormat.RGBAFloat, false, true);
-        texture.ReadPixels(new Rect(0, 0, Size, Size), 0, 0);
+        var texture = new Texture2D(1, 1, TextureFormat.RGBAFloat, false, true);
+        texture.ReadPixels(new Rect(target.width / 2, target.height / 2, 1, 1), 0, 0);
         RenderTexture.active = null;
-        return texture.GetPixel(Size / 2, Size / 2);
+        Color colour = texture.GetPixel(0, 0);
+        UnityEngine.Object.DestroyImmediate(texture);
+        return colour;
     }
 
     private static float F(string s)

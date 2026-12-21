@@ -82,6 +82,69 @@ namespace RealLight.Lighting
             return SmoothStep(-Math.Max(1.0, width), 0.0, outside);
         }
 
+        /// <summary>
+        /// The softer horizon (the row "Horizon softness", 2026-12-20, the author with a Cities: Skylines 2 sea: "the
+        /// horizon is like a linear gradient, can we try to make ours the same?"). Measured in that picture, in linear
+        /// light, the sky's share of the sea goes as 1 - exp(-k / a), a the angle under the horizon line, k 2.4% of
+        /// the picture's height (within 10% from 0.5% to 14% under it): Koschmieder's law for a level sea, whose
+        /// distance goes as 1 / a. Ours stands from the line the map's edge makes, not the true horizon's: with r the
+        /// share of the way to the edge, r / (1 - r) is that 1 / a, all of the sky at the edge whatever the view. By r^4 /
+        /// (1 - r), so the city keeps its colours (the author's haze is 0%): the tonemapper lifts a little of the sky's light far
+        /// over a dark wall (r^3 x 2.5, as first built, took one 3 km away from code 40 to 89; this to 42, from 300 m up, the
+        /// edge 10 km away). As shown, the sea is half the sky's at 3.5% of the picture's height under the line from 600 m
+        /// up, as in that picture, and at 2% from 300 m. Less of it near (<see cref="SoftNear"/>: a camera close to the edge, a player building there)
+        /// and looking down (<see cref="SoftSteep"/>: the line is far above); the last <see cref="SoftCut"/> taken
+        /// off, so what is near is left to the bit.
+        /// </summary>
+        public const double SoftStrength = 1.0;
+
+        /// <summary>Metres: nearer than this the softness goes with the fourth power of the distance.</summary>
+        public const double SoftNear = 3000.0;
+
+        /// <summary>The sine looked down at which the softness is halved (5.7 degrees).</summary>
+        public const double SoftSteep = 0.1;
+
+        public const double SoftCut = 0.005;
+
+        /// <summary>
+        /// Under the sea's level the point is taken on that level (the depth has the seabed), up to this share of the bed's way
+        /// to the edge; from there it goes over to the bed itself, all sky at its edge, where what is drawn ends.
+        /// </summary>
+        public const double SoftBed = 0.85;
+
+        /// <summary>
+        /// Metres above the sea's level: all of the softness up to the first, none from the second (2026-12-20, the author on
+        /// the first version, which took all that was far: "pretty cool on the horizon itself, but it's heavily affecting
+        /// mountains and areas that are far", a fog the Natural look does not have). A beach goes over from one to the other.
+        /// </summary>
+        public const double SoftLow = 2.0;
+        public const double SoftHigh = 15.0;
+
+        /// <summary>
+        /// How far a point is hazed into the sky below the horizon, 0..1 (HorizonSoft.cginc does the same): the camera at
+        /// (eyeX, eyeZ), height above the sea, the point (x, y, z) from it, metres.
+        /// </summary>
+        public static double SoftWeight(double eyeX, double eyeZ, double height, double x, double y, double z, double softness)
+        {
+            double roomX = Math.Max(1.0, MapHalf - (x >= 0.0 ? eyeX : -eyeX));
+            double roomZ = Math.Max(1.0, MapHalf - (z >= 0.0 ? eyeZ : -eyeZ));
+            double r = Math.Min(1.0, Math.Max(Math.Abs(x) / roomX, Math.Abs(z) / roomZ));
+            double h = Math.Max(1.0, height);
+            double land = SmoothStep(SoftLow, SoftHigh, h + y);
+            double surface = h / Math.Max(-y, h);
+            r *= surface + (1.0 - surface) * SmoothStep(SoftBed, 1.0, r);
+            x *= surface;
+            y *= surface;
+            z *= surface;
+            double square = Math.Max(1.0, x * x + y * y + z * z);
+            double away = Math.Min(1.0, square / (SoftNear * SoftNear));
+            away *= away;
+            double down = Math.Max(0.0, -y);
+            double level = 1.0 / (1.0 + down * down / (square * SoftSteep * SoftSteep));
+            double tau = SoftStrength * Math.Max(0.0, softness) * r * r * r * r / Math.Max(1e-5, 1.0 - r) * away * level;
+            return Math.Max(0.0, Math.Min(1.0, (1.0 - Math.Exp(-tau) - SoftCut) / (1.0 - SoftCut))) * (1.0 - land);
+        }
+
         public static double SmoothStep(double a, double b, double x)
         {
             double t = Math.Max(0.0, Math.Min(1.0, (x - a) / (b - a)));
@@ -135,6 +198,16 @@ namespace RealLight.Lighting
 
             /// <summary>How far in from the map's edge it fades into the distance, metres.</summary>
             public double EdgeFade = 1000.0;
+
+            /// <summary>The softer horizon (<see cref="SoftWeight"/>): 1 as measured, 0 none.</summary>
+            public double Softness = 0.1;
+
+            /// <summary>
+            /// Sea level in world metres. The camera can move after Refresh sets <see cref="Height"/>.
+            /// The shaders subtract this level from the rendering camera's y so a zoom cannot move
+            /// the sea across the 2..15 m band that separates it from land.
+            /// </summary>
+            public double SeaLevel;
         }
 
         /// <summary>

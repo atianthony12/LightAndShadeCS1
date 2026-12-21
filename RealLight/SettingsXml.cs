@@ -888,10 +888,13 @@ namespace RealLight
                 }
 
                 Settings.NaturalOf012.value = true;
-                // MoveToNewNatural's table already holds 0.1.3's rows: nothing more to move.
+                // MoveToNewNatural's table already holds the later versions' rows: nothing more to move.
                 result.Missing.Remove("NaturalOf013");
+                result.Missing.Remove("NaturalOf014");
                 if (Settings.NaturalOf013 != null)
                     Settings.NaturalOf013.value = true;
+                if (Settings.NaturalOf014 != null)
+                    Settings.NaturalOf014.value = true;
                 MarkDirty();
             }
 
@@ -915,6 +918,49 @@ namespace RealLight
                 }
 
                 Settings.NaturalOf013.value = true;
+                // The move above went to today's values (0.1.4's anti-aliasing with them).
+                result.Missing.Remove("NaturalOf014");
+                if (Settings.NaturalOf014 != null)
+                    Settings.NaturalOf014.value = true;
+                MarkDirty();
+            }
+
+            // A file from 0.1.3 (no NaturalOf014): Cinematic's night changed (the author, 2026-12-20). A player on the
+            // built-in Cinematic with every look row as 0.1.3 had it takes it; anyone else keeps their own (Natural: nothing to move).
+            if (result.Missing.Remove("NaturalOf014") && Settings.NaturalOf014 != null)
+            {
+                foreach (Row row in LookPresets.MoveTo014())
+                {
+                    result.ChangeList.Add(row.Name + " (0.1.4's look) " + ValueText(row));
+                    if (changedRows != null)
+                        changedRows.Add(row);
+                }
+
+                Settings.NaturalOf014.value = true;
+                MarkDirty();
+            }
+
+            // Any file from before 0.1.4 (no FsrForAll): SMAA + FSR 3.1 for everyone, once, whatever the look, profile or
+            // anti-aliasing picked before (the author, 2026-12-21: "SMAA + FSR should become the default for everyone"; the
+            // anti-aliasing is no look's or profile's row since, MyPresets.IsAntialiasing). The player can pick another after.
+            // Without Direct3D 11 the choice falls back to SMAA + Temporal by itself (TemporalAA.UseFsr).
+            if (which == null && result.Missing.Remove("FsrForAll") && Settings.FsrForAll != null)
+            {
+                if (Settings.AntialiasingMode != null && Settings.AntialiasingMode.value != Settings.AaFsr)
+                {
+                    Settings.AntialiasingMode.value = Settings.AaFsr;
+                    foreach (Row row in SettingsCatalog.Rows)
+                    {
+                        if (row.Int != Settings.AntialiasingMode)
+                            continue;
+                        result.ChangeList.Add(row.Name + " (0.1.4: SMAA + FSR 3.1 for everyone) " + ValueText(row));
+                        if (changedRows != null)
+                            changedRows.Add(row);
+                        break;
+                    }
+                }
+
+                Settings.FsrForAll.value = true;
                 MarkDirty();
             }
 

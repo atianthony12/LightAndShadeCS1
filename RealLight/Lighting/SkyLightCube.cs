@@ -31,6 +31,7 @@ namespace RealLight.Lighting
         private readonly Camera _capture;
         private bool _held;
         private float _next;
+        private readonly CubeInputs _inputs;
 
         private SkyLightCube(Shader shader)
         {
@@ -57,6 +58,7 @@ namespace RealLight.Lighting
                 filterMode = FilterMode.Trilinear,
             };
             _cube.Create();
+            _inputs = new CubeInputs(null);
 
             _object = new GameObject("RealLightSkyLightCamera") { hideFlags = HideFlags.HideAndDontSave };
             _capture = _object.AddComponent<Camera>();
@@ -78,6 +80,12 @@ namespace RealLight.Lighting
         {
             Shader shader = ShaderBundle.Get(ShaderBundle.SkyLightCube);
             return shader != null ? new SkyLightCube(shader) : null;
+        }
+
+        /// <summary>For the log: how often a hidden camera really drew it (empty without one).</summary>
+        public string DrawsLine
+        {
+            get { return _inputs != null ? "; its cube " + _inputs.Line : ""; }
         }
 
         public bool Held
@@ -124,7 +132,11 @@ namespace RealLight.Lighting
                     CubeFaces.Draw(_copyMaterial, _cube);
                 }
                 else if (_capture != null)
-                    _capture.RenderToCubemap(_cube);
+                {
+                    // Only if the sky changed (CubeInputs); copy is never on with a camera (CanCopy).
+                    if (!(_inputs.Same(now) && _held && _cube.IsCreated()) && _capture.RenderToCubemap(_cube))
+                        _inputs.Drawn(now);
+                }
                 else
                     CubeFaces.Draw(_material, _cube);
             }
@@ -139,7 +151,7 @@ namespace RealLight.Lighting
             Shader.SetGlobalFloat(IdWeight, Mathf.Clamp01((float)weight));
             if (!_held)
                 Log.Msg("water: " + (copy ? "the cubemap sky's cube" : "the real sky's light") + " published for Real Glass's water (_RLSkyLightCube, a " + Size +
-                        " px cube re-drawn every " + Interval.ToString("F2") + " s " + (_capture != null ? "by a hidden camera" : "without a camera") + ")");
+                        " px cube re-drawn every " + Interval.ToString("F2") + " s " + (_capture != null ? "by a hidden camera, when the sky has changed" : "without a camera") + ")");
             _held = true;
         }
 
@@ -158,6 +170,8 @@ namespace RealLight.Lighting
         public void Release()
         {
             Shader.SetGlobalFloat(IdWeight, 0f);
+            if (_inputs != null)
+                _inputs.Forget();
             if (!_held)
                 return;
 

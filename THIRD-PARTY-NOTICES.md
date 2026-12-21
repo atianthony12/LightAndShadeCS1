@@ -14,6 +14,7 @@ own licenses, reproduced below as those licenses require.
 | Playdead's [temporal](https://github.com/playdeadgames/temporal), adapted (through the Post-processing Stack) | The anti-aliasing's solver | MIT |
 | AMD [FidelityFX CAS](https://github.com/GPUOpen-Effects/FidelityFX-CAS) 1.20190610, ported | The sharpening | MIT |
 | Jimenez, Echevarria, Sousa & Gutierrez's [SMAA](https://github.com/iryoku/smaa) 2.8 (`SMAA.fxh` as copied in ReShade's [SweetFX](https://github.com/CeeJayDK/SweetFX), and its `AreaTex` / `SearchTex` lookup textures), included unchanged | "SMAA + Temporal": SMAA 1x before the anti-aliasing's solver | MIT |
+| AMD [FidelityFX Super Resolution 3.1](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK)'s upscaler, by way of Nico de Poel's [FSR3Unity](https://github.com/ndepoel/FSR3Unity), adapted | "SMAA + FSR 3.1" | MIT |
 | David Hoskins' [Hash without Sine](https://www.shadertoy.com/view/4djSRW) (`hash33`, its MIT revision), ported | The street lamps' shadow noise | MIT |
 | Eric Bruneton's [precomputed atmospheric scattering](https://github.com/ebruneton/precomputed_atmospheric_scattering), ported | The atmosphere | BSD 3-clause |
 | The Hosek-Wilkie sky model 1.4a's RGB data (`ArHosekSkyModelData_RGB.h`, as distributed with [pbrt-v4](https://github.com/mmp/pbrt-v4/tree/master/src/ext/skymodel)) | The sky's color | BSD 3-clause |
@@ -159,6 +160,54 @@ NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPO
 NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES
 OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+```
+FidelityFX Super Resolution 3.1 -- MIT License
+
+Copyright (C) 2024 Advanced Micro Devices, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+```
+FSR3Unity -- MIT License
+
+Copyright (c) 2024 Nico de Poel
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 ```
 
 ```
@@ -392,7 +441,10 @@ Every paper and source the light is calculated from, by number:
     Subpixel Morphological Antialiasing", Computer Graphics Forum 31(2), Eurographics 2012 (MIT, above)
     -- SMAA 1x on each frame before the solver ("SMAA + Temporal", since 0.1.3); Jimenez, "Filmic SMAA:
     Sharp Morphological and Temporal Antialiasing", SIGGRAPH 2016 course, and Karis 2014 (above) -- the
-    history read by Catmull-Rom from five bilinear taps (since 0.1.3).
+    history read by Catmull-Rom from five bilinear taps (since 0.1.3). AMD, FidelityFX Super Resolution 3.1
+    (MIT, above) and Nico de Poel, FSR3Unity (MIT, above) -- the solver of "SMAA + FSR 3.1", AMD's passes
+    split into one file an option and one texture a mip for Unity 5.6, two of its
+    fixed numbers (a new frame's weight, the history's floor in motion) made settings.
 20. Walter, Marschner, Li & Torrance, "Microfacet Models for Refraction through Rough Surfaces",
     EGSR 2007 -- the GGX distribution; Heitz, "Understanding the Masking-Shadowing Function in
     Microfacet-Based BRDFs", JCGT 3(2), 2014 -- the height-correlated Smith visibility; Schlick, "An

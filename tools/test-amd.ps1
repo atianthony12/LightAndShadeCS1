@@ -5,12 +5,17 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\test-amd.ps1
 #   ... -Rga D:\Tools\RGA\rga.exe -Targets gfx1100 -Dx11Targets @()     # another RGA folder, one chip
 #   ... -Performance                                                     # the Performance tab's bundle (2026-12-04)
+#   ... -Fsr                                                             # FSR 3.1's bundle (2026-12-20)
+#   ... -Only Horizon,Camera,SkyLut,Tone                                  # selected main shaders for an audit
 #
 # -Performance: reallight-performance-win.bundle, its shaders from PerformanceBundleBuilder.cs's list, AND its
 # compute shaders (GpuTreeCull.compute): their Direct3D 11 programs sit in the bundle as whole DXBC containers
 # (compute = program type 5 in the SHEX chunk), each built for every chip -- Direct3D 12 with --cs-blob and a
 # root signature with UAVs, and Direct3D 11 with --dxbc. FAIL when the list names a compute shader and the bundle
 # holds no compute program. The release runs both (tools\release.ps1).
+#
+# -Fsr (2026-12-20): reallight-fsr-win.bundle, FsrBundleBuilder.cs's list (Assets/Fsr: RealLight/FsrInputs and the seven
+# compute passes of AMD's FSR 3.1), by the same two routes. Direct3D 11 only: there is no Mac or Linux FSR bundle.
 #
 # A RELEASE CHECK, on the Windows bundle (RealLight\Resources\reallight-win.bundle, the one the day's
 # builds write): it checks the bytes that bundle holds, so it is as current as the last
@@ -52,6 +57,8 @@ param(
     [string]$Rga = $(if ($env:RL_RGA) { $env:RL_RGA } elseif ($env:RG_RGA) { $env:RG_RGA } else { Join-Path $env:USERPROFILE "Documents\Projects\RGA\rga.exe" }),
     [string]$Bundle = "",
     [switch]$Performance,
+    [switch]$Fsr,
+    [string]$Only = "",
     [string[]]$Targets = @("gfx1100", "gfx1201"),
     [string[]]$Dx11Targets = @("gfx1030", "gfx1010", "gfx900"),
     [string]$OutDir = (Join-Path $env:TEMP "rl_amdcheck"),
@@ -69,10 +76,10 @@ function Fail([string]$text) { Write-Host "FAIL $text"; $script:fails++ }
 $Targets = @($Targets | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $Dx11Targets = @($Dx11Targets | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 
-if (-not $Bundle) { $Bundle = Join-Path $root ("RealLight\Resources\" + $(if ($Performance) { "reallight-performance-win.bundle" } else { "reallight-win.bundle" })) }
+if (-not $Bundle) { $Bundle = Join-Path $root ("RealLight\Resources\" + $(if ($Fsr) { "reallight-fsr-win.bundle" } elseif ($Performance) { "reallight-performance-win.bundle" } else { "reallight-win.bundle" })) }
 # The list's file and the asset folder its shaders sit in (the bundle's table of contents names them by it).
-$builderName = if ($Performance) { "PerformanceBundleBuilder.cs" } else { "BundleBuilder.cs" }
-$folder = if ($Performance) { "Performance" } else { "RealLight" }
+$builderName = if ($Fsr) { "FsrBundleBuilder.cs" } elseif ($Performance) { "PerformanceBundleBuilder.cs" } else { "BundleBuilder.cs" }
+$folder = if ($Fsr) { "Fsr" } elseif ($Performance) { "Performance" } else { "RealLight" }
 
 if (Test-Path $Rga -PathType Container) { $Rga = Join-Path $Rga "rga.exe" }
 if (-not (Test-Path $Rga)) {
@@ -95,6 +102,10 @@ $builder = Join-Path $root "UnityProject\Assets\Editor\$builderName"
 $builderText = Get-Content $builder -Raw
 $files = @([regex]::Matches($builderText, ('"Assets/' + $folder + '/([\w/]+)\.shader"')) | ForEach-Object { $_.Groups[1].Value })
 $computes = @([regex]::Matches($builderText, ('"Assets/' + $folder + '/([\w/]+)\.compute"')) | ForEach-Object { $_.Groups[1].Value })
+if ($Fsr -and ($Performance -or $computes.Count -ne 7)) {
+    Write-Host "FAIL -Fsr expects the seven passes in FsrBundleBuilder.cs and cannot be combined with -Performance"
+    exit 1
+}
 if ($files.Count -eq 0) { Write-Host "FAIL no shader names found in $builder"; exit 1 }
 $listed = @{}
 foreach ($f in $files) {
@@ -106,11 +117,25 @@ foreach ($f in $files) {
 # Both ways against the bundle's own table of contents (its m_Container asset paths).
 $raw = [IO.File]::ReadAllBytes($Bundle)
 $text = [Text.Encoding]::ASCII.GetString($raw)
+foreach ($compute in $computes) {
+    if (-not $text.Contains(("assets/$folder/$compute.compute").ToLowerInvariant())) {
+        Fail "$compute.compute is missing from the bundle"
+    }
+}
 $inBundle = @([regex]::Matches($text, ('assets/' + $folder.ToLowerInvariant() + '/[A-Za-z0-9_/]+\.shader')) | ForEach-Object { $_.Value.ToLowerInvariant() } | Sort-Object -Unique)
 foreach ($path in $inBundle) { if (-not $listed.ContainsKey($path)) { Fail "$path is in the bundle but not in $builderName's list" } }
 
+if ($Only) {
+    $selected = @($Only -split ',' | ForEach-Object { $_.Trim() })
+    if ($Fsr -or $Performance -or @($selected | Where-Object { $files -notcontains $_ }).Count) {
+        Write-Host "FAIL -Only requires file names from the main bundle's list, without extensions"
+        exit 1
+    }
+    Write-Host "Partial audit of $Only. The release requires the full run."
+}
 $shaders = @()
 foreach ($path in ($listed.Keys | Sort-Object)) {
+    if ($Only -and $selected -notcontains $listed[$path][1]) { continue }
     $name = $listed[$path][0]
     if ($inBundle -notcontains $path) { Fail "$name ($path) is not in this bundle (built before the shader was added: a stale bundle?)"; continue }
     # A child process each: shaderdump compiles a C# type, which can be added once per session.
@@ -150,7 +175,7 @@ if ($computes.Count -gt 0) {
         [IO.File]::WriteAllBytes($file, $slice)
         $computePrograms += Get-Item $file
     }
-    if ($computePrograms.Count -eq 0) { Fail ("$builderName lists " + ($computes -join ", ") + ".compute but the bundle holds no compute program") }
+    if ($computePrograms.Count -lt $computes.Count) { Fail "$builderName lists $($computes.Count) compute shaders but the bundle holds only $($computePrograms.Count) compute programs" }
     Write-Host ("{0} compute shader(s) in the list, {1} Direct3D 11 compute programs in the bundle" -f $computes.Count, $computePrograms.Count)
 }
 
@@ -321,4 +346,4 @@ Write-Host "ISA listings: $isa"
 $chips = @($Targets) + @($Dx11Targets | ForEach-Object { "$_ (Direct3D 11)" })
 Write-Host ("{0} compiled program builds on {1} (AMD's compiler, the bytes in {2})" -f $unique.Count, ($chips -join ", "), $bundleItem.Name)
 if ($fails -gt 0) { Write-Host "$fails failure(s)"; exit 1 }
-Write-Host "pass: no spills"
+if ($Only) { Write-Host "Selected shaders only, no spills" } else { Write-Host "pass: no spills" }
