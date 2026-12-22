@@ -466,6 +466,7 @@
   <String key="RealGlassProfileSet.Label">RG profile applied</String>
   <String key="WeatherProfileSet.Label">VW profile applied</String>
   <String key="WeatherProfileOf012.Label">VW profile of 0.1.2 applied</String>
+  <String key="WeatherProfileSplit.Label">VW 1.7 cloud light applied</String>
   <String key="NaturalOf012.Label">Natural of 0.1.2 applied</String>
   <String key="NaturalOf013.Label">Natural of 0.1.3 applied</String>
   <String key="NaturalOf014.Label">Natural of 0.1.4 applied</String>

@@ -54,8 +54,10 @@
     <EmbeddedResource Include="Resources\reallight-win.bundle" LogicalName="RealLight.Resources.reallight-win.bundle" Condition="Exists('Resources\reallight-win.bundle')" />
     <EmbeddedResource Include="Resources\reallight-linux.bundle" LogicalName="RealLight.Resources.reallight-linux.bundle" Condition="Exists('Resources\reallight-linux.bundle')" />
     <EmbeddedResource Include="Resources\reallight-mac.bundle" LogicalName="RealLight.Resources.reallight-mac.bundle" Condition="Exists('Resources\reallight-mac.bundle')" />
-    <!-- FSR 3.1's shaders (Lighting\FsrShaders.cs; build-fsr-bundle.ps1): Windows on Direct3D 11 only. -->
+    <!-- FSR 3.1's shaders (Lighting\FsrShaders.cs; build-fsr-bundle.ps1): Direct3D 11 on Windows, OpenGL Core on Linux, Metal on the Mac. -->
     <EmbeddedResource Include="Resources\reallight-fsr-win.bundle" LogicalName="RealLight.Resources.reallight-fsr-win.bundle" Condition="Exists('Resources\reallight-fsr-win.bundle')" />
+    <EmbeddedResource Include="Resources\reallight-fsr-linux.bundle" LogicalName="RealLight.Resources.reallight-fsr-linux.bundle" Condition="Exists('Resources\reallight-fsr-linux.bundle')" />
+    <EmbeddedResource Include="Resources\reallight-fsr-mac.bundle" LogicalName="RealLight.Resources.reallight-fsr-mac.bundle" Condition="Exists('Resources\reallight-fsr-mac.bundle')" />
     <!-- The Performance tab's shaders (Performance\PerfShaders.cs; build-performance-bundle.ps1): Windows only for now. -->
     <EmbeddedResource Include="Resources\reallight-performance-win.bundle" LogicalName="RealLight.Resources.reallight-performance-win.bundle" Condition="Exists('Resources\reallight-performance-win.bundle')" />
     <EmbeddedResource Include="Resources\reallight-performance-linux.bundle" LogicalName="RealLight.Resources.reallight-performance-linux.bundle" Condition="Exists('Resources\reallight-performance-linux.bundle')" />

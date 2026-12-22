@@ -51,6 +51,22 @@ namespace RealLight
     ///     at the next load.
     /// No "Light and Shade.xml" (the player removed it): nothing is made, the flag is set. 0.1.1's flag WeatherProfileLean
     /// (its move off 0.1.0's profile) is retired: this update covers it.
+    ///
+    /// VOLUMETRIC WEATHER 1.7 AND LATER (the author, 2026-12-22: "instead of making a new profile, if the mod detects L&S is
+    /// installed, mod defaults becomes" this look; "People already on the L&S profile or their own custom profile or even
+    /// unsaved profile, let them keep their profile, only the mod defaults are affected"): its own defaults have this look under
+    /// this mod's sky (<see cref="HasOwnDefaults"/>, <see cref="WeatherLink"/>), so NO profile is made there any more, nothing is
+    /// picked, and no look kept as "Before Light and Shade". A profile made before stays, with the split below put in once.
+    /// All the steps above are for 1.6.1 and older.
+    ///
+    /// THE SPLIT (Volumetric Weather 1.7, 2026-12-15; <see cref="WeatherSplit"/>, <see cref="UpdateSplit"/>): by day VW can
+    /// give its clouds' shade less of the light Light and Shade's sky lends them, so they keep their detail, but that makes
+    /// them darker, so the profile's clouds have to be brighter. Both go in together: the mark CloudsForLightAndShade, which
+    /// VW reads and acts on, and the brighter rows. A VW without the mark (1.6.1) gets neither, and VW without this profile
+    /// (the player updated only VW, or has their own profile) splits nothing: whichever mod updates first, no sky changes.
+    ///   - a profile made before: changed ONCE (WeatherProfileSplit), in place and only those rows, and only while its three
+    ///     brightness rows are still the ones Light and Shade wrote. With unsaved changes on it: at a later load. The same
+    ///     change brings what VW 1.7 moved in its own defaults (<see cref="WeatherMoved"/>).
     /// Every step logged ("profiles: ..."); any failure leaves the other mod as it is and Light and Shade running.
     /// </remarks>
     internal static class SisterProfiles
@@ -71,10 +87,7 @@ namespace RealLight
         /// brightness difference between soft clouds and heaps, the shadows' fullness under thin cloud, the rain curtains'
         /// density and the streaks' brightness (multipliers), the lightning's brightness and the fog's tint (the fog itself
         /// stays the defaults': off). Every one a number the shaders take as it is: none adds work to a frame.
-        /// HELD UNTIL VOLUMETRIC WEATHER SHIPS ITS SPLIT of the cloud lift into sun and sky light (the author, 2026-12-12: "don't
-        /// ship it now until VW itself is updated"): with the split, CloudLightOvercast 60 -> 200, CloudLight 200 -> 300 and
-        /// LightInsideClouds 75 -> 100 (picked 2026-12-10 on VW's cloud bench against real-life ratios; the fixture
-        /// tools\sister-profiles\vw-light-and-shade-2026-12-10.xml). Without it (VW 1.6.1) those values wash the clouds out.
+        /// Three of them change again on a VW with the split (<see cref="WeatherSplit"/>).
         /// LEFT AT "(new defaults)" (where the cost is, or not a colour): every switch (volumetric fog, dynamic fog, dynamic
         /// distant clouds), the cloud amount, density, size, thickness, altitude and shapes, the rain streaks' count, the fog's
         /// own rows, the wind and the wet ground. A row the installed version does not write is skipped
@@ -105,6 +118,33 @@ namespace RealLight
             // subscribers get my exact settings"): rain curtains 285 (was 215), their night light 10 (was 30), and the lamps'
             // halos (smaller: no cost). With these the made profile = theirs, every row (test-sister-profiles).
             { "HaloRadius", "40" }, { "HaloFlareFar", "60" }, { "HaloFlareVehicles", "30" },
+        };
+
+        /// <summary>The mark Volumetric Weather 1.7 reads: this look's clouds are lit for Light and Shade's sky.</summary>
+        internal const string SplitMark = "CloudsForLightAndShade";
+
+        /// <summary>
+        /// On a Volumetric Weather that knows <see cref="SplitMark"/>, over <see cref="WeatherLook"/>: the mark, and the three
+        /// rows that go with it (picked 2026-12-10 on VW's cloud bench against real-life ratios, then by the author in the
+        /// game; checked again 2026-12-22 on VW 1.7's new clouds, Auto and Classic; tools\sister-profiles\vw-light-and-shade-2026-12-10.xml). Without the mark they wash the clouds out.
+        /// VW 1.7's own defaults under this mod's sky hold the same (its LightAndShadeDefaults.Rows): change both together.
+        /// </summary>
+        internal static readonly string[,] WeatherSplit =
+        {
+            { "CloudLight", "300" }, { "CloudLightOvercast", "200" }, { "LightInsideClouds", "100" },
+            { SplitMark, "true" },
+        };
+
+        /// <summary>
+        /// What Volumetric Weather 1.7 moved in its own defaults, as a profile made by 0.1.2 to 0.1.4 holds it, and as those
+        /// defaults have it now (2026-12-22): its soft horizon in place of clouds curving down to it under an overcast
+        /// sky, and its distant clouds on. Put in with <see cref="WeatherSplit"/>, all of them or none: one that is different is
+        /// the player's own choice. Name, before, now.
+        /// </summary>
+        internal static readonly string[,] WeatherMoved =
+        {
+            { "CurvedCloudsOvercast", "150", "0" }, { "CurvedCloudsSunsetOvercast", "150", "0" },
+            { "CurvedCloudsNightOvercast", "150", "0" }, { "DynamicDistantClouds", "false", "true" },
         };
 
         /// <summary>
@@ -151,10 +191,10 @@ namespace RealLight
         private static void Run(string mod, string assembly, string typeName, bool weather)
         {
             BoolSetting done = weather ? Settings.WeatherProfileSet : Settings.RealGlassProfileSet;
-            BoolSetting update = Settings.WeatherProfileOf012;
-            if (done == null || (weather && update == null))
+            BoolSetting update = Settings.WeatherProfileOf012, split = Settings.WeatherProfileSplit;
+            if (done == null || (weather && (update == null || split == null)))
                 return;
-            if (done.value && (!weather || update.value))
+            if (done.value && (!weather || (update.value && split.value)))
                 return;
 
             Assembly found = OtherMods.Find(assembly);
@@ -180,10 +220,26 @@ namespace RealLight
 
             Directory.CreateDirectory(folder);
 
-            // Made by 0.1.0 / 0.1.1 already: made again once (0.1.2).
+            // Volumetric Weather 1.7 and later: its own defaults have this look.
+            bool own = weather && HasOwnDefaults(found);
+
+            // Made already: the split's rows once (1.7); before 1.7, one by 0.1.0 / 0.1.1 made again once (0.1.2).
             if (done.value)
             {
-                UpdateWeather(api, folder, update);
+                if (own)
+                    UpdateSplit(api, folder, update, split);
+                else if (!update.value)
+                    UpdateWeather(api, folder, update, split);
+                else
+                    Log.Msg("profiles: Volumetric Weather " + found.GetName().Version + " lights its clouds under Light and Shade's sky " +
+                            "the older way: its '" + Profile + "' profile stays as it is until a version with " + SplitMark + " (1.7)");
+                return;
+            }
+
+            if (own)
+            {
+                Log.Msg("profiles: Volumetric Weather " + found.GetName().Version + " has this look in its own defaults under Light and " +
+                        "Shade's sky: no profile is made there, and the sky the player has is theirs");
                 return;
             }
 
@@ -251,12 +307,126 @@ namespace RealLight
                     (picked ? ". Done once: never again." : "."));
         }
 
+        /// <summary>
+        /// True when this Volumetric Weather has this look in its own defaults under this mod's sky (1.7 and later); it knows
+        /// <see cref="SplitMark"/> too then.
+        /// </summary>
+        internal static bool HasOwnDefaults(Assembly weather)
+        {
+            Type profiles = weather.GetType("VolumetricClouds.Profiles");
+            return profiles != null && profiles.GetProperty("HasLightAndShadeDefaults", BindingFlags.Public | BindingFlags.Static) != null;
+        }
+
+        /// <summary>
+        /// The split's rows put once into the "Light and Shade" an earlier version made (see the class). Only that file: the player's pick
+        /// and their sky change only when it is the pick, and then all of it at once. <paramref name="split"/> is set once it
+        /// is done or has nothing to do.
+        /// </summary>
+        private static void UpdateSplit(Api api, string folder, BoolSetting update, BoolSetting split)
+        {
+            string path = Path.Combine(folder, Profile + ".xml");
+            string text = File.Exists(path) ? File.ReadAllText(path) : null;
+            bool ours = string.Equals(api.Selected ?? string.Empty, Profile, StringComparison.OrdinalIgnoreCase);
+
+            string why = null, marked = null;
+            if (text == null)
+                why = "there is none (the player removed it)";
+            else
+                marked = MarkSplit(text, out why);
+
+            if (marked == null)
+            {
+                update.value = split.value = true;
+                SettingsXml.SaveNow();
+                Log.Msg("profiles: Volumetric Weather: the '" + Profile + "' profile is not changed for its new cloud light: " + why +
+                        ". Done once: never again.");
+                return;
+            }
+
+            // Picking the file again would throw the player's unsaved changes away.
+            if (ours && api.HasUnsavedChanges)
+            {
+                Log.Msg("profiles: Volumetric Weather: '" + Profile + "' is to take its new cloud light, but has unsaved changes: " +
+                        "tried again at the next load");
+                return;
+            }
+
+            File.WriteAllText(path, marked, new UTF8Encoding(false));
+            if (ours && !api.Select(Profile))
+            {
+                File.WriteAllText(path, text, new UTF8Encoding(false));
+                Log.Warn("profiles: Volumetric Weather: the changed '" + Profile + "' could NOT be picked again (see its log); " +
+                         "put back as it was, tried again at the next load");
+                return;
+            }
+
+            update.value = split.value = true;
+            SettingsXml.SaveNow();
+            Log.Msg("profiles: Volumetric Weather: '" + Profile + "' now has " + SplitMark + " and the cloud brightness that goes with it" +
+                    (ours ? "; it is the pick" : "; '" + api.Selected + "' stays the pick, its sky as it was") +
+                    ". Done once: never again.");
+        }
+
+        /// <summary>
+        /// A "Light and Shade" profile's text with <see cref="WeatherSplit"/> in it, the mark added where the file was written
+        /// by a version without it; null, and why, when it has the mark set or its three rows are no longer
+        /// <see cref="WeatherLook"/>'s (the player's own brightness). Nothing else in the text changes (pure).
+        /// </summary>
+        internal static string MarkSplit(string text, out string why)
+        {
+            why = null;
+            if (text.Contains("<" + SplitMark + ">true</" + SplitMark + ">"))
+            {
+                why = "it has it already";
+                return null;
+            }
+
+            for (int i = 0; i < WeatherSplit.GetLength(0); i++)
+            {
+                string name = WeatherSplit[i, 0];
+                for (int k = 0; k < WeatherLook.GetLength(0); k++)
+                {
+                    if (WeatherLook[k, 0] == name && !text.Contains("<" + name + ">" + WeatherLook[k, 1] + "</" + name + ">"))
+                    {
+                        why = "its " + name + " is the player's own";
+                        return null;
+                    }
+                }
+            }
+
+            if (text.IndexOf("<" + SplitMark + ">", StringComparison.Ordinal) < 0)
+            {
+                int end = text.LastIndexOf("</", StringComparison.Ordinal);
+                if (end < 0)
+                {
+                    why = "it is not a profile file";
+                    return null;
+                }
+
+                text = text.Insert(end, "  <" + SplitMark + ">false</" + SplitMark + ">" + (text.Contains("\r\n") ? "\r\n" : "\n"));
+            }
+
+            int set = 0;
+            text = SetRows(text, WeatherSplit, new List<string>(), ref set);
+
+            for (int i = 0; i < WeatherMoved.GetLength(0); i++)
+            {
+                if (!text.Contains("<" + WeatherMoved[i, 0] + ">" + WeatherMoved[i, 1] + "</" + WeatherMoved[i, 0] + ">"))
+                    return text;
+            }
+
+            for (int i = 0; i < WeatherMoved.GetLength(0); i++)
+                text = text.Replace("<" + WeatherMoved[i, 0] + ">" + WeatherMoved[i, 1] + "</", "<" + WeatherMoved[i, 0] + ">" + WeatherMoved[i, 2] + "</");
+            return text;
+        }
+
         /// <summary>The 0.1.2 update (see the class). <paramref name="update"/> is set once it is done or has nothing to do.</summary>
-        private static void UpdateWeather(Api api, string folder, BoolSetting update)
+        private static void UpdateWeather(Api api, string folder, BoolSetting update, BoolSetting split)
         {
             string path = Path.Combine(folder, Profile + ".xml");
             if (!File.Exists(path))
             {
+                split.value = true;
                 update.value = true;
                 SettingsXml.SaveNow();
                 Log.Msg("profiles: Volumetric Weather: no '" + Profile + "' profile (the player removed it): none made. Done once: never again.");
@@ -377,7 +547,7 @@ namespace RealLight
             string text = File.ReadAllText(path);
             var missing = new List<string>();
             int set = 0;
-            text = SetRows(text, missing, ref set);
+            text = SetRows(text, WeatherLook, missing, ref set);
 
             File.WriteAllText(path, text, new UTF8Encoding(false));
             Log.Msg("profiles: Volumetric Weather: '" + Profile + "' = \"(new defaults)\" + " + set + " look rows" +
@@ -386,12 +556,12 @@ namespace RealLight
             return api.Select(Profile);
         }
 
-        /// <summary>Each look row's element in a VW profile's text set to Light and Shade's value (pure).</summary>
-        internal static string SetRows(string text, List<string> missing, ref int set)
+        /// <summary>The element of each of <paramref name="rows"/> in a VW profile's text set to its value there (pure).</summary>
+        internal static string SetRows(string text, string[,] rows, List<string> missing, ref int set)
         {
-            for (int i = 0; i < WeatherLook.GetLength(0); i++)
+            for (int i = 0; i < rows.GetLength(0); i++)
             {
-                string name = WeatherLook[i, 0];
+                string name = rows[i, 0];
                 var element = new Regex("<" + name + ">[^<]*</" + name + ">");
                 if (!element.IsMatch(text))
                 {
@@ -399,7 +569,7 @@ namespace RealLight
                     continue;
                 }
 
-                text = element.Replace(text, "<" + name + ">" + WeatherLook[i, 1] + "</" + name + ">", 1);
+                text = element.Replace(text, "<" + name + ">" + rows[i, 1] + "</" + name + ">", 1);
                 set++;
             }
 

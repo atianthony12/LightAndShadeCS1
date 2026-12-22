@@ -579,7 +579,7 @@ namespace RealLight.UI
                 // The sister profiles' once-only flags stay: a reset of Light and Shade never switches Real Glass's or
                 // Volumetric Weather's profile again (SisterProfiles).
                 if (row.Bool != null && (row.Bool == Settings.RealGlassProfileSet || row.Bool == Settings.WeatherProfileSet ||
-                                         row.Bool == Settings.WeatherProfileOf012))
+                                         row.Bool == Settings.WeatherProfileOf012 || row.Bool == Settings.WeatherProfileSplit))
                     continue;
                 row.ResetToDefault();
             }
@@ -927,7 +927,7 @@ namespace RealLight.UI
 
         /// <summary>
         /// FSR 3.1 is picked and can run here: its own sliders are drawn, the temporal solver's is not (FSR sets its own blend).
-        /// It is the default, so a Mac has it picked too: the solver draws there, with the solver's slider.
+        /// It is the default everywhere: where it cannot run (FsrShaders.Offered) the solver draws, with the solver's slider.
         /// </summary>
         private static bool FsrPicked()
         {
@@ -3606,6 +3606,13 @@ namespace RealLight.UI
             {
                 Kind = RowKind.Toggle,
                 Bool = Settings.WeatherProfileOf012,
+                DefaultBool = false,
+            });
+
+            Add(new Row
+            {
+                Kind = RowKind.Toggle,
+                Bool = Settings.WeatherProfileSplit,
                 DefaultBool = false,
             });
 

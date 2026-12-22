@@ -47,7 +47,7 @@ FFX_STATIC const FfxInt32 DIFFERENCE        = 0;
 FFX_STATIC const FfxInt32 SIGN_SUM          = 1;
 FFX_STATIC const FfxInt32 MIP0_INDICATOR    = 2;
 
-#ifdef SHADER_API_GLCORE
+#if defined(SHADER_API_GLCORE) && !defined(FSR56_PORTABLE)
 FFX_STATIC const FfxInt32 MAX_MIP           = 4;
 #else
 FFX_STATIC const FfxInt32 MAX_MIP           = 5;

@@ -7,7 +7,10 @@
 # - The fixture tools\sister-profiles\vw-light-and-shade-2026-12-09.xml is the author's own "Light and Shade" profile as
 #   their Volumetric Weather saved it (2026-12-09 22:51). (vw-profile-0.1.0.xml, their old Default, is kept beside it.)
 #   vw-light-and-shade-2026-12-10.xml (CloudLightOvercast 200, LightInsideClouds 100, CloudLight 300) is the one for
-#   Volumetric Weather's split of the cloud light: HELD until VW ships it (the author, 2026-12-12); then point -Fixture at it.
+#   Volumetric Weather 1.7's split of the cloud light: WeatherSplit over WeatherLook = it, every row, plus VW's mark
+#   CloudsForLightAndShade. MarkSplit puts both in or neither, and leaves a player's own brightness alone; a VW without
+#   the mark (1.6.1) is told apart (-Weather / -WeatherOld: two real DLLs of it, checked where given). VW 1.7's own
+#   defaults under this mod's sky hold the same rows, and its question to this mod (WeatherLink) is asked here too.
 # - WeatherLook: the values are that profile's row for row, AND every row of it that is not at the default its comment
 #   states is in WeatherLook: so the profile made from "(new defaults)" + WeatherLook = theirs, every row. Every name is a
 #   look row (brightness, opacity, tint, halos...), none a switch, amount, density, size or count (where the cost is).
@@ -20,7 +23,9 @@
 
 param(
     [string]$Dll = (Join-Path $PSScriptRoot "..\RealLight\bin\Debug\LightAndShade.dll"),
-    [string]$Fixture = (Join-Path $PSScriptRoot "sister-profiles\vw-light-and-shade-2026-12-09.xml")
+    [string]$Fixture = (Join-Path $PSScriptRoot "sister-profiles\vw-light-and-shade-2026-12-09.xml"),
+    [string]$Weather = "",
+    [string]$WeatherOld = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -109,18 +114,108 @@ try {
     $other = $crlf
     for ($i = 0; $i -lt $n; $i++) { $name = $rows[$i, 0]; $other = $other -replace "<$name>[^<]*</$name>", "<$name>7</$name>" }
     $missing = [System.Collections.Generic.List[string]]::new()
-    $args3 = [object[]]@([string]$other, $missing.psobject.BaseObject, 0)
+    $args3 = [object[]]@([string]$other, $rows.psobject.BaseObject, $missing.psobject.BaseObject, 0)
     $out = $setRows.Invoke($null, $args3)
-    Check "SetRows: rows set" $args3[2] 43
+    Check "SetRows: rows set" $args3[3] 43
     Check "SetRows: rows missing" $missing.Count 0
     Check "SetRows: the text = their profile again (only those rows changed)" ($out -ceq $crlf) $true
 
     # A text without one row: reported, the rest set.
     $missing2 = [System.Collections.Generic.List[string]]::new()
-    $args4 = [object[]]@([string]($crlf -replace "\s*<NightGlow>[^<]*</NightGlow>", ""), $missing2.psobject.BaseObject, 0)
+    $args4 = [object[]]@([string]($crlf -replace "\s*<NightGlow>[^<]*</NightGlow>", ""), $rows.psobject.BaseObject, $missing2.psobject.BaseObject, 0)
     [void]$setRows.Invoke($null, $args4)
     Check "SetRows: a row the version lacks is reported" ($missing2 -join ",") "NightGlow"
-    Check "SetRows: the others still set" $args4[2] 42
+    Check "SetRows: the others still set" $args4[3] 42
+
+    # ---- Volumetric Weather 1.7's split of the cloud light (2026-12-15) ----------------------------------------------
+    $split = $type.GetField("WeatherSplit", $np).GetValue($null)
+    $markSplit = $type.GetMethod("MarkSplit", $np)
+    $mark = "CloudsForLightAndShade"
+    function Mark([string]$text) { $a = [object[]]@($text, $null); $r = $markSplit.Invoke($null, $a); return @($r, $a[1]) }
+    $names = (0..($split.GetLength(0) - 1) | ForEach-Object { $split[$_, 0] + "=" + $split[$_, 1] }) -join ","
+    Check "the split's rows" $names "CloudLight=300,CloudLightOvercast=200,LightInsideClouds=100,$mark=true"
+
+    # A profile saved by VW 1.6.1 (no mark), LF and CRLF: the result = the tuned profile (12-10) + the mark, nothing else.
+    $tuned = $utf8.GetString([IO.File]::ReadAllBytes((Resolve-Path (Join-Path $PSScriptRoot "sister-profiles\vw-light-and-shade-2026-12-10.xml")))) -replace "`r`n", "`n"
+    # ... + what VW 1.7 moved in its own defaults (WeatherMoved): the soft horizon, the distant clouds.
+    $moved = $type.GetField("WeatherMoved", $np).GetValue($null)
+    $movedNames = (0..($moved.GetLength(0) - 1) | ForEach-Object { $moved[$_, 0] + "=" + $moved[$_, 1] + ">" + $moved[$_, 2] }) -join ","
+    Check "the moved rows" $movedNames "CurvedCloudsOvercast=150>0,CurvedCloudsSunsetOvercast=150>0,CurvedCloudsNightOvercast=150>0,DynamicDistantClouds=false>true"
+    $want = $tuned.Insert($tuned.LastIndexOf("</"), "  <$mark>true</$mark>`n")
+    for ($i = 0; $i -lt $moved.GetLength(0); $i++) { $want = $want -replace "<$($moved[$i, 0])>[^<]*<", "<$($moved[$i, 0])>$($moved[$i, 2])<" }
+    function Values([string]$text) { return (([regex]::Matches($text, '<([A-Za-z0-9_]+)>([^<]*)</\1>') | ForEach-Object { $_.Groups[1].Value + "=" + $_.Groups[2].Value }) -join "`n") }
+    $got = Mark $lf
+    Check "0.1.2's profile -> the tuned one (12-10) + the mark, every row" ((Values $got[0]) -ceq (Values $want)) $true
+    Check "its line ends stay LF" ($got[0].Contains("`r")) $false
+    $gotCr = Mark $crlf
+    Check "a CRLF file stays CRLF, the same rows" ((($gotCr[0] -replace "`r`n", "`n") -ceq $got[0]) -and -not ($gotCr[0] -replace "`r`n", "").Contains("`n")) $true
+    Check "it reads as XML" ([xml]$got[0]).DocumentElement.Name "VolumetricClouds"
+
+    # Saved by VW 1.7 (the mark there, false): set in place, not twice.
+    $of17 = $lf.Insert($lf.LastIndexOf("</"), "  <$mark>false</$mark>`n")
+    $got17 = Mark $of17
+    Check "a 1.7 file: the mark set in place, once" ([regex]::Matches($got17[0], "<$mark>true</$mark>").Count.ToString() + [regex]::Matches($got17[0], "<$mark>").Count) "11"
+
+    # One of the moved rows the player's own: none of them moves, the cloud light still does.
+    for ($i = 0; $i -lt $moved.GetLength(0); $i++) {
+        $n = $moved[$i, 0]; $ownText = if ($moved[$i, 1] -eq "false") { "true" } else { "75" }
+        $src = $lf -replace "<$n>[^<]*</$n>", "<$n>$ownText</$n>"
+        $gotOwn = Mark $src
+        $wantOwn = $src
+        foreach ($k in 0..2) { $wantOwn = $wantOwn -replace "<$($split[$k, 0])>[^<]*<", "<$($split[$k, 0])>$($split[$k, 1])<" }
+        $wantOwn = $wantOwn.Insert($wantOwn.LastIndexOf("</"), "  <$mark>true</$mark>`n")
+        Check "the player's own ${n}: the moved rows stay, the cloud light goes in" ($gotOwn[0] -ceq $wantOwn) $true
+    }
+
+    # Left alone: done already; the player's own brightness in any of the three rows.
+    $again = Mark $got[0]
+    Check "twice: nothing the second time" ($null -eq $again[0]) $true
+    foreach ($r in "CloudLight", "CloudLightOvercast", "LightInsideClouds") {
+        $own = Mark ($lf -replace "<$r>[^<]*</$r>", "<$r>111</$r>")
+        Check "the player's own ${r}: left alone, said" (($null -eq $own[0]).ToString() + " " + $own[1]) "True its $r is the player's own"
+    }
+
+    # Volumetric Weather 1.7's own defaults have this look (-Weather: the new DLL; -WeatherOld: 1.6.1's, which gets the profile).
+    $own = $type.GetMethod("HasOwnDefaults", $np)
+    foreach ($pair in @(@($Weather, $true), @($WeatherOld, $false))) {
+        if ($pair[0] -and (Test-Path $pair[0])) {
+            $vw = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Resolve-Path $pair[0])))
+            Check ("Volumetric Weather " + $vw.GetName().Version + " has this look in its own defaults") ($own.Invoke($null, @($vw))) $pair[1]
+            if (-not $pair[1]) { continue }
+
+            # The same rows on both sides: WeatherLook with WeatherSplit over it.
+            $want = @{}
+            foreach ($t in $rows, $split) { for ($k = 0; $k -lt $t.GetLength(0); $k++) { $want[$t[$k, 0]] = $t[$k, 1] } }
+            $theirs = $vw.GetType("VolumetricClouds.LightAndShadeDefaults", $true)
+            $flat = $theirs.GetField("Rows", $np).GetValue($null); $has = @{}
+            for ($k = 0; $k + 1 -lt $flat.Length; $k += 2) { $has[$flat[$k]] = $flat[$k + 1] }
+            $off = @(@($want.Keys) + @($has.Keys) | Sort-Object -Unique | Where-Object { $want[$_] -cne $has[$_] })
+            Check "its values = this mod's, every one of $($want.Count)" ($off -join ",") ""
+
+            # WeatherMoved puts in what are its defaults now.
+            $defaults = $vw.GetType("VolumetricClouds.Settings+Defaults", $true)
+            $offMoved = @()
+            for ($k = 0; $k -lt $moved.GetLength(0); $k++) {
+                $name = $moved[$k, 0]
+                if ("$($defaults.GetField($name).GetRawConstantValue())" -ne $moved[$k, 2]) { $offMoved += $name }
+            }
+            Check "the moved rows = its new defaults" ($offMoved -join ",") ""
+
+            # What it asks this mod (WeatherLink.SkyDrawn), by the names it looks for.
+            $says = $theirs.GetMethod("Says", $np); $settings = $asm.GetType("RealLight.Settings", $true)
+            $toggle = $asm.GetType("RealLight.BoolSetting", $true)
+            function Ask { $a = [object[]]@($asm, $null); return $says.Invoke($null, $a) }
+            Check "asked before the settings are read: no sky" (Ask) $false
+            foreach ($case in @(@($true, $true, $false, $true), @($true, $false, $false, $false), @($false, $true, $false, $false), @($true, $true, $true, $false))) {
+                $n = 0
+                foreach ($name in "LightEnabled", "TakeSky", "CubemapSky") {
+                    $settings.GetProperty($name).GetSetMethod($true).Invoke($null, @([Activator]::CreateInstance($toggle, [object[]]@($name, $case[$n])))) | Out-Null
+                    $n++
+                }
+                Check "the light $($case[0]), the sky $($case[1]), a cubemap sky $($case[2]): its sky drawn" (Ask) $case[3]
+            }
+        }
+    }
 }
 finally { Remove-Item -Recurse -Force $tmp }
 

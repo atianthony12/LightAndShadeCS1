@@ -18,6 +18,14 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 // THE SOFTWARE.
 
+// Light and Shade: the passes for OpenGL (Linux) and Metal (Mac), 2026-12-22. Metal has no atomics on textures here, and an older
+// Mac cannot read a texture it writes unless it is a 32-bit one. So: the nearest depth of the frame before goes into a buffer, the
+// downsamplers stop at the level one group can finish and FsrLumaAverage does the rest, and what was read and written in one
+// pass is read from one texture and written to another. The same numbers as Direct3D 11's (tools/fsr/run.sh, FSRT_PORTABLE=1).
+#if defined(SHADER_API_GLCORE) || defined(SHADER_API_METAL)
+#define FSR56_PORTABLE 1
+#endif
+
 // Suppress a few warnings produced by FFX's HLSL code
 #pragma warning(disable: 3078)      // Loop control variable conflicts
 #pragma warning(disable: 3203)      // Signed/unsigned mismatch
@@ -44,7 +52,7 @@
 // #endif
 
 // Hack to work around the lack of texture atomics on Metal
-#if defined(SHADER_API_METAL)
+#if defined(SHADER_API_METAL) && !defined(FSR56_PORTABLE)
 #define InterlockedAdd(dest, val, orig)     { (orig) = (dest); (dest) += (val); }
 #define InterlockedMin(dest, val)           { (dest) = min((dest), (val)); }
 #define InterlockedMax(dest, val)           { (dest) = max((dest), (val)); }

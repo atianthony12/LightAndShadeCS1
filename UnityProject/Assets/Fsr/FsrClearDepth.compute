@@ -1,0 +1,13 @@
+// Light and Shade: the nearest depth of the frame before, back to 0 (the far plane: reversed depth) before FsrPrepareInputs gathers
+// it. Off Direct3D 11 it is a buffer (ffx_fsr_unity_common.cginc), which nothing but a compute pass can clear.
+#pragma kernel CS
+
+int2 iRenderSize;
+RWStructuredBuffer<uint> rw_previous_depth;
+
+[numthreads(8, 8, 1)]
+void CS(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x < (uint)iRenderSize.x && id.y < (uint)iRenderSize.y)
+        rw_previous_depth[id.y * (uint)iRenderSize.x + id.x] = 0u;
+}

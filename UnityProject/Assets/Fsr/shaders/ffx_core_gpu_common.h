@@ -2732,5 +2732,10 @@ FfxUInt32x2 ffxRemapForQuad(FfxUInt32 a)
 /// @ingroup GPUCore
 FfxUInt32x2 ffxRemapForWaveReduction(FfxUInt32 a)
 {
+#if defined(FSR56_PORTABLE)
+    // Light and Shade: the same by bit tests. Unity 5.6 turns the extracts into one of a vector, which its own Metal has no function for.
+    return FfxUInt32x2((a & 1u) + ((a & 8u) != 0u ? 2u : 0u) + ((a & 16u) != 0u ? 4u : 0u),
+                       ((a & 2u) != 0u ? 1u : 0u) + ((a & 4u) != 0u ? 2u : 0u) + ((a & 32u) != 0u ? 4u : 0u));
+#endif
     return FfxUInt32x2(ffxBitfieldInsertMask(ffxBitfieldExtract(a, 2u, 3u), a, 1u), ffxBitfieldInsertMask(ffxBitfieldExtract(a, 3u, 3u), ffxBitfieldExtract(a, 1u, 2u), 2u));
 }

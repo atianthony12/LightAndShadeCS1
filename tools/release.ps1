@@ -89,6 +89,8 @@ $apis = @("D3D11", "GLCore")
 # author's keep-or-drop call: checked when present, a note when not).
 $bundles = @(
     @{ File = "reallight-fsr-win";           Stamp = "fsr-win";    Builder = "FsrBundleBuilder.cs";         Folder = "Fsr";         Platforms = "4";     Needed = $true },
+    @{ File = "reallight-fsr-linux";         Stamp = "fsr-linux";  Builder = "FsrBundleBuilder.cs";         Folder = "Fsr";         Platforms = "15";    Needed = $true },
+    @{ File = "reallight-fsr-mac";           Stamp = "fsr-mac";    Builder = "FsrBundleBuilder.cs";         Folder = "Fsr";         Platforms = "14";    Needed = $true },
     @{ File = "reallight-win";               Stamp = "win";        Builder = "BundleBuilder.cs";            Folder = "RealLight";   Platforms = "4,15";  Needed = $true },
     @{ File = "reallight-linux";             Stamp = "linux";      Builder = "BundleBuilder.cs";            Folder = "RealLight";   Platforms = "15";    Needed = $true },
     @{ File = "reallight-mac";               Stamp = "mac";        Builder = "BundleBuilder.cs";            Folder = "RealLight";   Platforms = "14,15"; Needed = $true },
@@ -344,7 +346,7 @@ foreach ($b in $bundles) {
     }
     $present += $b
     if ($want -notmatch '^[0-9a-f]{64}$' -or $stamps[$b.Stamp] -ne $want) {
-        $how = if ($b.Folder -eq "Performance") { ".\build-performance-bundle.ps1 -All" } elseif ($b.Folder -eq "Fsr") { ".\build-fsr-bundle.ps1" } else { ".\build-bundle.ps1" }
+        $how = if ($b.Folder -eq "Performance") { ".\build-performance-bundle.ps1 -All" } elseif ($b.Folder -eq "Fsr") { ".\build-fsr-bundle.ps1 -All" } else { ".\build-bundle.ps1" }
         Stop-Release "$($b.File).bundle was built from older sources (or never recorded): run $how, commit, run again"
     } else { Ok "$($b.File).bundle from sources $($want.Substring(0, 12))" }
 }
@@ -554,12 +556,12 @@ Step "The stack sampler's soak (the stutter probe's native calls, Direct3D 11)"
 $out = Run (Join-Path $PSScriptRoot "test-stack-sampler.ps1") @()
 if (-not (Passed $out)) { Stop-Release "test-stack-sampler failed ($(Last $out))" } else { Ok "test-stack-sampler : $(Last $out)" }
 
-Step "Apple's Metal compiler on both mac bundles (every program and kernel, Metal 1.1 and the newest)"
+Step "Apple's Metal compiler on the three mac bundles (every program and kernel, Metal 1.1 and the newest)"
 if ($skipCompilers) { Ok "SKIPPED (-CompilersPassedAt $CompilersPassedAt): the bundles are the bytes that passed there" }
-foreach ($perf in $(if ($skipCompilers) { @() } else { @($false, $true) })) {
-    $name = if ($perf) { "reallight-performance-mac" } else { "reallight-mac" }
+foreach ($which in $(if ($skipCompilers) { @() } else { @("", "-Performance", "-Fsr") })) {
+    $name = if ($which -eq "-Fsr") { "reallight-fsr-mac" } elseif ($which) { "reallight-performance-mac" } else { "reallight-mac" }
     if (-not ($present | Where-Object { $_.File -eq $name })) { Note "$name.bundle not shipped: not compiled"; continue }
-    $out = Run (Join-Path $PSScriptRoot "test-metal.ps1") $(if ($perf) { @("-Performance") } else { @() })
+    $out = Run (Join-Path $PSScriptRoot "test-metal.ps1") $(if ($which) { @($which) } else { @() })
     if (-not (Passed $out)) { $out | Where-Object { $_ -match '^FAIL' } | Select-Object -First 8 | ForEach-Object { Write-Host "   $_" }; Stop-Release "test-metal on $name failed ($(Last $out))" }
     else { Ok ("$name : " + ((@($out | Where-Object { $_ -match 'Metal programs of' }) | Select-Object -First 1) -join "")) }
 }

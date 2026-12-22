@@ -443,7 +443,7 @@ Every paper and source the light is calculated from, by number:
     Sharp Morphological and Temporal Antialiasing", SIGGRAPH 2016 course, and Karis 2014 (above) -- the
     history read by Catmull-Rom from five bilinear taps (since 0.1.3). AMD, FidelityFX Super Resolution 3.1
     (MIT, above) and Nico de Poel, FSR3Unity (MIT, above) -- the solver of "SMAA + FSR 3.1", AMD's passes
-    split into one file an option and one texture a mip for Unity 5.6, two of its
+    split into one file an option and one texture a mip for Unity 5.6, without texture atomics on OpenGL and Metal, two of its
     fixed numbers (a new frame's weight, the history's floor in motion) made settings.
 20. Walter, Marschner, Li & Torrance, "Microfacet Models for Refraction through Rough Surfaces",
     EGSR 2007 -- the GGX distribution; Heitz, "Understanding the Masking-Shadowing Function in

@@ -1,0 +1,8 @@
+[h1]Version 0.1.5 (alpha)[/h1]
+[list]
+[*][b]Clouds that keep their detail (with Volumetric Weather 1.7 or later):[/b] by day the clouds no longer wash out into flat white under Light and Shade's sky. Their tops stay brighter than the sky and their shaded parts keep their depth.
+[*][b]No extra profile there anymore:[/b] Volumetric Weather's own (mod defaults) are now tuned for this sky, with the lighter Classic clouds on its Low and Medium quality presets and the more detailed ones on High. Your own profiles and unsaved changes stay as they are.
+[*][b]If you already have the "Light and Shade" profile there,[/b] you keep it. Its clouds update once if the original cloud brightness settings are intact. The soft horizon and distant clouds follow the new defaults only if you left those settings unchanged. Unsaved changes on this profile delay the update until a later city load.
+[*]With an older Volumetric Weather nothing changes until you update it.
+[*][b]SMAA + FSR 3.1 on Mac and Linux:[/b] the default anti-aliasing on Windows now also runs on a Mac (Metal) and on Linux (OpenGL 4.3 or later), and turns on by itself unless you picked another one. It hasn't been tried in the game on those systems yet. If your graphics driver draws it wrong, SMAA + Temporal takes over; you can also pick that one yourself in the Quick settings.
+[/list]

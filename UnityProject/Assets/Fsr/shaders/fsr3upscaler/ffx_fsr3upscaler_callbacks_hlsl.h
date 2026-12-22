@@ -320,7 +320,13 @@ cbuffer cbSPD : FFX_FSR3UPSCALER_DECLARE_CB(FSR3UPSCALER_BIND_CB_SPD) {
 
 FfxUInt32 MipCount()
 {
+#if defined(FSR56_PORTABLE) && defined(FSR56_LUMA_PYRAMID)
+    return 6; // the levels one group finishes by itself; FsrLumaAverage does the rest
+#elif defined(FSR56_PORTABLE) && defined(FSR56_SHADING_PYRAMID)
+    return 3; // the only levels ever read
+#else
     return mips;
+#endif
 }
 
 FfxUInt32 NumWorkGroups()
@@ -714,6 +720,18 @@ FfxFloat32 LoadNewLocks(FfxUInt32x2 iPxPos)
 {
     return r_new_locks[iPxPos];
 }
+
+#if defined(FSR56_PORTABLE)
+FfxFloat32 LoadRwNewLocks(FfxUInt32x2 iPxPos)
+{
+    return LoadNewLocks(iPxPos);
+}
+
+void StoreNewLocks(FfxUInt32x2 iPxPos, FfxFloat32 newLock)
+{
+    // The accumulate pass only ever puts them back to 0: Fsr.cs clears the texture after it.
+}
+#endif
 #endif
 
 #if defined(FSR3UPSCALER_BIND_UAV_NEW_LOCKS)
@@ -730,7 +748,17 @@ void StoreNewLocks(FfxUInt32x2 iPxPos, FfxFloat32 newLock)
 }
 #endif
 
-#if defined(FSR3UPSCALER_BIND_SRV_RECONSTRUCTED_PREV_NEAREST_DEPTH)
+// Light and Shade: a buffer, a row after the other. Off the picture it gives 0 and keeps nothing, as a texture does.
+#if defined(FSR56_PORTABLE) && defined(FSR3UPSCALER_BIND_SRV_RECONSTRUCTED_PREV_NEAREST_DEPTH)
+StructuredBuffer<FfxUInt32> r_previous_depth : FFX_FSR3UPSCALER_DECLARE_SRV(FSR3UPSCALER_BIND_SRV_RECONSTRUCTED_PREV_NEAREST_DEPTH);
+
+FfxFloat32 LoadReconstructedPrevDepth(FfxUInt32x2 iPxPos)
+{
+    const FfxUInt32x2 uSize = FfxUInt32x2(RenderSize());
+    const FfxUInt32x2 uPos = min(iPxPos, uSize - 1);
+    return iPxPos.x < uSize.x && iPxPos.y < uSize.y ? asfloat(r_previous_depth[uPos.y * uSize.x + uPos.x]) : 0.0f;
+}
+#elif defined(FSR3UPSCALER_BIND_SRV_RECONSTRUCTED_PREV_NEAREST_DEPTH)
 Texture2D<FfxUInt32> r_reconstructed_previous_nearest_depth : FFX_FSR3UPSCALER_DECLARE_SRV(FSR3UPSCALER_BIND_SRV_RECONSTRUCTED_PREV_NEAREST_DEPTH);
 
 FfxFloat32 LoadReconstructedPrevDepth(FfxUInt32x2 iPxPos)
@@ -739,7 +767,17 @@ FfxFloat32 LoadReconstructedPrevDepth(FfxUInt32x2 iPxPos)
 }
 #endif
 
-#if defined(FSR3UPSCALER_BIND_UAV_RECONSTRUCTED_PREV_NEAREST_DEPTH)
+#if defined(FSR56_PORTABLE) && defined(FSR3UPSCALER_BIND_UAV_RECONSTRUCTED_PREV_NEAREST_DEPTH)
+RWStructuredBuffer<FfxUInt32> rw_previous_depth : FFX_FSR3UPSCALER_DECLARE_UAV(FSR3UPSCALER_BIND_UAV_RECONSTRUCTED_PREV_NEAREST_DEPTH);
+
+void StoreReconstructedDepth(FfxUInt32x2 iPxSample, FfxFloat32 fDepth)
+{
+    const FfxUInt32x2 uSize = FfxUInt32x2(RenderSize());
+    if (iPxSample.x < uSize.x && iPxSample.y < uSize.y) {
+        InterlockedMax(rw_previous_depth[iPxSample.y * uSize.x + iPxSample.x], asuint(fDepth)); // reversed depth: the nearest is the most
+    }
+}
+#elif defined(FSR3UPSCALER_BIND_UAV_RECONSTRUCTED_PREV_NEAREST_DEPTH)
 RWTexture2D<FfxUInt32> rw_reconstructed_previous_nearest_depth : FFX_FSR3UPSCALER_DECLARE_UAV(FSR3UPSCALER_BIND_UAV_RECONSTRUCTED_PREV_NEAREST_DEPTH);
 
 void StoreReconstructedDepth(FfxUInt32x2 iPxSample, FfxFloat32 fDepth)
@@ -921,9 +959,17 @@ void StorePrevPostAlpha(FFX_PARAMETER_IN FFX_MIN16_I2 iPxPos, FFX_PARAMETER_IN F
 #if defined(FSR3UPSCALER_BIND_UAV_FRAME_INFO)
 RWTexture2D<FfxFloat32x4> rw_frame_info : FFX_FSR3UPSCALER_DECLARE_UAV(FSR3UPSCALER_BIND_UAV_FRAME_INFO);
 
+#if defined(FSR56_PORTABLE)
+Texture2D<FfxFloat32x4> r_frame_info_before;
+#endif
+
 FfxFloat32x4 LoadFrameInfo()
 {
+#if defined(FSR56_PORTABLE)
+    return r_frame_info_before[FfxInt32x2(0, 0)];
+#else
     return rw_frame_info[FfxInt32x2(0, 0)];
+#endif
 }
 
 void StoreFrameInfo(FfxFloat32x4 fInfo)
@@ -943,7 +989,19 @@ FfxFloat32x4 FrameInfo()
 
 // Light and Shade (Unity 5.6: one mip cannot be bound to a compute shader, and D3D11 binds 8 written textures at most): the
 // luma pyramid only ever keeps its level 5, the shading change's only its levels 0..2, so each is a texture of its own.
-#if defined(FSR56_LUMA_PYRAMID)
+#if defined(FSR56_PORTABLE) && defined(FSR56_LUMA_PYRAMID)
+RWTexture2D<FfxFloat32x2> rw_spd_mip5 : FFX_DECLARE_UAV(FSR3UPSCALER_BIND_UAV_SPD_MIPS_LEVEL_5);
+
+FfxFloat32x2 RWLoadPyramid(FFX_PARAMETER_IN FfxInt32x2 iPxPos, FFX_PARAMETER_IN FfxUInt32 index)
+{
+    return 0; // 6 levels: never reached
+}
+
+void StorePyramid(FFX_PARAMETER_IN FfxInt32x2 iPxPos, FFX_PARAMETER_IN FfxFloat32x2 outValue, FFX_PARAMETER_IN FfxUInt32 index)
+{
+    rw_spd_mip5[iPxPos] = outValue;
+}
+#elif defined(FSR56_LUMA_PYRAMID)
 globallycoherent RWTexture2D<FfxFloat32x2> rw_spd_mip5 : FFX_DECLARE_UAV(FSR3UPSCALER_BIND_UAV_SPD_MIPS_LEVEL_5);
 
 FfxFloat32x2 RWLoadPyramid(FFX_PARAMETER_IN FfxInt32x2 iPxPos, FFX_PARAMETER_IN FfxUInt32 index)
@@ -1031,7 +1089,17 @@ void StorePyramid(FFX_PARAMETER_IN FfxInt32x2 iPxPos, FFX_PARAMETER_IN FfxFloat3
 }
 #endif
 
-#if defined FSR3UPSCALER_BIND_UAV_SPD_GLOBAL_ATOMIC
+#if defined(FSR56_PORTABLE)
+// Counts the groups for the levels past one group's reach: none here.
+void SPD_IncreaseAtomicCounter(inout FfxUInt32 spdCounter)
+{
+    spdCounter = 0;
+}
+
+void SPD_ResetAtomicCounter()
+{
+}
+#elif defined FSR3UPSCALER_BIND_UAV_SPD_GLOBAL_ATOMIC
 globallycoherent RWTexture2D<FfxUInt32>   rw_spd_global_atomic : FFX_FSR3UPSCALER_DECLARE_UAV(FSR3UPSCALER_BIND_UAV_SPD_GLOBAL_ATOMIC);
 
 void SPD_IncreaseAtomicCounter(inout FfxUInt32 spdCounter)

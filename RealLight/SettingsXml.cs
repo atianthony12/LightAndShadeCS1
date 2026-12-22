@@ -943,7 +943,7 @@ namespace RealLight
             // Any file from before 0.1.4 (no FsrForAll): SMAA + FSR 3.1 for everyone, once, whatever the look, profile or
             // anti-aliasing picked before (the author, 2026-12-21: "SMAA + FSR should become the default for everyone"; the
             // anti-aliasing is no look's or profile's row since, MyPresets.IsAntialiasing). The player can pick another after.
-            // Without Direct3D 11 the choice falls back to SMAA + Temporal by itself (TemporalAA.UseFsr).
+            // Where FSR cannot run the choice falls back to SMAA + Temporal by itself (TemporalAA.UseFsr).
             if (which == null && result.Missing.Remove("FsrForAll") && Settings.FsrForAll != null)
             {
                 if (Settings.AntialiasingMode != null && Settings.AntialiasingMode.value != Settings.AaFsr)

@@ -17,7 +17,7 @@ Shader "RealLight/FsrInputs"
         {
             CGPROGRAM
             #pragma target 4.5
-            #pragma only_renderers d3d11
+            #pragma only_renderers d3d11 glcore metal
             #pragma vertex Vert
             #pragma fragment Frag
             #include "UnityCG.cginc"
@@ -61,6 +61,10 @@ Shader "RealLight/FsrInputs"
                     o.motion = i.uv - (_RLTaaOwnPrev.xy * pv.xy / max(pv.z, 1e-4) * 0.5 + 0.5);
                 }
 
+                #if !defined(UNITY_REVERSED_Z)
+                o.depth = 1.0 - o.depth; // OpenGL: FSR is given the reversed depth everywhere
+                #endif
+
                 return o;
             }
             ENDCG
@@ -72,7 +76,7 @@ Shader "RealLight/FsrInputs"
         {
             CGPROGRAM
             #pragma target 4.5
-            #pragma only_renderers d3d11
+            #pragma only_renderers d3d11 glcore metal
             #pragma vertex Vert
             #pragma fragment Frag
             #include "UnityCG.cginc"
@@ -115,8 +119,13 @@ Shader "RealLight/FsrInputs"
                 float3 world = Turn(k.turn, k.centre + at * k.extent * 1.05) + k.at;
                 float3 v = mul((float3x3)_RLCarView, world);
                 Varyings o;
-                // A row of the target counts up as uv.y does here, and D3D's clip y down: turned over. Always between the planes.
+                // A row of the target counts up as uv.y does here, and D3D's clip y down: turned over (OpenGL's counts up too). Always
+                // between the planes.
+                #if UNITY_UV_STARTS_AT_TOP
                 o.pos = float4(v.x * _RLCarProj.x, -v.y * _RLCarProj.y, 0.5 * v.z, v.z);
+                #else
+                o.pos = float4(v.x * _RLCarProj.x, v.y * _RLCarProj.y, 0.5 * v.z, v.z);
+                #endif
                 o.car = car;
                 return o;
             }
@@ -124,7 +133,11 @@ Shader "RealLight/FsrInputs"
             float2 Frag(Varyings i) : SV_Target
             {
                 float2 uv = i.pos.xy * _RLCarSize.zw;
-                float depth = LinearEyeDepth(_RLCarDepth.Load(int3(i.pos.xy, 0)));
+                float depth = _RLCarDepth.Load(int3(i.pos.xy, 0));
+                #if !defined(UNITY_REVERSED_Z)
+                depth = 1.0 - depth; // back as pass 0 found it
+                #endif
+                depth = LinearEyeDepth(depth);
                 float3 v = float3((uv * 2.0 - 1.0) / _RLCarProj.xy * depth, depth);
                 Car k = _RLCars[i.car];
                 // The view's turn has no scale: its transpose turns back.

@@ -3,6 +3,32 @@
 All notable changes to Light and Shade. The version is `Mod.Version` in `RealLight/Mod.cs`, shown after
 the mod's name in the game.
 
+## 0.1.5 (alpha) — 2026-12-22
+
+### SMAA + AMD FSR 3.1 on Mac and Linux (checked in the Unity editor on OpenGL; not tried in the game on a Mac or a Linux PC)
+
+- **SMAA + FSR 3.1**, the default anti-aliasing on Windows since 0.1.4, now also runs on a Mac (Metal) and on Linux (OpenGL 4.3 or
+  later), with the same picture and the same three sliders. If it is your anti-aliasing in the Quick settings, as it is by default,
+  it turns on by itself. It uses about 600 MB more graphics memory at 4K; **SMAA + Temporal** saves it.
+- On those systems Light and Shade compares FSR's picture with the game's a few times after a city loads. If your graphics
+  driver draws it wrong, SMAA + Temporal takes over by itself, and LightAndShade.log says so.
+- Nothing changes on Windows.
+
+### Clouds that keep their detail under this sky
+
+- With **Volumetric Weather 1.7 or later**, the clouds under Light and Shade's own sky no longer wash out into flat white by
+  day: their sunlit tops stay brighter than the sky and their shaded parts keep their depth.
+- Light and Shade no longer makes a profile in Volumetric Weather 1.7 or later. Volumetric Weather's own **(mod defaults)**
+  are tuned for this sky instead, while Light and Shade draws it: the lighter Classic clouds on its Low and Medium quality
+  presets, the more detailed clouds on High. If you use your own profile there, or have unsaved changes, your look stays as
+  it is; pick **(mod defaults)** for the tuned one.
+- If you already have the "Light and Shade" profile, you keep it. It is changed once, so its clouds keep their detail too,
+  and it gets Volumetric Weather 1.7's soft horizon, in place of clouds curving down to it under an overcast sky, and its
+  distant clouds. This happens only while its cloud brightness is as Light and Shade made it. If that profile has
+  unsaved changes, the update waits until you load a city with those changes saved or discarded.
+  Its cloud style stays. The horizon and the distant clouds stay too if you changed any of those settings yourself. Your
+  other Volumetric Weather profiles look as they did. With an older Volumetric Weather nothing changes until it is updated.
+
 ## 0.1.4 (alpha) — 2026-12-21
 
 ### Police, ambulance and fire engine lights

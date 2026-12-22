@@ -6,6 +6,8 @@
 #                                                          test's own FSR, and Dynamic Resolution's sizes (two editors at once)
 #   FSRT_MOD=sliders bash tools/fsr/run.sh <a work folder> the mod's own effect with each of FSR's sliders at its ends
 #   FSRT_MOD=cars bash tools/fsr/run.sh <a work folder>    the vehicles' motion given to FSR, pixel by pixel against Unity's rays, and its cost
+#   FSRT_PORTABLE=1 ...                                    the Mac and Linux passes on Direct3D 11: the same numbers are wanted
+#   FSRT_API=glcore ...                                    the same passes on OpenGL, as Linux runs them (a Mac's Metal cannot run here)
 # Prints one line a case and solver; "edge" = the mean error at the shape's edge against 8 x 8 supersampling, "elsewhere" = the
 # worst pixel off it (trails), "light" = brightness against the true one. Exit 1: an editor failed, or a case is missing.
 H="$(cd "$(dirname "$0")" && pwd)"; U="${UNITY:-/c/Program Files/Unity/Editor/Unity.exe}"; mkdir -p "$1"; D="$(cd "$1" && pwd)"
@@ -15,7 +17,7 @@ if [ "$FSRT_MOD" = 1 ]; then A="smaa+fsr,mod-fsr,mod-fsr-vectors,smaa+t,mod-smaa
 if [ "$FSRT_MOD" = sliders ]; then A="mod-fsr,mod-s0,mod-s100,mod-m0,mod-m100"; B="mod-t50,mod-t100,mod-crisp,mod-calm,smaa+t"; fi
 one() {
     bash "$H/make-project.sh" "$D/$1" && cd "$D/$1/UnityProject" && : > fsr-test-output.txt
-    FSRT_MOD="$3" FSRT_SOLVERS="$2" FSRT_CASES="$C" "$U" -batchmode -force-d3d11 -projectPath "$(cygpath -w "$PWD")" -executeMethod FsrTest.Run -logFile "$(cygpath -w "$D/$1.log")" > /dev/null 2>&1
+    FSRT_MOD="$3" FSRT_SOLVERS="$2" FSRT_CASES="$C" "$U" -batchmode -force-${FSRT_API:-d3d11} -projectPath "$(cygpath -w "$PWD")" -executeMethod FsrTest.Run -logFile "$(cygpath -w "$D/$1.log")" > /dev/null 2>&1
 }
 if [ "$FSRT_MOD" = cars ]; then one a "" cars; grep "^motion\|^EXC" "$D/a/UnityProject/fsr-test-output.txt"; grep -q "^motion PASS" "$D/a/UnityProject/fsr-test-output.txt"; exit; fi
 if [ "$FSRT_COST" = 1 ]; then one a "$A"; cat "$D/a/UnityProject/fsr-test-output.txt"; exit; fi
@@ -24,9 +26,10 @@ for p in a b; do grep -q '^done' "$D/$p/UnityProject/fsr-test-output.txt" || { e
 if grep -hE '^Shader error|error CS|Releasing render texture that is set to be RenderTexture.active' "$D"/[ab].log; then bad=1; fi
 if [ "$FSRT_MOD" = 1 ]; then
     grep '^allocation fallback' "$D/b/UnityProject/fsr-test-output.txt"
+    if grep -h "^check .*FAIL" "$D"/[ab]/UnityProject/fsr-test-output.txt; then bad=1; fi
     [ "$(grep -c '^allocation fallback' "$D/b/UnityProject/fsr-test-output.txt")" = 5 ] || bad=1
 fi
-cat "$D"/[ab]/UnityProject/fsr-test-output.txt | grep "^case\|^EXC\|^injected\|^size\|^mod \|^switched\|^two\|^chosen\|^log" | sort -s -k2,2
+cat "$D"/[ab]/UnityProject/fsr-test-output.txt | grep "^case\|^EXC\|^injected\|^size\|^mod \|^switched\|^two\|^chosen\|^check\|^log" | sort -s -k2,2
 want=$(( $(echo "$A${B:+,$B}" | tr ',' '\n' | wc -l) * $(echo "$C" | tr ',' '\n' | wc -l) )); got=$(cat "$D"/[ab]/UnityProject/fsr-test-output.txt | grep -c '^case')
 [ "$want" = "$got" ] || { echo "FAIL  $got of $want lines"; bad=1; }
 exit ${bad:-0}

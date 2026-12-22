@@ -37,7 +37,11 @@
 
 #define FSR3UPSCALER_BIND_UAV_INTERNAL_UPSCALED                     0
 #define FSR3UPSCALER_BIND_UAV_UPSCALED_OUTPUT                       1
+#ifdef FSR56_PORTABLE
+#define FSR3UPSCALER_BIND_SRV_NEW_LOCKS                             9
+#else
 #define FSR3UPSCALER_BIND_UAV_NEW_LOCKS                             2
+#endif
 
 #define FSR3UPSCALER_BIND_CB_FSR3UPSCALER                           0
 

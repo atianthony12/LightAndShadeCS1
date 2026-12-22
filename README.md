@@ -22,8 +22,9 @@ multiple visual mods like RenderIt! and Lumina.
 - **Better materials** and sun glints on roads and buildings.
 - **Enhanced car headlights**, tail and brake lights, and better street lamps with their own shadows.
 - **Its own picture**: contrast, color, anti-aliasing, sharpening and a soft glare. No LUT needed.
-- **SMAA + FSR 3.1** smooths edges at full resolution on Windows with DirectX 11. It uses about
-  600 MB more graphics memory at 4K. Select **SMAA + Temporal** in Quick settings to save memory.
+- **SMAA + FSR 3.1** smooths edges at full resolution on Windows (DirectX 11), Mac (Metal) and
+  Linux (OpenGL 4.3 or later). It uses about 600 MB more graphics memory at 4K. Select
+  **SMAA + Temporal** in Quick settings to save memory.
 - **Two looks** to pick from: Natural (the default) and Cinematic. A look sets every light setting;
   the **Quality tier** (Low, Medium, High, Ultra (hidden)) sets the costly ones.
 - **A Performance tab** that draws props and trees with fewer calls.
@@ -43,12 +44,15 @@ multiple visual mods like RenderIt! and Lumina.
 By default the mod overrides every setting from RenderIt!, Lumina, Theme Mixer, etc., but you can
 unlock features from those mods on the panel's **Unlock** tab.
 
-With [Real Glass](https://steamcommunity.com/sharedfiles/filedetails/?id=3823419476) or
-[Volumetric Weather](https://steamcommunity.com/sharedfiles/filedetails/?id=3805863507) enabled, the
-first city you load picks a **Light and Shade** profile in each of them, once, made for Light and Shade's light
-(in Real Glass, the author's own profile; in Volumetric Weather, the author's own too, built on its "(new defaults)":
-the clouds', rain's and fog's brightness, opacity and tint and the lamps' halos, none of which costs frames; an update may make Volumetric
-Weather's **Light and Shade** profile again, as 0.1.2 does once). Your look before is kept: if it
+With [Volumetric Weather](https://steamcommunity.com/sharedfiles/filedetails/?id=3805863507) 1.7 or later, its
+**(mod defaults)** are tuned for Light and Shade's sky while Light and Shade draws it: the clouds', rain's and fog's
+brightness, opacity and tint and the lamps' halos, none of which costs frames. Your own profiles and unsaved
+changes there stay as they are. A **Light and Shade** profile made there by an earlier version stays too; 0.1.5
+changes it once, for Volumetric Weather 1.7.
+
+With [Real Glass](https://steamcommunity.com/sharedfiles/filedetails/?id=3823419476), or a Volumetric Weather
+older than 1.7, the first city you load picks a **Light and Shade** profile in it, once, made for Light and
+Shade's light. Your look before is kept: if it
 was not saved in a profile, or had unsaved changes, it is saved first as a profile named **Before Light and
 Shade**; otherwise it stays in the profile you had picked. Pick it in that mod's panel to go back.
 

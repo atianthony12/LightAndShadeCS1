@@ -117,7 +117,8 @@ public static class FsrTest
         try
         {
             PlayerSettings.colorSpace = ColorSpace.Linear;
-            Out.AppendLine("device " + SystemInfo.graphicsDeviceVersion);
+            RealLight.Lighting.Fsr.Portable |= Environment.GetEnvironmentVariable("FSRT_PORTABLE") == "1";
+            Out.AppendLine("device " + SystemInfo.graphicsDeviceVersion + (RealLight.Lighting.Fsr.Portable ? ", the Mac and Linux passes" : ""));
             string size = Environment.GetEnvironmentVariable("FSRT_SIZE");
             if (!string.IsNullOrEmpty(size))
             {
@@ -480,13 +481,30 @@ public static class FsrTest
         const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
         if (!(bool)shaders.GetField("_read", Hidden).GetValue(null))
         {
-            AssetBundle bundle = AssetBundle.LoadFromFile("../RealLight/Resources/reallight-fsr-win.bundle");
+            // The Mac's and Linux's bundles do not open here: their passes are taken from the sources they are built from.
+            bool sources = RealLight.Lighting.Fsr.Portable;
+            AssetBundle bundle = sources ? null : AssetBundle.LoadFromFile("../RealLight/Resources/reallight-fsr-win.bundle");
             var computes = (Dictionary<string, ComputeShader>)shaders.GetField("Computes", Hidden).GetValue(null);
-            foreach (ComputeShader c in bundle.LoadAllAssets<ComputeShader>())
+            var all = new List<ComputeShader>();
+            if (sources)
+            {
+                foreach (string file in FsrBundleBuilder.PortableFiles)
+                {
+                    if (file.EndsWith(".compute"))
+                        all.Add(AssetDatabase.LoadAssetAtPath<ComputeShader>(file));
+                }
+            }
+            else
+            {
+                all.AddRange(bundle.LoadAllAssets<ComputeShader>());
+            }
+
+            foreach (ComputeShader c in all)
                 computes[c.name] = c;
-            shaders.GetField("_inputs", Hidden).SetValue(null, bundle.LoadAllAssets<Shader>()[0]);
+            shaders.GetField("_inputs", Hidden).SetValue(null, sources ? AssetDatabase.LoadAssetAtPath<Shader>("Assets/Fsr/FsrInputs.shader") : bundle.LoadAllAssets<Shader>()[0]);
             shaders.GetField("_read", Hidden).SetValue(null, true);
-            bundle.Unload(false);
+            if (bundle != null)
+                bundle.Unload(false);
             Out.AppendLine("mod offered " + RealLight.Lighting.FsrShaders.Offered + " passes " + computes.Count);
         }
 
@@ -732,12 +750,76 @@ public static class FsrTest
         UnityEngine.Object.DestroyImmediate(target);
     }
 
+    /// <summary>The look FSR's picture is given off Direct3D 11 (FsrCheck): what it lets pass and what it stops, by day and by night.</summary>
+    private static void Checks()
+    {
+        foreach (float light in new[] { 1f, 0.02f })
+        {
+            var frame = new RenderTexture(640, 360, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
+            var other = new RenderTexture(640, 360, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
+            var made = new Texture2D(64, 36, TextureFormat.RGBAFloat, false, true);
+            // A sky over a darker town.
+            Func<float, float, bool, bool, Color[]> scene = (gain, noise, flip, nan) =>
+            {
+                var c = new Color[64 * 36];
+                var r = new System.Random(5);
+                for (int i = 0; i < c.Length; i++)
+                {
+                    int y = flip ? 35 - i / 64 : i / 64;
+                    float v = light * gain * ((y > 20 ? 0.6f : 0.05f + 0.2f * ((i % 64 / 4 + y / 4) % 2)) + noise * ((float)r.NextDouble() - 0.5f));
+                    c[i] = nan && i % 7 != 0 ? new Color(float.NaN, float.NaN, float.NaN) : new Color(v, v, v * 1.1f);
+                }
+                return c;
+            };
+            made.SetPixels(scene(1f, 0f, false, false));
+            made.Apply();
+            Graphics.Blit(made, frame);
+            var cases = new[]
+            {
+                new KeyValuePair<string, Color[]>("same", scene(1f, 0f, false, false)), new KeyValuePair<string, Color[]>("noisy", scene(1f, 0.1f, false, false)),
+                new KeyValuePair<string, Color[]>("!black", scene(0f, 0f, false, false)), new KeyValuePair<string, Color[]>("!upside down", scene(1f, 0f, true, false)),
+                new KeyValuePair<string, Color[]>("!not a number", scene(1f, 0f, false, true)), new KeyValuePair<string, Color[]>("!half as bright", scene(0.4f, 0f, false, false)),
+            };
+            foreach (var k in cases)
+            {
+                made.SetPixels(k.Value);
+                made.Apply();
+                Graphics.Blit(made, other);
+                var check = new RealLight.Lighting.FsrCheck();
+                int stopped = 0;
+                for (int i = 1; i <= 40 && stopped == 0; i++)
+                {
+                    if (!check.Good(frame, other))
+                        stopped = i;
+                }
+                bool right = k.Key[0] == '!' ? stopped == RealLight.Lighting.FsrCheck.Tries : stopped == 0;
+                Out.AppendLine("check light " + F(light) + " " + k.Key + ": off " + F(check.Off) + " stopped at " + stopped + (right ? "" : " FAIL"));
+                check.Release();
+            }
+            // A black frame (the city not drawn yet): a black picture passes, but is not said to be checked until there is light.
+            made.SetPixels(scene(0f, 0f, false, false));
+            made.Apply();
+            Graphics.Blit(made, other);
+            var late = new RealLight.Lighting.FsrCheck();
+            bool dark = late.Good(other, other) && late.Off < 0f;
+            for (int i = 2; i <= 30; i++)
+                dark &= late.Good(frame, frame);
+            Out.AppendLine("check light " + F(light) + " black first frame: then off " + F(late.Off) + (dark && late.Off >= 0f ? "" : " FAIL"));
+            late.Release();
+            RenderTexture.active = null;
+            frame.Release();
+            other.Release();
+            UnityEngine.Object.DestroyImmediate(made);
+        }
+    }
+
     /// <summary>As Dynamic Resolution and Lumina do it: renders smaller and larger than the screen, a change between frames, two a frame.</summary>
     private static void Sizes()
     {
         _frames = 64;
         if (_camObject.GetComponent<FsrTestNoise>() == null)
             _camObject.AddComponent<FsrTestNoise>();
+        Checks();
         // The inputs, output and two points partway through the compute allocations. The
         // temporal solver must still draw, and choosing FSR again must start a clean history.
         foreach (string fail in new[] { "motion in", "depth in", "picture", "shading change", "unbind" })
@@ -1176,7 +1258,7 @@ public sealed class FsrTestEffect : MonoBehaviour
     internal static Vector2 Sign = Vector2.one;
 
     private RealLight.Lighting.Fsr _fsr;
-    private Material _taa, _white;
+    private Material _taa, _white, _turn;
     private bool _smaa, _ready;
     private Renderer _masked;
     private Matrix4x4 _maskedBefore;
@@ -1254,7 +1336,17 @@ public sealed class FsrTestEffect : MonoBehaviour
 
         Graphics.SetRenderTarget(_motion);
         GL.Clear(false, true, new Color(Motion.x, Motion.y, 0f, 0f));
-        Graphics.Blit(Shader.GetGlobalTexture("_CameraDepthTexture"), _depthIn);
+        if (SystemInfo.usesReversedZBuffer)
+        {
+            Graphics.Blit(Shader.GetGlobalTexture("_CameraDepthTexture"), _depthIn);
+        }
+        else
+        {
+            if (_turn == null)
+                _turn = new Material(Shader.Find("Hidden/FsrTestUnlit"));
+            Graphics.Blit(Shader.GetGlobalTexture("_CameraDepthTexture"), _depthIn, _turn, 4); // OpenGL's, as FsrInputs.shader gives it
+        }
+
                 if (_masked != null)
         {
             // Where the moving thing is and where it was: the best mask the game could ever give.

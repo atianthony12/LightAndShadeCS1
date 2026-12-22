@@ -23,14 +23,16 @@
 #define FSR3UPSCALER_BIND_SRV_CURRENT_LUMA                    0
 #define FSR3UPSCALER_BIND_SRV_FARTHEST_DEPTH                  1
 
+#ifndef FSR56_PORTABLE
 #define FSR3UPSCALER_BIND_UAV_SPD_GLOBAL_ATOMIC               0
 #define FSR3UPSCALER_BIND_UAV_FRAME_INFO                      1
+#endif
 #define FSR3UPSCALER_BIND_UAV_SPD_MIPS_LEVEL_0                2
 #define FSR3UPSCALER_BIND_UAV_SPD_MIPS_LEVEL_1                3
 #define FSR3UPSCALER_BIND_UAV_SPD_MIPS_LEVEL_2                4
 #define FSR3UPSCALER_BIND_UAV_SPD_MIPS_LEVEL_3                5
 #define FSR3UPSCALER_BIND_UAV_SPD_MIPS_LEVEL_4                6
-#ifdef SHADER_API_GLCORE
+#if defined(SHADER_API_GLCORE) && !defined(FSR56_PORTABLE)
 #define FSR3UPSCALER_BIND_UAV_FARTHEST_DEPTH_MIP1             7
 #else
 #define FSR3UPSCALER_BIND_UAV_SPD_MIPS_LEVEL_5                7

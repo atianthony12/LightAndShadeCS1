@@ -15,7 +15,8 @@
 # holds no compute program. The release runs both (tools\release.ps1).
 #
 # -Fsr (2026-12-20): reallight-fsr-win.bundle, FsrBundleBuilder.cs's list (Assets/Fsr: RealLight/FsrInputs and the seven
-# compute passes of AMD's FSR 3.1), by the same two routes. Direct3D 11 only: there is no Mac or Linux FSR bundle.
+# compute passes of AMD's FSR 3.1), by the same two routes. The two more passes of the Mac's and Linux's bundles
+# (the builder's MoreFiles) are not in this one: test-metal.ps1 -Fsr compiles the Mac's.
 #
 # A RELEASE CHECK, on the Windows bundle (RealLight\Resources\reallight-win.bundle, the one the day's
 # builds write): it checks the bytes that bundle holds, so it is as current as the last
@@ -100,6 +101,7 @@ New-Item -ItemType Directory -Force $dxbc, $isa | Out-Null
 # bundle; its asset path (lower case) is what the bundle's table of contents lists.
 $builder = Join-Path $root "UnityProject\Assets\Editor\$builderName"
 $builderText = Get-Content $builder -Raw
+if ($Fsr) { $builderText = ($builderText -split 'string\[\] MoreFiles')[0] } # the Windows bundle's files alone
 $files = @([regex]::Matches($builderText, ('"Assets/' + $folder + '/([\w/]+)\.shader"')) | ForEach-Object { $_.Groups[1].Value })
 $computes = @([regex]::Matches($builderText, ('"Assets/' + $folder + '/([\w/]+)\.compute"')) | ForEach-Object { $_.Groups[1].Value })
 if ($Fsr -and ($Performance -or $computes.Count -ne 7)) {

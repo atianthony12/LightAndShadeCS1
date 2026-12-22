@@ -1,7 +1,7 @@
 An opinionated, all-in-one graphics overhaul mod, with one purpose: to bring realistic graphics to the game without the need to use multiple visual mods.
 
 [h1]Work in progress, expect to find bugs[/h1]
-The mod won't save anything to your savefile, so you can unsubscribe any time. It's still in active development, so it's not fully polished. It was only tested on DX11 (Windows) and OpenGL (Linux).
+The mod won't save anything to your savefile, so you can unsubscribe any time. It's still in active development, so it's not fully polished. It was only tested on DX11 (Windows) and OpenGL (Linux). SMAA + FSR 3.1 is new on Mac and Linux and hasn't been tried in the game there: if the picture looks wrong, pick SMAA + Temporal in the Quick settings.
 
 [h1]What it does[/h1]
 [list]
@@ -21,7 +21,11 @@ There's too many options to list here, but you can experiment with them, and at 
 [h3]Render It!, Lumina, Dynamic Resolution, and other visual mods[/h3]
 You can use other visual mods with Light and Shade (LS), though keep in mind that this mod will override the visual picture, but you can unlock some features like LUT. Ideally, you should disable those mods when using it with LS to get the intended result (this is easier with [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2881031511]Skyve[/url]). Make sure to back up the settings and configs for those mods before you commit to this one.
 [h3][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3805863507]Volumetric Weather[/url] and [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3823419476]Real Glass & Water[/url][/h3]
-Neither mod is needed to run, but it's part of what makes the graphics look better so I recommend that you try them with this mod. Light and Shade will write a profile to both that look good with it and auto-select it.
+Both mods are optional. I recommend trying them with Light and Shade.
+
+With Volumetric Weather 1.7 or later, choose [b](mod defaults)[/b] to use the cloud, rain and fog settings tuned for Light and Shade's sky. Light and Shade leaves your profile selection and unsaved changes alone. If you still use the Light and Shade profile from an earlier version, it can receive a one-time update when its original cloud brightness settings are intact.
+
+With Real Glass & Water or an older version of Volumetric Weather, Light and Shade creates and selects a profile once, on the first city load with that mod enabled.
 
 [hr][/hr]
 [h3]Source code[/h3]

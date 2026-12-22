@@ -7,6 +7,12 @@
 #   ... -Bundle <another mac bundle> -Std macos-metal1.1         # another build, one version
 #   ... -Performance                                              # the Performance tab's bundle (2026-12-04)
 #
+#   ... -Fsr                                                      # FSR 3.1's bundle (2026-12-22)
+#
+# -Fsr: reallight-fsr-mac.bundle by FsrBundleBuilder.cs's list, its compute passes as -Performance's below. More is asked of them,
+# as what compiles here can still be wrong there: no texture read and written in one pass (an older Mac has that for 32-bit
+# formats alone), one kernel a compute shader.
+#
 # -Performance: reallight-performance-mac.bundle, its shaders from PerformanceBundleBuilder.cs's list, AND its
 # compute shaders (GpuTreeCull.compute: GpuTrees' culling, on a Mac when supportsComputeShaders): their Metal
 # kernels sit in the bundle as plain text ([uint32, changes with each build][uint32 length = text + 13][the text, NUL-ended],
@@ -49,6 +55,7 @@ param(
     [string]$Metal = $(if ($env:RL_METAL) { $env:RL_METAL } elseif ($env:RG_METAL) { $env:RG_METAL } else { Join-Path $env:ProgramFiles "Metal Developer Tools\bin\metal.exe" }),
     [string]$Bundle = "",
     [switch]$Performance,
+    [switch]$Fsr,
     [string[]]$Std = @("macos-metal1.1", "metal4.0"),
     [string]$OutDir = (Join-Path $env:TEMP "rl_metalcheck"),
     [int]$CallSeconds = 120
@@ -62,10 +69,10 @@ function Fail([string]$text) { Write-Host "FAIL $text"; $script:fails++ }
 # A comma-joined list is one token when the script is run with -File, so split either way.
 $Std = @($Std | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 
-if (-not $Bundle) { $Bundle = Join-Path $root ("RealLight\Resources\" + $(if ($Performance) { "reallight-performance-mac.bundle" } else { "reallight-mac.bundle" })) }
+if (-not $Bundle) { $Bundle = Join-Path $root ("RealLight\Resources\" + $(if ($Fsr) { "reallight-fsr-mac.bundle" } elseif ($Performance) { "reallight-performance-mac.bundle" } else { "reallight-mac.bundle" })) }
 # The list's file and the asset folder its shaders sit in (the bundle's table of contents names them by it).
-$builderName = if ($Performance) { "PerformanceBundleBuilder.cs" } else { "BundleBuilder.cs" }
-$folder = if ($Performance) { "Performance" } else { "RealLight" }
+$builderName = if ($Fsr) { "FsrBundleBuilder.cs" } elseif ($Performance) { "PerformanceBundleBuilder.cs" } else { "BundleBuilder.cs" }
+$folder = if ($Fsr) { "Fsr" } elseif ($Performance) { "Performance" } else { "RealLight" }
 
 if (Test-Path $Metal -PathType Container) { $Metal = Join-Path $Metal "metal.exe" }
 if (-not (Test-Path $Metal)) {
@@ -164,6 +171,7 @@ if ($computes.Count -gt 0) {
         $program = $text.Substring($at, $end - $at)
         if ($program -notmatch '(?m)^kernel\s+void\s+computeMain') { continue }
         if ([BitConverter]::ToUInt32($raw, $at - 4) -ne $program.Length + 13) { Fail "a Metal kernel at byte $at whose length field is not its text's (another Unity version?)"; continue }
+        if ($Fsr -and $program -match "access::read_write") { Fail "FSR kernel $kernels reads and writes one texture (an older Mac cannot)" }
         $file = Join-Path $src ("compute.{0}.kernel.metal" -f $kernels)
         [IO.File]::WriteAllText($file, $program, [Text.Encoding]::ASCII)
         $slots = { param($kind) @([regex]::Matches($program, "\[\[\s*$kind\s*\((\d+)\)\s*\]\]") | ForEach-Object { [int]$_.Groups[1].Value }) }
@@ -173,6 +181,7 @@ if ($computes.Count -gt 0) {
             Buffers = @(& $slots "buffer").Count })
         $kernels++
     }
+    if ($Fsr -and $kernels -ne $computes.Count) { Fail "$kernels Metal kernels for $($computes.Count) compute shaders" }
     if ($kernels -eq 0) { Fail ("$builderName lists " + ($computes -join ", ") + ".compute but the bundle holds no Metal kernel") }
     Write-Host ("{0} compute shader(s) in the list, {1} Metal kernels in the bundle" -f $computes.Count, $kernels)
 }

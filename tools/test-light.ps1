@@ -2021,5 +2021,20 @@ foreach ($c in @(@(1.0, 0.0, 0.0), @(1.0, 1.0, 0.0), @(1.0, 0.0, 0.5), @(0.0, 1.
 Check "the lamps' halos as before in clear air, in the thickest fog and in rain (the Visibility row at its top), none by day" ($hBad.Count -eq 0) ($hBad -join "; ")
 Write-Host ("note  the lamps' halos at night, clear: x{0:F2}; Visibility 30 km x{1:F2}, 10 km x{2:F2}; fog 50% x{3:F2} (before x{4:F2}); thickest fog x{5:F2}" -f `
     $glareType::HaloFactor(1, 0, 0), $glareType::HaloFactor(1, [single]$hz[3], 0), $glareType::HaloFactor(1, [single]$hz[4], 0), $glareType::HaloFactor(1, [single]$hz[1], 0), (& $oldHalo 1.0 0.5 0.0), $glareType::HaloFactor(1, 1, 0))
+
+# FSR's picture against the frame's (FsrCheck, off Direct3D 11), at 16 x 16: what stops it, and a black frame, where a match says nothing.
+$fcType = $asm.GetType('RealLight.Lighting.FsrCheck', $true)
+function Grey16([int]$up, [int]$down) {
+    $c = [Activator]::CreateInstance([UnityEngine.Color32[]], 256)
+    for ($i = 0; $i -lt 256; $i++) { $v = [byte]$(if ($i -lt 128) { $down } else { $up }); $c[$i] = New-Object UnityEngine.Color32 $v, $v, $v, 255 }
+    return , $c
+}
+$fcDay = Grey16 200 60; $fcNight = Grey16 28 9; $fcBlack = Grey16 0 0
+$fcOff = @(@($fcDay, $fcDay), @($fcDay, $fcBlack), @($fcDay, (Grey16 60 200)), @($fcNight, $fcBlack), @($fcBlack, $fcDay)) | ForEach-Object { $fcType::Apart($_[0], $_[1]) }
+Check "FSR's picture: the frame itself passes; black, upside down, black at night or light on a black frame do not" `
+    (($fcOff[0] -eq 0) -and (@($fcOff[1..4] | Where-Object { $_ -le $fcType::Most }).Count -eq 0)) (($fcOff | ForEach-Object { "{0:P0}" -f $_ }) -join ", ")
+Check "... and a black frame is not said to be checked, a night's or a day's is" `
+    ($fcType::Dark($fcBlack) -and -not $fcType::Dark($fcNight) -and -not $fcType::Dark($fcDay)) ""
+
 Write-Host ""
 if ($failed -eq 0) { Write-Host "all passed" } else { Write-Host "$failed FAILED"; exit 1 }

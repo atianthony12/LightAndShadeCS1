@@ -8,23 +8,37 @@ using UnityEngine.Rendering;
 namespace RealLight.Lighting
 {
     /// <summary>
-    /// FSR 3.1's shaders from their own bundle in the DLL (build-fsr-bundle.ps1): Windows on Direct3D 11 only. Read at the first
-    /// use, so that a player who never picks FSR never pays for it.
+    /// FSR 3.1's shaders from their own bundle in the DLL (build-fsr-bundle.ps1), one a platform: Windows on Direct3D 11, Linux on
+    /// OpenGL, Mac on Metal (2026-12-22). Read at the first use, so that a player who never picks FSR never pays for it.
     /// </summary>
     public static class FsrShaders
     {
-        private const string Resource = "RealLight.Resources.reallight-fsr-win.bundle";
+        private static string Resource
+        {
+            get
+            {
+                return "RealLight.Resources.reallight-fsr-" + (Application.platform == RuntimePlatform.OSXPlayer ? "mac" :
+                       Application.platform == RuntimePlatform.LinuxPlayer ? "linux" : "win") + ".bundle";
+            }
+        }
 
         private static readonly Dictionary<string, ComputeShader> Computes = new Dictionary<string, ComputeShader>();
         private static Shader _inputs;
         private static bool _read;
 
-        /// <summary>FSR can be offered here: Windows, Direct3D 11, compute shaders and every texture format its passes write.</summary>
+        /// <summary>
+        /// FSR can be offered here: Direct3D 11 on Windows, OpenGL on Linux (4.3 and up: a Mac's stops at 4.1), Metal on a Mac, with
+        /// compute shaders and every texture format its passes write.
+        /// </summary>
         public static bool Offered
         {
             get
             {
-                if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D11 || !SystemInfo.supportsComputeShaders || SystemInfo.graphicsShaderLevel < 50)
+                GraphicsDeviceType api = SystemInfo.graphicsDeviceType;
+                bool known = api == GraphicsDeviceType.Direct3D11 ? SystemInfo.graphicsShaderLevel >= 50
+                    : api == GraphicsDeviceType.Metal ? Application.platform == RuntimePlatform.OSXPlayer
+                    : api == GraphicsDeviceType.OpenGLCore && Application.platform == RuntimePlatform.LinuxPlayer;
+                if (!known || !SystemInfo.supportsComputeShaders || !Fsr.Portable && !SystemInfo.SupportsRenderTextureFormat(Fsr.Atomics))
                     return false;
                 foreach (RenderTextureFormat f in Fsr.Formats)
                 {

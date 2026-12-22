@@ -54,5 +54,10 @@ FFX_FSR3UPSCALER_NUM_THREADS
 FFX_FSR3UPSCALER_EMBED_ROOTSIG_CONTENT
 void CS(int2 iDispatchThreadId : SV_DispatchThreadID)
 {
+#if defined(FSR56_PORTABLE)
+    if (RenderSize().x <= 0) {
+        rw_previous_depth[iDispatchThreadId.y * 16384 + iDispatchThreadId.x] = 0u; // Light and Shade: never: a plain write, without which Unity 5.6 calls the buffer read-only on Metal
+    }
+#endif
     PrepareInputs(iDispatchThreadId);
 }

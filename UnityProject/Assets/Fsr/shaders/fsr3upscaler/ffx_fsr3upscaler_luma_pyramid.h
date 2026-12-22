@@ -47,7 +47,7 @@ FFX_STATIC const FfxInt32 LOG_LUMA        = 0;
 FFX_STATIC const FfxInt32 LUMA            = 1;
 FFX_STATIC const FfxInt32 DEPTH_IN_METERS = 2;
 
-#ifdef SHADER_API_GLCORE
+#if defined(SHADER_API_GLCORE) && !defined(FSR56_PORTABLE)
 FFX_STATIC const FfxInt32 MAX_MIP         = 4;
 #else
 FFX_STATIC const FfxInt32 MAX_MIP         = 5;
@@ -91,6 +91,7 @@ void SpdStore(FfxInt32x2 pix, FfxFloat32x4 outValue, FfxUInt32 index, FfxUInt32 
         StoreFarthestDepthMip1(pix, outValue[DEPTH_IN_METERS]);
     }
 
+#if !defined(FSR56_PORTABLE) // FsrLumaAverage.compute
     if (index == MipCount() - 1) { //accumulate on 1x1 level
 
         if (all(FFX_EQUAL(pix, FfxInt32x2(0, 0))))
@@ -113,6 +114,7 @@ void SpdStore(FfxInt32x2 pix, FfxFloat32x4 outValue, FfxUInt32 index, FfxUInt32 
             StoreFrameInfo(frameInfo);
         }
     }
+#endif
 }
 
 FfxFloat32x4 SpdLoadIntermediate(FfxUInt32 x, FfxUInt32 y)

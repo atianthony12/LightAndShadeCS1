@@ -1,12 +1,12 @@
 // Light and Shade: FSR 3.1's "accumulate" pass for Unity 5.6, which has no keywords in compute shaders: its options are fixed here.
 #pragma kernel CS
-#if defined(SHADER_API_D3D11)
+#if defined(SHADER_API_D3D11) || defined(SHADER_API_GLCORE) || defined(SHADER_API_METAL)
 #define FFX_FSR3UPSCALER_OPTION_LOW_RESOLUTION_MOTION_VECTORS 1
 #define FFX_FSR3UPSCALER_OPTION_HDR_COLOR_INPUT 1
 #include "ffx_fsr_unity_common.cginc"
 #include "shaders/ffx_fsr3upscaler_accumulate_pass.hlsl"
 #else
-// D3D11 only: elsewhere an empty pass, so that a build for OpenGL or Metal has nothing to refuse.
+// Elsewhere an empty pass, so that no build has anything to refuse.
 [numthreads(1, 1, 1)]
 void CS()
 {

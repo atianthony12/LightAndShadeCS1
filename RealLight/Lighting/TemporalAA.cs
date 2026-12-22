@@ -259,7 +259,8 @@ namespace RealLight.Lighting
 
         /// <summary>
         /// FSR 3.1's upscaler at the render's own size ("Native AA") in place of the temporal solver (2026-12-20, the author: "SMAA +
-        /// TAA is not enough on its own. Can we try FSR?"); docs/PLAN-fsr.md. Where it cannot run (not Direct3D 11) the solver draws.
+        /// TAA is not enough on its own. Can we try FSR?"); docs/PLAN-fsr.md. Where it cannot run
+        /// (<see cref="FsrShaders.Offered"/>) the solver draws.
         /// </summary>
         public void UseFsr(bool on)
         {
@@ -267,7 +268,7 @@ namespace RealLight.Lighting
             if (on && !can && !_loggedNoFsr)
             {
                 _loggedNoFsr = true;
-                Log.Msg("anti-aliasing: FSR 3.1 needs Direct3D 11 and compute shaders (here " + SystemInfo.graphicsDeviceType + "): SMAA + temporal drawn instead");
+                Log.Msg("anti-aliasing: FSR 3.1 needs compute shaders on Direct3D 11 (Windows), OpenGL 4.3 (Linux) or Metal (Mac) (here " + SystemInfo.graphicsDeviceVersion + "): SMAA + temporal drawn instead");
             }
 
             if (can != _fsrOn)
@@ -667,6 +668,8 @@ namespace RealLight.Lighting
 
         // FSR, what it reads beside the picture, what it writes; this render's jitter as it wants it.
         private Fsr _fsr;
+        private FsrCheck _fsrCheck; // off Direct3D 11
+        private bool _fsrChecked;
         private Material _fsrInputs;
         private RenderTexture _fsrMotion, _fsrDepth, _fsrOutput;
         private Vector2 _fsrJitter;
@@ -892,8 +895,10 @@ namespace RealLight.Lighting
                 {
                     Shader inputs = FsrShaders.Inputs;
                     if (inputs == null)
-                        throw new System.InvalidOperationException("its input shader is missing");
+                        throw new System.InvalidOperationException("its input shader is missing or not supported by this graphics card");
                     _fsr = new Fsr(FsrShaders.Get, false);
+                    _fsrCheck = Fsr.Portable ? new FsrCheck() : null;
+                    _fsrChecked = false;
                     VehicleMotion.Wanted = true;
                     _fsrInputs = new Material(inputs) { name = "RealLightFsrInputs", hideFlags = HideFlags.HideAndDontSave };
                 }
@@ -943,6 +948,19 @@ namespace RealLight.Lighting
                 _fsr.MotionFloor = Fsr.MotionFloorAt(FsrMotion);
                 _fsr.Narrow = (float)FsrTrails;
                 _fsr.Run(ref f);
+
+                if (_fsrCheck != null)
+                {
+                    if (!fits)
+                        _fsrCheck.Restart();
+                    if (!_fsrCheck.Good(frame, _fsrOutput))
+                        throw new System.InvalidOperationException("its picture is not the frame's (" + _fsrCheck.Off.ToString("P0") + " off)");
+                    if (!_fsrChecked && _fsrCheck.Off >= 0f && _fsrCheck.Off <= FsrCheck.Most)
+                    {
+                        _fsrChecked = true;
+                        Log.Msg("anti-aliasing: FSR 3.1's picture checked against the frame: " + _fsrCheck.Off.ToString("P1") + " off, as it should be (" + SystemInfo.graphicsDeviceVersion + ")");
+                    }
+                }
             }
             catch (System.Exception e)
             {
@@ -1041,6 +1059,9 @@ namespace RealLight.Lighting
             if (_fsr != null)
                 _fsr.Release();
             _fsr = null;
+            if (_fsrCheck != null)
+                _fsrCheck.Release();
+            _fsrCheck = null;
             DropFsrTextures();
             if (_cars != null)
                 _cars.Release();

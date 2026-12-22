@@ -1,0 +1,65 @@
+// Light and Shade: the end of FSR 3.1's luma pyramid off Direct3D 11. AMD's pass counts its groups with an atomic and lets the last
+// one go on from level 5 to the 1 x 1 level, reading what the others wrote: neither is to be had on Metal here. This pass
+// takes level 5 as finished and gives what that one pixel gives: the mean of a square of 2^(levels - 6) texels, 0 past the picture.
+// What follows the mean is ffx_fsr3upscaler_luma_pyramid.h's SpdStore, word for word.
+#pragma kernel CS
+#if defined(SHADER_API_D3D11) || defined(SHADER_API_GLCORE) || defined(SHADER_API_METAL)
+#include "ffx_fsr_unity_common.cginc"
+#ifndef FSR56_PORTABLE
+#define FSR56_PORTABLE 1
+#endif
+
+#define FSR3UPSCALER_BIND_UAV_FRAME_INFO        0
+#define FSR3UPSCALER_BIND_CB_FSR3UPSCALER       0
+#define FSR3UPSCALER_BIND_CB_SPD                1
+
+#include "shaders/fsr3upscaler/ffx_fsr3upscaler_callbacks_hlsl.h"
+#include "shaders/fsr3upscaler/ffx_fsr3upscaler_common.h"
+
+Texture2D<float2> r_spd_mip5; // x: the log of the brightness, y: the brightness
+
+groupshared float2 gColumns[64];
+
+[numthreads(64, 1, 1)]
+void CS(uint x : SV_GroupIndex)
+{
+    const int2 size = (RenderSize() + 63) / 64;
+    const int side = min(64, 1 << (int)(max(MipCount(), 6u) - 6u));
+    float2 sum = 0.0;
+    if ((int)x < min(side, size.x))
+    {
+        for (int y = 0; y < min(side, size.y); y++)
+            sum += r_spd_mip5[int2(x, y)];
+    }
+
+    gColumns[x] = sum;
+    GroupMemoryBarrierWithGroupSync();
+    if (x == 0u)
+    {
+        float2 mean = 0.0;
+        for (int i = 0; i < 64; i++)
+            mean += gColumns[i];
+        mean /= (float)(side * side);
+
+        float4 frameInfo = LoadFrameInfo();
+        const float fPrevLogLuma = frameInfo[FRAME_INFO_LOG_LUMA];
+        float fLogLuma = mean.x;
+        if (fPrevLogLuma < resetAutoExposureAverageSmoothing)
+        {
+            fLogLuma = fPrevLogLuma + (fLogLuma - fPrevLogLuma) * (1.0f - exp(-DeltaTime()));
+            fLogLuma = ffxMax(0.0f, fLogLuma);
+        }
+
+        frameInfo[FRAME_INFO_EXPOSURE] = ComputeAutoExposureFromLavg(fLogLuma);
+        frameInfo[FRAME_INFO_LOG_LUMA] = fLogLuma;
+        frameInfo[FRAME_INFO_SCENE_AVERAGE_LUMA] = mean.y;
+        StoreFrameInfo(frameInfo);
+    }
+}
+#else
+// Elsewhere an empty pass, so that no build has anything to refuse.
+[numthreads(1, 1, 1)]
+void CS()
+{
+}
+#endif

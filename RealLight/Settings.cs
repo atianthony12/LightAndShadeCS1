@@ -72,10 +72,13 @@ namespace RealLight
         /// WeatherProfileOf012 (2026-12-09): Volumetric Weather's "Light and Shade" is 0.1.2's ("(new defaults)" + the look rows),
         /// made new or made again once over whatever 0.1.0 / 0.1.1 / the player left there (SisterProfiles.UpdateWeather).
         /// It replaces 0.1.1's WeatherProfileLean (retired).
+        /// WeatherProfileSplit (2026-12-15): that profile has Volumetric Weather 1.7's cloud light for Light and Shade's sky, or
+        /// is not to have it (removed, or the player's own brightness); false until such a version is there (SisterProfiles.UpdateSplit).
         /// </summary>
         public static BoolSetting RealGlassProfileSet { get; private set; }
         public static BoolSetting WeatherProfileSet { get; private set; }
         public static BoolSetting WeatherProfileOf012 { get; private set; }
+        public static BoolSetting WeatherProfileSplit { get; private set; }
 
         /// <summary>
         /// The file was written by 0.1.2 or later, whose Natural is the author's "RL 1" (the author, 2026-12-08). A file
@@ -704,7 +707,7 @@ namespace RealLight
         /// false = the game's). <see cref="AaSmaaTemporal"/> (2026-12-13, the author: "an option for SMAA+TAA ... that would be the
         /// default"): Light and Shade's temporal with SMAA 1x on each frame before it (TemporalAA.Smaa); 0.1.3's default.
         /// <see cref="AaFsr"/> (2026-12-20, the author: "let's make SMAA + FSR the default"): AMD's FSR 3.1 in the solver's place, SMAA
-        /// before it (TemporalAA.UseFsr); the default since 0.1.4. Where it cannot run (not Direct3D 11) SMAA + Temporal draws.
+        /// before it (TemporalAA.UseFsr); the default since 0.1.4. Where it cannot run (FsrShaders.Offered) SMAA + Temporal draws.
         /// </summary>
         public static IntSetting AntialiasingMode { get; private set; }
 
@@ -1619,6 +1622,7 @@ namespace RealLight
                 RealGlassProfileSet = new BoolSetting("RealGlassProfileSet", false);
                 WeatherProfileSet = new BoolSetting("WeatherProfileSet", false);
                 WeatherProfileOf012 = new BoolSetting("WeatherProfileOf012", false);
+                WeatherProfileSplit = new BoolSetting("WeatherProfileSplit", false);
                 NaturalOf012 = new BoolSetting("NaturalOf012", true);
                 NaturalOf013 = new BoolSetting("NaturalOf013", true);
                 NaturalOf014 = new BoolSetting("NaturalOf014", true);
