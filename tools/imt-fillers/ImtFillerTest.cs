@@ -15,7 +15,8 @@ using UnityEngine.Rendering;
 /// </summary>
 public static class ImtFillerTest
 {
-    private const int Width = 1280, Height = 720, Samples = 8, ReadX = 480, ReadY = 480; // the middle: every case's filler is inside it
+    private const int Samples = 8;
+    private static int Width = 1280, Height = 720, ReadX = 480, ReadY = 480; // the middle: every case's filler is inside it
     private static RenderTexture _target;
     private static Texture2D _read;
 
@@ -53,8 +54,6 @@ public static class ImtFillerTest
             sun.shadows = LightShadows.None;
             sunObject.transform.rotation = Quaternion.Euler(50f, 30f, 0f);
 
-            _target = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear);
-            _read = new Texture2D(ReadX, ReadY, TextureFormat.RGBAFloat, false, true);
             var cameraObject = new GameObject("camera");
             Camera cam = cameraObject.AddComponent<Camera>();
             cam.renderingPath = RenderingPath.DeferredLighting;
@@ -66,19 +65,34 @@ public static class ImtFillerTest
             cam.nearClipPlane = 5f;
             cam.farClipPlane = 20000f;
             cam.fieldOfView = 30f;
-            cam.targetTexture = _target;
 
-            foreach (float pitch in new[] { 10f, 25f, 60f })
-                foreach (float distance in new[] { 150f, 400f, 1000f, 2000f, 4000f })
-                {
-                    cameraObject.transform.rotation = Quaternion.Euler(pitch, 0f, 0f);
-                    cameraObject.transform.position = -cameraObject.transform.forward * distance;
-                    float pixel = RealLight.Performance.ImtDecals.PixelAt1M(cam.projectionMatrix.m11, Height);
-                    Case(output, cam, cube, filler, pitch, distance, "flat", 1f);
-                    Case(output, cam, cube, filler, pitch, distance, "lines", 5f);
-                    Case(output, cam, cube, filler, pitch, distance, "tall", 100f);
-                    Case(output, cam, cube, filler, pitch, distance, "grown", RealLight.Performance.ImtDecals.Height(1f, distance, 57f, pixel));
-                }
+            // The size the mod's far box is sized by is the render's: the screen's, then Dynamic Resolution's below and above it.
+            foreach (int percent in new[] { 100, 50, 200 })
+            {
+                Width = 1280 * percent / 100;
+                Height = 720 * percent / 100;
+                ReadX = ReadY = 480 * percent / 100;
+                cam.targetTexture = _target = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear);
+                _read = new Texture2D(ReadX, ReadY, TextureFormat.RGBAFloat, false, true);
+                string size = percent == 100 ? "" : percent.ToString();
+                foreach (float pitch in new[] { 10f, 25f, 60f })
+                    foreach (float distance in new[] { 150f, 400f, 1000f, 2000f, 4000f })
+                    {
+                        cam.ResetProjectionMatrix();
+                        cameraObject.transform.rotation = Quaternion.Euler(pitch, 0f, 0f);
+                        cameraObject.transform.position = -cameraObject.transform.forward * distance;
+                        float pixel = RealLight.Performance.ImtDecals.PixelAt1M(cam.projectionMatrix.m11, Height);
+                        if (percent == 100)
+                        {
+                            Case(output, cam, cube, filler, pitch, distance, "flat", 1f);
+                            Case(output, cam, cube, filler, pitch, distance, "lines", 5f);
+                            Case(output, cam, cube, filler, pitch, distance, "grown", RealLight.Performance.ImtDecals.Height(1f, distance, 57f, pixel));
+                        }
+
+                        Case(output, cam, cube, filler, pitch, distance, "tall" + size, 100f);
+                        Case(output, cam, cube, filler, pitch, distance, "far" + size, RealLight.Performance.ImtDecals.FarHeight(1f, distance, 80f, pixel));
+                    }
+            }
         }
         catch (Exception e)
         {

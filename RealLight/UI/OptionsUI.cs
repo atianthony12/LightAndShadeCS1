@@ -153,6 +153,7 @@ namespace RealLight.UI
             switch (row.Kind)
             {
                 case RowKind.Status:
+                case RowKind.Text:
                     // Live text belongs to the panel; this page has none.
                     return null;
 

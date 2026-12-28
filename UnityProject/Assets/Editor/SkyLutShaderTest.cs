@@ -113,34 +113,34 @@ public static class SkyLutShaderTest
             // At y = 0 a missing eye.y would pass. Here it would put the face 13 m above the sea.
             cam.transform.position = new Vector3(10f, -12f, -100f);
             Vector3 eye = cam.transform.position;
-            float far = cam.farClipPlane;
-            Vector3 r0 = cam.ViewportToWorldPoint(new Vector3(0f, 0f, far)) - eye;
-            Vector3 r1 = cam.ViewportToWorldPoint(new Vector3(1f, 0f, far)) - eye;
-            Shader.SetGlobalVector("_RLViewRay0", new Vector4(r0.x, r0.y, r0.z, eye.x));
-            Shader.SetGlobalVector("_RLViewRay1", new Vector4(r1.x, r1.y, r1.z, eye.z));
-            Vector3 r2 = cam.ViewportToWorldPoint(new Vector3(0f, 1f, far)) - eye;
-            Shader.SetGlobalVector("_RLViewRay2", new Vector4(r2.x, r2.y, r2.z, eye.y));
-            Shader.SetGlobalVector("_RLViewRay3", cam.ViewportToWorldPoint(new Vector3(1f, 1f, far)) - eye);
+            Rays(cam);
             effect.enabled = false;
             Color[] movedPlain = Grab(cam, target);
             effect.enabled = true;
             Shader.SetGlobalFloat("_RLSkyLutBypass", 1f);
             Shader.SetGlobalVector("_RLEdgeFade", new Vector4(230f, 60f, 0f, 0f));
             Color[] faded = Grab(cam, target);
-            // ... and with the softer horizon over it (HorizonSoft.cginc; the row x 1000, so that 300 m away shows it).
-            Shader.SetGlobalVector("_RLEdgeFade", new Vector4(230f, 60f, 1000f, eye.y - 1f));
+            // ... and with the softer horizon over it (HorizonSoft.cginc): the face 2900 of the 2930 m to that edge, at eye level
+            // 1 m over the sea; then 20 m higher over the same sea (the face is land, only the map-edge fade stays).
+            box.transform.localScale = new Vector3(400f, 400f, 40f);
+            cam.transform.position = new Vector3(10f, -12f, -2700f);
+            Rays(cam);
+            Shader.SetGlobalVector("_RLEdgeFade", new Vector4(230f, 60f, 1f, cam.transform.position.y - 1f));
+            effect.enabled = false;
+            Color[] softPlain = Grab(cam, target);
+            effect.enabled = true;
             Color[] soft = Grab(cam, target);
-            // Rise 20 m without another Refresh. The corner directions stay fixed. The centre
-            // now sees the same flat face above the beach, with only the map-edge fade.
-            cam.transform.position = eye + Vector3.up * 20f;
-            Shader.SetGlobalVector("_RLViewRay2", new Vector4(r2.x, r2.y, r2.z, cam.transform.position.y));
+            cam.transform.position += Vector3.up * 20f;
+            Rays(cam);
             Color[] land = Grab(cam, target);
+            box.transform.localScale = new Vector3(40f, 40f, 40f);
             cam.transform.position = eye;
+            Rays(cam);
             Shader.SetGlobalVector("_RLEdgeFade", Vector4.zero);
             Color[] unfaded = Grab(cam, target);
             output.AppendLine("edge plain " + S(movedPlain[boxPixel]) + " faded " + S(faded[boxPixel]) + " unfaded " + S(unfaded[boxPixel]) +
                               " skyplain " + S(movedPlain[skyPixel]) + " sky " + S(faded[skyPixel]) + " soft " + S(soft[boxPixel]) +
-                              " softsky " + S(soft[skyPixel]) + " land " + S(land[boxPixel]));
+                              " softsky " + S(soft[skyPixel]) + " land " + S(land[boxPixel]) + " softplain " + S(softPlain[boxPixel]) + " softplainsky " + S(softPlain[skyPixel]));
             cam.transform.position = Vector3.zero;
 
             // A see-through layer (premultiplied over, alpha 0.6) over the box's upper-left corner and
@@ -182,6 +182,41 @@ public static class SkyLutShaderTest
             output.AppendLine("buffers sky " + S(untouched[onSky]) + " box " + S(untouched[onBox]) + " bare " + S(untouched[bare]) +
                               " alpha " + S(untouched[onSky].a) + " " + S(untouched[onBox].a) + " " + S(untouched[bare].a));
 
+            // Volumetric Weather's haze on what is blended into the sky (SkyCover's pass 3): the box half and then all blended,
+            // seen from lower, so it stands over the picture's middle and an upside-down depth would show. The LUT then
+            // takes it by the same coverage.
+            quad.GetComponent<Renderer>().enabled = false;
+            save.Blit(savedAlpha, BuiltinRenderTextureType.CameraTarget, coverMaterial, 3);
+            cam.transform.position = new Vector3(10f, -12f, -100f);
+            Rays(cam);
+            int high = 43 * 65 + 30, low = 21 * 65 + 30;
+            Shader.SetGlobalFloat("_RLSkyLutBypass", 1f);
+            Shader.SetGlobalFloat("_RLCoverOn", 1f);
+            Color[] veilPlain = Grab(cam, target);
+            foreach (float half in new[] { 230f, 200f })
+            {
+                Shader.SetGlobalVector("_RLEdgeFade", new Vector4(half, 60f, 0f, 0f));
+                Shader.SetGlobalVector("_RLHorizonVeil", new Vector4(0.3f, 0.2f, 0.1f, 0.4f));
+                effect.enabled = false;
+                Color[] veiled = Grab(cam, target);
+                effect.enabled = true;
+                Color[] graded = Grab(cam, target);
+                output.AppendLine("veil " + S(half) + " plain " + S(veilPlain[high]) + " got " + S(veiled[high]) + " graded " + S(graded[high]) +
+                                  " skyplain " + S(veilPlain[low]) + " sky " + S(veiled[low]) + " alpha " + S(veilPlain[high].a) + " " + S(veiled[high].a));
+            }
+
+            Shader.SetGlobalVector("_RLHorizonVeil", Vector4.zero);
+            Shader.SetGlobalVector("_RLEdgeFade", Vector4.zero);
+            Shader.SetGlobalFloat("_RLCoverOn", 0f);
+            cam.transform.position = Vector3.zero;
+            quad.GetComponent<Renderer>().enabled = true;
+
+            // How CloudCover.ReadHaze asks Volumetric Weather's material: a value no Properties block has, before and after it is set.
+            var asked = new Material(Shader.Find("Hidden/RealLightTest/Premul"));
+            bool before = asked.HasProperty("_RLTestHaze");
+            asked.SetVector("_RLTestHaze", new Vector4(1f, 2f, 3f, 4f));
+            output.AppendLine("property " + before + " " + asked.HasProperty("_RLTestHaze") + " " + S(asked.GetVector("_RLTestHaze").w));
+
             effect.enabled = true;
             Shader.SetGlobalFloat("_RLSkyLutBypass", 1f);
             foreach (float on in new[] { 0f, 1f })
@@ -208,6 +243,18 @@ public static class SkyLutShaderTest
         }
 
         File.WriteAllText(Path.Combine(dir, "lut-test-output.txt"), output.ToString());
+    }
+
+    /// <summary>The camera's corner rays, as SkyLut.OnPreRender sets them (w: its x, z and y).</summary>
+    private static void Rays(Camera cam)
+    {
+        Vector3 eye = cam.transform.position;
+        float far = cam.farClipPlane;
+        for (int k = 0; k < 4; k++)
+        {
+            Vector3 r = cam.ViewportToWorldPoint(new Vector3(k % 2, k / 2, far)) - eye;
+            Shader.SetGlobalVector("_RLViewRay" + k, new Vector4(r.x, r.y, r.z, k == 0 ? eye.x : k == 1 ? eye.z : k == 2 ? eye.y : 0f));
+        }
     }
 
     private static Color[] Grab(Camera camera, RenderTexture target)

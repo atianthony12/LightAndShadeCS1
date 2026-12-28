@@ -1,8 +1,10 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Reflection;
 using ColossalFramework;
+using HarmonyLib;
 using UnityEngine;
 
 namespace RealLight.Performance
@@ -23,7 +25,12 @@ namespace RealLight.Performance
     /// 0.55 x the distance, centred 0.45 x ahead).
     /// </para>
     /// <para>
-    /// What this does: tiny postfixes stamp each node and segment the game did draw this frame; a
+    /// AT GAME DEFAULT NOTHING IS DRAWN HERE since 2026-12-27 (the author: Game default "means our mod affects nothing"). Until 0.1.5 the
+    /// pass below ran there; with IMT's Render Distance at 10,000 m it took a dense city to 3 fps. It is now only the fallback of a full
+    /// detail distance whose fillers cannot be drawn (<see cref="Choose"/>).
+    /// </para>
+    /// <para>
+    /// What that pass does: tiny postfixes stamp each node and segment the game did draw this frame; a
     /// postfix (last) on NetManager.EndRenderingImpl then walks IMT's markings and, for each one NOT
     /// stamped, in view (the game's own bounds test and layer gate) and within IMT's RenderDistance,
     /// calls IMT's own MarkingManager.Render with the position the game would have given it (segment:
@@ -31,7 +38,13 @@ namespace RealLight.Performance
     /// own LOD distances), so IMT's Render Distance slider becomes the real limit. IMT's Render reads
     /// nothing of the instance but m_position and m_nextInstance (checked).
     /// </para>
-    /// Alt+Shift+F9 or the panel's button switch it, each switch logging the last window (the A/B).
+    /// <para>
+    /// While a full detail distance is set (<see cref="DetailDistance"/>, 2026-12-27) most far roads are such meshes, and asking
+    /// IMT for all of their markings would give back what the distance saves. Then a prefix on IMT's Marking.Render leaves out
+    /// the markings past their own distance, and instead of the pass above <see cref="ImtFarFillers"/> and
+    /// <see cref="ImtFarLamps"/> keep what is seen from afar: fillers and street lights. One pass a frame, picked here
+    /// (<see cref="Choose"/>); markings are only left out while that other pass can draw, or none is wanted.
+    /// </para>
     /// </summary>
     public static class ImtFar
     {
@@ -49,35 +62,61 @@ namespace RealLight.Performance
             get { return _found; }
         }
 
-        /// <summary>IMT's own Render Distance, as last read (m).</summary>
-        public static float ImtRenderDistance
+        /// <summary>Markings can be left out past a distance: IMT is there and its Marking.Render is hooked.</summary>
+        public static bool CanLimit
         {
-            get { return _distance; }
+            get { return _found && _renderHooked; }
         }
 
-        private delegate void RenderFn(RenderManager.CameraInfo cameraInfo, ushort id, ref RenderManager.Instance data);
+        /// <summary>What is drawn of the markings the game did not ask IMT for.</summary>
+        internal enum Pass
+        {
+            None,
+
+            /// <summary>All of them, by IMT, up to its Render Distance.</summary>
+            Whole,
+
+            /// <summary>Their fillers and street lights, by us.</summary>
+            Fillers
+        }
+
+        internal delegate void RenderFn(RenderManager.CameraInfo cameraInfo, ushort id, ref RenderManager.Instance data);
 
         /// <summary>One of IMT's two managers (nodes, segments).</summary>
-        private sealed class Side
+        internal sealed class Side
         {
             public string TypeName;
+            public bool Node;
             public PropertyInfo Exist, Instance, Markings;
             public MethodInfo Render;
             public object Manager;
             public RenderFn Draw;
+            public IDictionary Dict;
             public ushort[] Ids = new ushort[0];
             public int Count;
+
+            // ImtFarFillers'.
+            public readonly Dictionary<ushort, ImtFarFillers.Record> Records = new Dictionary<ushort, ImtFarFillers.Record>();
+            public readonly Dictionary<ushort, int> Primings = new Dictionary<ushort, int>();
         }
 
-        private static readonly Side Nodes = new Side { TypeName = "IMT.Manager.NodeMarkingManager" };
-        private static readonly Side Segments = new Side { TypeName = "IMT.Manager.SegmentMarkingManager" };
+        internal static readonly Side Nodes = new Side { TypeName = "IMT.Manager.NodeMarkingManager", Node = true };
+        internal static readonly Side Segments = new Side { TypeName = "IMT.Manager.SegmentMarkingManager" };
+        internal static readonly Side[] Both = { Nodes, Segments };
+
+        private const float ReportEverySeconds = 30f;
 
         // The render pass each node / segment was last drawn by the game in (0 = never).
         private static readonly int[] NodePass = new int[65536];
         private static readonly int[] SegmentPass = new int[65536];
         private static int _pass = 1;
 
-        private static bool _lookedUp, _found, _warned;
+        private static bool _lookedUp, _found, _warned, _renderHooked;
+
+        // This render loop's.
+        private static Pass _now;
+        private static bool _limits;
+
         private static SavedFloat _imtRenderDistance;
         private static float _distance;
         private static float _nextRefresh;
@@ -97,13 +136,9 @@ namespace RealLight.Performance
             if (on == Enabled)
                 return;
 
-            Snapshot last = FrameRecorder.Latest;
-            if (last != null)
-                Log.Msg("imt far: before switching " + (on ? "ON" : "OFF") + ", " + TreeInstancer.Describe(last) + " | " + TakeCounts());
-
             Enabled = on;
-            Log.Msg("imt far: " + (on ? "ON" : "OFF") + " (" + why + "): IMT's markings past the game's 1000 m road distance " +
-                    (on ? "drawn up to IMT's Render Distance (" + _distance.ToString("F0") + " m)" : "left out, as the game has it"));
+            Log.Msg("imt far: " + (on ? "ON" : "OFF") + " (" + why + "): IMT's markings where the road is in low detail " +
+                    (on ? "keep their fillers and street lights while a full detail distance is set" : "left out, as the game has it"));
             PerfSettings.Values.ImtFar = on;
             PerfSettings.Save();
         }
@@ -113,12 +148,10 @@ namespace RealLight.Performance
         {
             Allowed = true;
             _nextRefresh = 0f;
-            _nextReport = Time.realtimeSinceStartup + 10f;
+            _nextReport = Time.realtimeSinceStartup + ReportEverySeconds;
             Refresh();
             Log.Msg("imt far: " + (Enabled ? "ON" : "off") + " in this city; hooked " + Hooked + ", IMT " + (_found ? "found" : "NOT found") +
                     (_found ? ", " + Segments.Count + " segment and " + Nodes.Count + " node markings, IMT's Render Distance " + _distance.ToString("F0") + " m" : ""));
-            if (_found && Enabled && _distance <= 1000f)
-                Log.Msg("imt far: IMT's Render Distance is " + _distance.ToString("F0") + " m, so nothing past ~1 km shows yet: raise it in IMT's options (up to 10,000 m)");
         }
 
         /// <summary>The city has gone: IMT makes new managers in the next one.</summary>
@@ -127,13 +160,80 @@ namespace RealLight.Performance
             Allowed = false;
             Nodes.Manager = Segments.Manager = null;
             Nodes.Draw = Segments.Draw = null;
+            Nodes.Dict = Segments.Dict = null;
             Nodes.Count = Segments.Count = 0;
+            _now = Pass.None;
+            _limits = false;
+            ImtFarFillers.CityClosed();
         }
 
         /// <summary>The Harmony patches were taken off: IMT is looked for (and hooked) again at the next city.</summary>
         public static void Forget()
         {
-            _lookedUp = false;
+            _lookedUp = _renderHooked = false;
+        }
+
+        // ---------------------------------------------------------------- which pass
+
+        /// <summary>
+        /// The one place that decides. limits: IMT's markings past their distance are left out. Never while their fillers and
+        /// street lights are wanted and cannot be drawn: then IMT draws all of them. Without distances (Game default) nothing is done.
+        /// </summary>
+        internal static Pass Choose(bool distances, bool wanted, bool hooked, bool renderHooked, bool able, out bool limits)
+        {
+            limits = distances && renderHooked && (!wanted || (hooked && able));
+            return !distances || !wanted || !hooked ? Pass.None : limits ? Pass.Fillers : Pass.Whole;
+        }
+
+        /// <summary>Before the game's render loop (DetailGate). distances: a full detail distance is in force.</summary>
+        public static void BeginLoop(bool distances)
+        {
+            ImtFarFillers.Now = Time.frameCount;
+            Pass now = Choose(distances, Enabled && Allowed, Hooked, _renderHooked, _found && ImtFarFillers.Able, out _limits);
+            if (now == _now)
+                return;
+            if (_now == Pass.Fillers)
+                ImtFarFillers.Clear();
+            _now = now;
+            _nextReport = Time.realtimeSinceStartup + ReportEverySeconds;
+            Log.Msg("imt far: where the road is in low detail, " + (now == Pass.Fillers ? "IMT's fillers and street lights" : now == Pass.Whole ? "all of IMT's markings" : "nothing of IMT's") + " drawn");
+        }
+
+        /// <summary>After it: whoever asks IMT to draw between the loops gets it all.</summary>
+        public static void EndLoop()
+        {
+            _limits = false;
+        }
+
+        /// <summary>IMT.Manager.Marking.Render, one body for nodes and segments (PerfPatcher.HookImt).</summary>
+        public static void HookRender(Harmony harmony, Assembly imt)
+        {
+            try
+            {
+                MethodInfo render = imt.GetType("IMT.Manager.Marking", true).GetMethod("Render", BindingFlags.Public | BindingFlags.Instance, null,
+                    new[] { typeof(RenderManager.CameraInfo), typeof(RenderManager.Instance).MakeByRefType() }, null);
+                if (render == null || render.IsVirtual || render.GetParameters()[1].Name != "data")
+                    throw new MissingMethodException("IMT.Manager.Marking", "Render");
+                // Last: one that another mod's prefix has already refused is not taken as drawn.
+                harmony.Patch(render, prefix: new HarmonyMethod(PerfPatcher.Find(typeof(ImtFar), "RenderPrefix")) { priority = Priority.Last });
+                _renderHooked = true;
+            }
+            catch (Exception e)
+            {
+                Log.Error("imt far: IMT's Marking.Render could not be hooked; its markings keep their own distance.", e);
+            }
+        }
+
+        /// <summary>
+        /// Before IMT draws a marking: false leaves it out. Returns a bool, so it does not run after another prefix has said no
+        /// (Harmony 2.0.4): what gets here is what IMT draws.
+        /// </summary>
+        public static bool RenderPrefix(object __instance, ref RenderManager.Instance data)
+        {
+            if (!_limits || ImtFarFillers.Priming)
+                return true;
+            bool hidden = DetailGate.HidesMarking(data.m_position);
+            return _now == Pass.Fillers ? ImtFarFillers.Asked(__instance, data.m_position, hidden) : !hidden;
         }
 
         // ---------------------------------------------------------------- the patches' targets
@@ -192,12 +292,28 @@ namespace RealLight.Performance
             int pass = _pass;
             _pass = pass == int.MaxValue ? 1 : pass + 1;
 
-            if (!Enabled || !Allowed || !Hooked || cameraInfo == null)
+            // Without the render loop's hooks there is no full detail distance, and nobody has picked a pass.
+            if (!RenderLoop.Hooked)
+                BeginLoop(false);
+            if (_now == Pass.None || cameraInfo == null)
                 return;
 
             try
             {
-                Far(cameraInfo, pass);
+                float now = Time.realtimeSinceStartup;
+                if (now >= _nextRefresh)
+                    Refresh();
+                if (!_found)
+                    return;
+                if (_now == Pass.Fillers)
+                    ImtFarFillers.Draw(cameraInfo, DetailDistance.Set.Far, _distance);
+                else
+                    Far(cameraInfo, pass);
+                if (now >= _nextReport)
+                {
+                    _nextReport = now + ReportEverySeconds;
+                    Log.Msg("imt far: " + (_now == Pass.Fillers ? ImtFarFillers.Status() : TakeCounts()));
+                }
             }
             catch (Exception e)
             {
@@ -213,10 +329,7 @@ namespace RealLight.Performance
 
         private static void Far(RenderManager.CameraInfo cameraInfo, int pass)
         {
-            float now = Time.realtimeSinceStartup;
-            if (now >= _nextRefresh)
-                Refresh();
-            if (!_found || _distance <= 0f)
+            if (_distance <= 0f)
                 return;
 
             long start = Stopwatch.GetTimestamp();
@@ -286,12 +399,6 @@ namespace RealLight.Performance
             _farNodes += farNodes;
             _looked += Segments.Count + Nodes.Count;
             _ticks += Stopwatch.GetTimestamp() - start;
-
-            if (now >= _nextReport)
-            {
-                _nextReport = now + 10f;
-                Log.Msg("imt far: " + TakeCounts());
-            }
         }
 
         /// <summary>Once a second: IMT's managers (new ones each city), their marking ids, IMT's Render Distance.</summary>
@@ -305,6 +412,8 @@ namespace RealLight.Performance
 
             bool any = Update(Segments) | Update(Nodes);
             _found = any;
+            if (_now == Pass.Fillers)
+                ImtFarFillers.DropGone();
 
             try
             {
@@ -330,11 +439,12 @@ namespace RealLight.Performance
                 object manager = side.Instance.GetValue(null, null);
                 if (!ReferenceEquals(manager, side.Manager))
                 {
+                    ImtFarFillers.DropSide(side);
                     side.Manager = manager;
                     side.Draw = manager == null ? null : (RenderFn)Delegate.CreateDelegate(typeof(RenderFn), manager, side.Render);
                 }
 
-                var markings = side.Markings.GetValue(manager, null) as IDictionary;
+                var markings = side.Dict = side.Markings.GetValue(manager, null) as IDictionary;
                 if (markings == null)
                 {
                     side.Count = 0;
@@ -383,6 +493,14 @@ namespace RealLight.Performance
             }
 
             PerfPatcher.HookImt(imt);
+            try
+            {
+                ImtFarFillers.LookUp(imt);
+            }
+            catch (Exception e)
+            {
+                Log.Error("imt far: IMT's fillers or props are not as expected; its markings keep their own distance.", e);
+            }
 
             try
             {
@@ -422,7 +540,7 @@ namespace RealLight.Performance
         }
 
         /// <summary>A protected instance property declared on the type or one of its bases.</summary>
-        private static PropertyInfo FindProperty(Type type, string name)
+        internal static PropertyInfo FindProperty(Type type, string name)
         {
             for (Type t = type; t != null; t = t.BaseType)
             {

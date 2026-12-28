@@ -63,7 +63,7 @@ foreach ($b in $blocks) {
     if (-not $name) { Write-Host "FAIL  a row with neither a setting nor an Id:`n$b"; $failed++; continue }
     $shown = ($b -match 'Panel = PanelPage\.') -or ($b -match 'Options = OptionsPage\.')
 
-    if ($kind -ne 'Status') {
+    if ($kind -ne 'Status' -and $kind -ne 'Text') {
         [void]$needed.Add("$name.Label")
     }
     if ($b -match 'HasNote = true') { [void]$needed.Add("$name.Note") }

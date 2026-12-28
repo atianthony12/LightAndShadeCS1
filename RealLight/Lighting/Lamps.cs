@@ -141,6 +141,15 @@ namespace RealLight.Lighting
         /// </summary>
         public const double WideSoft = 0.3;
 
+        /// <summary>
+        /// The same with the depth's blocks (LampDepth, 2026-12-24; the author: "shadows emitted by streetlights being grainy"): once the
+        /// walk misses nothing the disc is all the grain left, in step with its size (lamp-bench, a copy of the TAA, how far a pixel
+        /// strays from the true mean: 0.3 m 0.022, 0.1 m 0.009, 0.05 m 0.005; the walk by steps at 0.3 m 0.015).
+        /// 2026-12-25: no way is turned over it any more (in the game its specks stayed under FSR): the shade at an edge is worked out
+        /// from how much of this disc is hidden, the same every frame.
+        /// </summary>
+        public const double MapSoft = 0.05;
+
         /// <summary>The lines of the screen its 4 px steps and its fade's pixels are counted on (the shader's WIDE_LINES): 4K walks as 1080p.</summary>
         public const double WideLines = 1080.0;
 

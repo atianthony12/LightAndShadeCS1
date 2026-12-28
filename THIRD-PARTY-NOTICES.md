@@ -349,8 +349,8 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 The game draws its buildings, props, vehicles, trees and lamps with its own shaders, and reads its
 materials when it draws them. A shader that computes what the game's does, plus Light and Shade's
 change, is the only way to change how those surfaces are drawn, so Light and Shade carries shaders that
-stand in for the game's: its building, prop, vehicle, tree and lamp shaders and its color LUT
-lookup. They exist for interoperability, and each keeps the original's name, because other mods
+stand in for the game's: its building, prop, vehicle, tree, lamp and light halo shaders and its color
+LUT lookup. They exist for interoperability, and each keeps the original's name, because other mods
 recognize the materials by it.
 
 They ship in their built form only, in the shader bundles in `RealLight/Resources`, and so in the
@@ -540,8 +540,14 @@ Every paper and source the light is calculated from, by number:
 41. Hoskins, "Hash without Sine", Shadertoy, 2014 (MIT, above) -- its hash33: white noise, a new draw for every pixel and
     frame, for the street lamps' screen-space shadow walk's start and its soft disc (since 0.1.2; in 0.1.1 Roberts's
     golden-ratio R1 and R2 sequences moved them on from frame to frame).
+42. Penner, "Shader Amortization using Pixel Quad Message Passing", GPU Pro 2, A K Peters / CRC Press, 2011 (the street lamps' shadows: the
+    four pixels of a quad each look along a quarter of the way to the lamp and share what they found).
 
 The panel's icons are drawn from [Lucide](https://lucide.dev)'s, ISC.
+
+The light halos' fine rays and spikes (the Lighting tab's "Small light halos", on by default; Volumetric Weather's, by the
+same author) follow Spencer, Shirley, Zimmerman & Greenberg 1995 and Ritschel et al., "Temporal Glare: Real-Time Dynamic
+Simulation of the Scattering in the Human Eye", Eurographics 2009.
 
 The sun's own glare (the Sky tab's "Sun glare", on by default) follows Spencer, Shirley, Zimmerman & Greenberg 1995 (the
 veil: a point spread round a bright source), Kakimoto et al. 2005 (rays as the diffraction of the camera's aperture),
@@ -550,9 +556,15 @@ center is the reference picture's), Vogel 1979 (the sunflower spiral the sun's v
 (the glare onto the finished picture) and Fry 2017 (highlights desaturated by how far they are into the curve's shoulder:
 the sky's wash round a bright sun); its constants are fitted to two reference pictures, measured.
 
+The far markings (the Performance tab's "Far IMT fillers") work with MacSergey's Intersection Marking Tool, when it is installed: Light and Shade
+finds its markings by name while the game runs and draws them with that mod's own meshes and materials. None of its code or files are included here.
+
 The camera work (the Camera tab, off by default) follows Potmesil & Chakravarty 1981 (the thin lens), McIntosh et al. 2011 (scatter
 as gather), Jimenez 2014 (the depth of field's base), McGuire et al. 2012 (motion blur), Sharpless 2010 (the panini projection),
 Brown 1966 (the distortion), Chapman 2013 (the flare) and Lottes 2016 (the eye's adaptation).
+
+The sunlit surface detail follows Durand & Dorsey, "Fast Bilateral Filtering for the Display of High-Dynamic-Range Images" (SIGGRAPH 2002): a base
+taken down and a detail layer kept. Here the base is the light itself, which the mod knows, in place of a blur of the picture.
 
 ## Trademarks
 

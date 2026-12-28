@@ -47,12 +47,16 @@ CGINCLUDE
 #include "UnityCG.cginc"
 #include "HeightField.cginc"
 
+// The slices round the view and the city's directions: High's and Ultra's (pass 0), and the lighter gather's (pass 6,
+// ShadeByPixelSlices 2, the Medium tier 2026-12-23): half the rays each way, the noise and the blur the same.
 #define SLICES 4
+#define SLICES_LIGHT 2
 #define STEPS 8
 
 // The city's height field: the directions round each point, the steps along each (from two of its
 // texels, spaced evenly in log out to the reach, metres).
 #define CITY_AZIMUTHS 8
+#define CITY_AZIMUTHS_LIGHT 4
 #define CITY_STEPS 10
 #define CITY_REACH 400.0
 
@@ -448,7 +452,7 @@ uint SkySectors(float lo, float hi, float zero, float arcLo, float arcWhole, flo
 // (a texel and a half of its map along its level normal, half a metre up). Per direction the band
 // from the level to its horizon h, weighted by the cosine to n: (2 / K) max(0, a (h/2 + sin 2h / 4)
 // + n.y sin^2 h / 2), a the normal's level part along the direction.
-float CityHidden(float3 pw, float3 nw, float turn, float offset, out float3 change, out float3 hiddenDir)
+float CityHidden(float3 pw, float3 nw, float turn, float offset, const int azimuths, out float3 change, out float3 hiddenDir)
 {
 	change = 0.0;
 	hiddenDir = 0.0;
@@ -460,9 +464,9 @@ float CityHidden(float3 pw, float3 nw, float turn, float offset, out float3 chan
 	float ratio = log2(CITY_REACH / first) / CITY_STEPS;
 
 	[loop]
-	for (int k = 0; k < CITY_AZIMUTHS; k++)
+	for (int k = 0; k < azimuths; k++)
 	{
-		float phi = (k + turn) * (2.0 * UNITY_PI / CITY_AZIMUTHS);
+		float phi = (k + turn) * (2.0 * UNITY_PI / azimuths);
 		float2 d = float2(cos(phi), sin(phi));
 		float a = dot(nh, d);
 		float rise = 0.0, at = 0.0;
@@ -478,7 +482,7 @@ float CityHidden(float3 pw, float3 nw, float turn, float offset, out float3 chan
 
 		float h = atan(rise);
 		float s = sin(h);
-		float share = max(0.0, a * (h * 0.5 + sin(2.0 * h) * 0.25) + nw.y * s * s * 0.5) * (2.0 / CITY_AZIMUTHS);
+		float share = max(0.0, a * (h * 0.5 + sin(2.0 * h) * 0.25) + nw.y * s * s * 0.5) * (2.0 / azimuths);
 		float3 w = float3(d.x * cos(h * 0.5), sin(h * 0.5), d.y * cos(h * 0.5));
 		hidden += share;
 		hiddenDir += share * w;
@@ -504,7 +508,8 @@ struct GatherOut
 	float4 bent : SV_Target1;
 };
 
-float4 Gather(v2f i, out float4 bent)
+// slices, azimuths: compile-time constants from each pass's own fragment function (inlined, so each unrolls its own).
+float4 Gather(v2f i, const int slices, const int azimuths, out float4 bent)
 {
 	float2 uv = i.pos.xy * _RLGatherSize.zw;
 	float raw = RawDepth(uv);
@@ -536,9 +541,9 @@ float4 Gather(v2f i, out float4 bent)
 		float3 start = pWorld + float3(nWorld.x, 0.0, nWorld.z) * (1.5 * RLCityTexel(pWorld.xz)) + float3(0.0, 0.5, 0.0);
 
 		[unroll]
-		for (int s = 0; s < SLICES; s++)
+		for (int s = 0; s < slices; s++)
 		{
-			float phi = (s + turn) * UNITY_PI / SLICES;
+			float phi = (s + turn) * UNITY_PI / slices;
 			float2 dir = float2(cos(phi), sin(phi));
 			float3 ortho = normalize(float3(dir, 0.0) - dot(float3(dir, 0.0), v) * v);
 			float3 axis = cross(ortho, v);
@@ -746,7 +751,7 @@ float4 Gather(v2f i, out float4 bent)
 		{
 			float3 pw = mul(unity_CameraToWorld, float4(p, 1.0)).xyz;
 			float3 farChange, farDir;
-			float far = CityHidden(pw, WorldNormal(uv), turn, offset, farChange, farDir);
+			float far = CityHidden(pw, WorldNormal(uv), turn, offset, azimuths, farChange, farDir);
 			float extra = max(far - skyHidden / max(whole, 1e-4), 0.0);
 			result.rgb += far > 1e-4 ? farChange * (extra / max(far, 1e-4)) : 0.0;
 			bentFar = far > 1e-4 ? farDir * (extra / max(far, 1e-4)) : 0.0;
@@ -763,7 +768,14 @@ float4 Gather(v2f i, out float4 bent)
 GatherOut fragGather(v2f i)
 {
 	GatherOut o;
-	o.indirect = Gather(i, o.bent);
+	o.indirect = Gather(i, SLICES, CITY_AZIMUTHS, o.bent);
+	return o;
+}
+
+GatherOut fragGatherLight(v2f i)
+{
+	GatherOut o;
+	o.indirect = Gather(i, SLICES_LIGHT, CITY_AZIMUTHS_LIGHT, o.bent);
 	return o;
 }
 
@@ -960,6 +972,16 @@ Pass
 	#pragma target 3.5
 	#pragma vertex vert
 	#pragma fragment fragDepthNext
+	ENDCG
+}
+
+// The lighter gather (IndirectLight.LightPass).
+Pass
+{
+	CGPROGRAM
+	#pragma target 3.5
+	#pragma vertex vert
+	#pragma fragment fragGatherLight
 	ENDCG
 }
 }

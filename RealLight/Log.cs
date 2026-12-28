@@ -137,12 +137,12 @@ namespace RealLight
         }
 
         /// <summary>
-        /// A file-only line (no Unity log, no stack trace), whatever "Detailed logging" says: the stutter probe's, written
-        /// from its own thread (Performance/StutterMachine.cs) so the main thread never waits on the file.
+        /// A file-only line (no Unity log, no stack trace), whatever "Detailed logging" says: the allocation probe's, written
+        /// from its own thread (Performance/AllocProbe.cs).
         /// </summary>
         public static void Quiet(string message)
         {
-            Write("INFO ", message, false);
+            Write("INFO ", message);
         }
 
         public static void Warn(string message)
@@ -160,10 +160,8 @@ namespace RealLight
             Write("ERROR", message + (e == null ? string.Empty : Environment.NewLine + e));
         }
 
-        private static void Write(string level, string message, bool counted = true)
+        private static void Write(string level, string message)
         {
-            if (counted)
-                Performance.StutterProbe.Note(Performance.StutterProbe.Ev.LogLine);
             if (_disabled)
                 return;
 

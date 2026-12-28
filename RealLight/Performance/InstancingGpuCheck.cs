@@ -51,7 +51,7 @@ namespace RealLight.Performance
     /// camera really uses (legacy deferred), and through a CommandBuffer run on its own.
     /// </summary>
     /// <remarks>
-    /// Shared, unchanged, by the mod (InstancingTest, in the game) and the editor's check
+    /// Shared, unchanged, by the mod (InstancingCheck, in the game) and the editor's check
     /// (UnityProject\Assets\Editor\PerformanceInstancingCheck.cs, over the bundle that ships; tools\
     /// test-performance-instancing.ps1 copies this file to UnityProject\Assets\PerformanceSim): UnityEngine only, C# 4
     /// (Unity 5.6's compiler).

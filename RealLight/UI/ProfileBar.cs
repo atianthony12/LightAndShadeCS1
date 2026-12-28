@@ -246,8 +246,7 @@ namespace RealLight.UI
             _entries.Clear();
             if (Profiles.Selected.Length == 0)
                 _entries.Add(UnsavedEntry);
-            _entries.Add(Profiles.NaturalId);
-            _entries.Add(Profiles.CinematicId);
+            _entries.AddRange(Profiles.BuiltIns);
             _entries.AddRange(Profiles.List());
 
             // A pick the folder does not list (its file went a moment ago) stays in view until it is let go.

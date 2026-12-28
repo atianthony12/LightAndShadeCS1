@@ -6,19 +6,19 @@
 # A 45 s soak first (busy threads, native threads entering managed code, GCs, armed in the middle), then each case
 # allocates 10000 of one kind and must be counted exactly, the sampled stacks must name the allocating method and
 # thread, Stop must keep the reporting allocators, Disarm must count nothing. See tools\alloc-hook\AllocHookTest.cs.
-# Uses the stutter soak's scratch project (%TEMP%\reallight-stutter-soak, made here if missing).
+# Its own scratch project (%TEMP%\reallight-alloc-hook, made here if missing).
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\test-alloc-hook.ps1
 
 param([string]$Unity = "C:\Program Files\Unity\Editor\Unity.exe",
       [string]$GameMono = "C:\Program Files (x86)\Steam\steamapps\common\Cities_Skylines\Cities_Data\Mono\mono.dll",
-      [string]$Project = (Join-Path $env:TEMP "reallight-stutter-soak"),
+      [string]$Project = (Join-Path $env:TEMP "reallight-alloc-hook"),
       [int]$TimeoutSeconds = 600)
 
 if (-not (Test-Path (Join-Path $Project "Assets"))) {
     Write-Host "making the scratch Unity project at $Project (once, ~1 min)"
     Start-Process -FilePath $Unity -WindowStyle Hidden -Wait -ArgumentList @("-batchmode", "-quit", "-createProject", "`"$Project`"",
-        "-logFile", "`"$(Join-Path $env:TEMP 'reallight-stutter-soak-create.log')`"") | Out-Null
+        "-logFile", "`"$(Join-Path $env:TEMP 'reallight-alloc-hook-create.log')`"") | Out-Null
     if (-not (Test-Path (Join-Path $Project "Assets"))) { Write-Host "FAIL  the project could not be made"; exit 1 }
 }
 

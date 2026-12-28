@@ -105,6 +105,8 @@ namespace RealLight.Lighting
         private bool _half;
         private bool _builtFast;
         private bool _fast;
+        private bool _builtLight;
+        private bool _light, _lightRefused;
         private bool _moveNoise;
         private readonly Vector4[] _amb = new Vector4[9];
         private readonly Vector4[] _base = new Vector4[9];
@@ -153,7 +155,7 @@ namespace RealLight.Lighting
             get
             {
                 return _camera != null
-                    ? "'" + _camera.name + "' (" + (_camera.allowHDR ? "HDR" : "no HDR") + ", " + (_half ? "half size" : "full size") + ")"
+                    ? "'" + _camera.name + "' (" + (_camera.allowHDR ? "HDR" : "no HDR") + ", " + (_half ? "half size" : "full size") + (_light ? ", half the rays" : "") + ")"
                     : "nowhere";
             }
         }
@@ -165,6 +167,29 @@ namespace RealLight.Lighting
                 Log.Msg(half ? "shade: by pixel at half size -- the gather on a quarter of the pixels, brought back to each by its depth"
                              : "shade: by pixel in full -- the gather on every pixel");
             _half = half;
+        }
+
+        /// <summary>The gather's pass, and the lighter gather's (2 slices and 4 of the city's directions for 4 and 8).</summary>
+        public const int GatherPass = 0, LightPass = 6;
+
+        /// <summary>
+        /// The lighter gather (ShadeByPixelSlices 2, the Medium tier): half the rays, the rest the same. A bundle built before
+        /// it (the Mac's and Linux's until the release builds them) has no such pass: the full gather there, said once.
+        /// </summary>
+        public void Light(bool light)
+        {
+            if (light && _material.passCount <= LightPass)
+            {
+                if (!_lightRefused)
+                    Log.Warn("shade: by pixel -- this shader bundle has no lighter gather; the full one drawn");
+                _lightRefused = true;
+                light = false;
+            }
+
+            if (light != _light)
+                Log.Msg(light ? "shade: by pixel with half the rays -- 2 slices for 4, 4 of the city's directions for 8"
+                              : "shade: by pixel with all its rays -- 4 slices, 8 of the city's directions");
+            _light = light;
         }
 
         /// <summary>
@@ -247,7 +272,7 @@ namespace RealLight.Lighting
         private void Rebuild(Camera camera)
         {
             int width = Math.Max(1, camera.pixelWidth), height = Math.Max(1, camera.pixelHeight);
-            if (_buffer != null && width == _builtWidth && height == _builtHeight && _half == _builtHalf && _fast == _builtFast)
+            if (_buffer != null && width == _builtWidth && height == _builtHeight && _half == _builtHalf && _fast == _builtFast && _light == _builtLight)
                 return;
 
             if (_buffer != null)
@@ -272,11 +297,12 @@ namespace RealLight.Lighting
 
             int gatherWidth = _half ? Math.Max(1, (width + 1) / 2) : width;
             int gatherHeight = _half ? Math.Max(1, (height + 1) / 2) : height;
-            _buffer = Build(_material, _quad, width, height, gatherWidth, gatherHeight, _lightCopy, _fast);
+            _buffer = Build(_material, _quad, width, height, gatherWidth, gatherHeight, _lightCopy, _fast, _light);
             _builtWidth = width;
             _builtHeight = height;
             _builtHalf = _half;
             _builtFast = _fast;
+            _builtLight = _light;
             Shader.SetGlobalVector(IdFullSize, new Vector4(width, height, 1f / width, 1f / height));
             Shader.SetGlobalVector(IdGatherSize, new Vector4(gatherWidth, gatherHeight, 1f / gatherWidth, 1f / gatherHeight));
         }
@@ -317,7 +343,7 @@ namespace RealLight.Lighting
                 return;
 
             // The picture's size or the gather's changed: the buffer swapped for one built for them.
-            if (Math.Max(1, camera.pixelWidth) != _builtWidth || Math.Max(1, camera.pixelHeight) != _builtHeight || _half != _builtHalf || _fast != _builtFast)
+            if (Math.Max(1, camera.pixelWidth) != _builtWidth || Math.Max(1, camera.pixelHeight) != _builtHeight || _half != _builtHalf || _fast != _builtFast || _light != _builtLight)
             {
                 camera.RemoveCommandBuffer(Event, _buffer);
                 Rebuild(camera);
@@ -494,7 +520,7 @@ namespace RealLight.Lighting
         // The light buffer copied, the gather, the blur across then up (at the gather's size), the light
         // buffer written again. Unity releases a temporary texture not released by hand when the camera
         // is done (its docs; the editor, 2026-10-25: still readable after the final pass).
-        public static CommandBuffer Build(Material material, Mesh quad, int width, int height, int gatherWidth, int gatherHeight, RenderTexture lightCopy, bool pyramid)
+        public static CommandBuffer Build(Material material, Mesh quad, int width, int height, int gatherWidth, int gatherHeight, RenderTexture lightCopy, bool pyramid, bool light)
         {
             int copy = Shader.PropertyToID("_RLLightCopy"), a = Shader.PropertyToID("_RLIndirectA"), b = Shader.PropertyToID("_RLIndirectB");
             int raw = Shader.PropertyToID("_RLIndirectRaw"), blurDir = Shader.PropertyToID("_RLBlurDir");
@@ -521,7 +547,7 @@ namespace RealLight.Lighting
             // None, whatever the targets' size (the editor, 2026-11-27, tools\test-depth-binds.ps1; the game's log
             // had it ~once a frame, 49 449 times in one session). The same pixels either way.
             cb.SetRenderTarget(new RenderTargetIdentifier[] { a, bentA }, a);
-            cb.DrawMesh(quad, Matrix4x4.identity, material, 0, 0);
+            cb.DrawMesh(quad, Matrix4x4.identity, material, 0, light ? LightPass : GatherPass);
             cb.SetGlobalTexture(raw, a);
             cb.SetGlobalTexture(bentRaw, bentA);
             cb.SetGlobalVector(blurDir, new Vector4(1f, 0f, 0f, 0f));

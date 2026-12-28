@@ -107,7 +107,6 @@ namespace RealLight.Performance
         // Counted between reports.
         private static int _frames;
         private static long _props, _draws, _kinds;
-        private static long _winDraws;
         private static float _nextReport;
 
         public static bool Enabled
@@ -126,18 +125,13 @@ namespace RealLight.Performance
             _enabled = on;
         }
 
-        /// <summary>On or off, live (the Performance tab). Logs the last window first: the A/B.</summary>
+        /// <summary>On or off, live (the Performance tab).</summary>
         public static void SetEnabled(bool on, string why)
         {
             if (on == _enabled)
                 return;
 
             Report();
-            Snapshot last = FrameRecorder.Latest;
-            if (last != null)
-                Log.Msg("props instanced: before switching " + (on ? "ON" : "OFF") + ", " + Snapshot.F(last.Fps, 1) + " fps, " +
-                        Snapshot.F(last.FrameMs, 1) + " ms a frame (render code " + Snapshot.F(last.RenderMs, 1) + ")" +
-                        (last.Props != null ? ", " + last.Props.Describe(0) : ""));
 
             _enabled = on;
             if (on && _failed)
@@ -314,15 +308,6 @@ namespace RealLight.Performance
             Graphics.DrawMeshInstancedIndirect(k.Mesh, 0, part.Material, bounds, part.Args, 0, null,
                                                part.Casts ? ShadowCastingMode.On : ShadowCastingMode.Off, true, k.Layer, null);
             _draws++;
-            _winDraws++;
-        }
-
-        /// <summary>The draws since the last call (PropBatcher.TakeWindow's window).</summary>
-        internal static long TakeWindowDraws()
-        {
-            long n = _winDraws;
-            _winDraws = 0;
-            return n;
         }
 
         // ---------------------------------------------------------------- kinds
@@ -494,8 +479,8 @@ namespace RealLight.Performance
 
             int passed, failed, waiting;
             CountChecks(out passed, out failed, out waiting);
-            Log.Msg("props instanced: " + Snapshot.F((double)_props / _frames, 0) + " near props a frame on the graphics card in " +
-                    Snapshot.F((double)_draws / _frames, 0) + " draws (" + Snapshot.F((double)_kinds / _frames, 0) + " kinds) | " +
+            Log.Msg("props instanced: " + ((double)_props / _frames).ToString("F0") + " near props a frame on the graphics card in " +
+                    ((double)_draws / _frames).ToString("F0") + " draws (" + ((double)_kinds / _frames).ToString("F0") + " kinds) | " +
                     built + " kinds' materials held | look check: " + passed + " kinds passed, " + failed + " failed (left to the batcher), " +
                     waiting + " waiting | " + _frames + " frames");
             _frames = 0;

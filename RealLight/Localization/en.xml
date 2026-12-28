@@ -152,6 +152,9 @@
   <String key="ShadeByPixelSize.Label">GTAO/GI resolution</String>
   <String key="ShadeByPixelSize.Full">1/1</String>
   <String key="ShadeByPixelSize.Half">1/2 (joint bilateral)</String>
+  <String key="ShadeByPixelSlices.Label">GTAO/GI slices</String>
+  <String key="ShadeByPixelSlices.Two">2</String>
+  <String key="ShadeByPixelSlices.Four">4</String>
   <String key="ShadeByPixelFast.Label">GTAO depth pyramid (exp.)</String>
   <String key="BounceColour.Label">SSIL (reprojected radiance)</String>
   <String key="CitySky.Label">Height-field sky occlusion</String>
@@ -208,6 +211,7 @@
   <String key="LampShadows.Label">Spot screen-space shadows</String>
   <String key="StreetLampShadows.Label">Point/wide-spot SS shadows</String>
   <String key="HeadlightShadows.Label">Headlight SS shadows</String>
+  <String key="SmallHalos.Label">Small light halos</String>
 
   <String key="Group.Shadows">Shadows</String>
 
@@ -282,7 +286,7 @@
   <String key="SkyBelowLook.Haze">Ground + haze</String>
   <String key="SkyBelowLook.Sky">Sky extension</String>
   <String key="EdgeFade.Label">Map edge fade distance</String>
-  <String key="HorizonSoftness.Label">Horizon softness</String>
+  <String key="HorizonBlend.Label">Horizon softness</String>
 
   <String key="Group.Reflections">Reflections</String>
 
@@ -306,6 +310,8 @@
   <String key="ToneStrength.Label">Tone curve strength</String>
   <String key="ToneColour.Label">Split-tone grade</String>
   <String key="DuskTone.Label">Night split-tone</String>
+  <String key="DayTone.Label">Day split-tone</String>
+  <String key="SunlitDetail.Label">Sunlit surface detail</String>
   <String key="Definition.Label">Local contrast (small-scale)</String>
   <String key="DefinitionTrees.Label">Local contrast on foliage</String>
   <String key="ColouredLights.Label">Emissive chroma preservation</String>
@@ -370,6 +376,21 @@
 
   <!-- ==================== Panel: Performance ==================== -->
 
+  <String key="DetailDistance.Label">Full detail distance</String>
+  <String key="DetailDistance.Game">Game default</String>
+  <String key="DetailDistance.Near">Near</String>
+  <String key="DetailDistance.Balanced">Balanced</String>
+  <String key="DetailDistance.Maximum">Maximum speed</String>
+  <String key="DetailDistance.Custom">Custom</String>
+  <String key="DetailBuildings.Label">Buildings: full detail</String>
+  <String key="DetailRoads.Label">Roads: full detail</String>
+  <String key="DetailMarkings.Label">IMT markings: full detail</String>
+  <String key="FarMarkings.Label">Far IMT fillers</String>
+  <String key="DetailDistanceHelp.Note">Past this distance, buildings, roads and Intersection Marking Tool (IMT) markings are drawn in less detail. That gives more FPS in big cities, mostly when zoomed out. Up close, or when your graphics card is the limit, expect little or nothing.\n\nGame default: the mod changes nothing here.\nNear: only far roads and IMT markings.\nBalanced: buildings too, and closer. Start with this one.\nMaximum speed: the most FPS, but you will see things change as you zoom.\nCustom: your own distances, from the sliders below.\n\nIMT lines, crosswalks and props disappear past their distance. Fillers and street lights stay visible, unless you turn off "Far IMT fillers".</String>
+  <String key="FasterProps.Label">Prop batching + instancing</String>
+  <String key="FasterTrees.Label">Tree instancing + culling</String>
+  <String key="FasterBuildings.Label">Building fast path + cache</String>
+  <!-- The parts of the three above, and the allocation probe: no row since 2026-12-27; these words are their comments in LightAndShade.xml. -->
   <String key="BatchProps.Label">Prop batching (16/draw)</String>
   <String key="InstanceProps.Label">Prop indirect instancing</String>
   <String key="InstanceTrees.Label">Tree GPU instancing</String>
@@ -378,9 +399,10 @@
   <String key="FastBuildings.Label">Far building fast path</String>
   <String key="FastBuildingProps.Label">Building prop list cache</String>
   <String key="ShadowBudget.Label">Shadow caster culling</String>
-  <String key="FarMarkings.Label">IMT markings past 1 km</String>
-  <String key="StutterProbe.Label">Frame-time hitch probe</String>
-  <String key="StutterSampler.Label">Hitch stack sampler</String>
+  <String key="ShadowCascades.Label">Shadow cascades</String>
+  <String key="ShadowCascades.Game">Game default</String>
+  <String key="ShadowCascades.Two">2 cascades</String>
+  <String key="ShadowCascadesHelp.Note">Shadow cascades: the game draws the sun's shadows several times over, once for each distance range, usually four. With 2 it draws them half as often, which saves CPU time: 2 to 4 ms a frame in one dense city. The price is softer, blockier shadows up close, and they no longer sharpen as you zoom in. Game default changes nothing. Shadow caster culling already includes this.</String>
   <String key="AllocProbe.Label">Allocation probe</String>
 
 
@@ -479,6 +501,7 @@
 
   <String key="Unit.Percent">{0}%</String>
   <String key="Unit.Stops">{0} EV</String>
+  <String key="Unit.Metres">{0} m</String>
   <String key="Unit.Kilometres">{0} km</String>
   <String key="Unit.Seconds">{0} s</String>
   <String key="Unit.Degrees">{0}°</String>

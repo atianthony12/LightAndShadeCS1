@@ -97,6 +97,8 @@ param(
     [switch]$Facade,
     # The shade by pixel's gather and blur at half size each way (the Medium preset).
     [switch]$IndirectHalf,
+    # ... and by the lighter gather, 2 slices for 4 and 4 city directions for 8 (ShadeByPixelSlices 2, the Medium preset).
+    [switch]$IndirectLight,
     # The faster gather's depth pyramid (the row ShadeByPixelFast): its far steps read a coarse level of the
     # depth; -DepthMipBias forces the levels coarser by that many (the error as a curve: 0, 1, 2).
     [switch]$DepthMips, [double]$DepthMipBias = 0.0,
@@ -201,7 +203,8 @@ $Look = @($Look | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 $OnlyStops = @($OnlyStops | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 
 $managed = "C:\Program Files (x86)\Steam\steamapps\common\Cities_Skylines\Cities_Data\Managed"
-$project = Join-Path $PSScriptRoot "..\UnityProject"
+# ($env:REALLIGHT_BENCH_PROJECT: a copy of the project, so that several benches can run at once.)
+$project = if ($env:REALLIGHT_BENCH_PROJECT) { $env:REALLIGHT_BENCH_PROJECT } else { Join-Path $PSScriptRoot "..\UnityProject" }
 [void][System.Reflection.Assembly]::LoadFrom("$managed\UnityEngine.dll")
 $asm = [System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($Dll))
 function T([string]$name) { return $asm.GetType($name, $true) }
@@ -523,6 +526,7 @@ foreach ($system in $Systems) {
         }
         $lines.Add("unseensun $UnseenSun")
         if ($IndirectHalf) { $lines.Add("indirecthalf 1") }
+        if ($IndirectLight) { $lines.Add("indirectlight 1") }
         # The depth pyramid: built only with -DepthMips; the switch, the bias, the offset and the coarsest
         # level as IndirectLight sets them (DepthMipOffset, DepthMipLevels).
         $mipOffset = [double]$indirectType.GetField('DepthMipOffset').GetRawConstantValue()

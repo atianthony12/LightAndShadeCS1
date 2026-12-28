@@ -37,7 +37,10 @@ public static class ShaderCheck
         "Assets/RealLight/Lens.shader",
         "Assets/RealLight/SunGlare.shader",
         "Assets/RealLight/Lamps.shader",
+        "Assets/RealLight/LampDepth.shader",
+        "Assets/RealLight/LightHalo.shader",
         "Assets/RealLight/Stars.shader",
+        "Assets/RealLight/Sunlit.shader",
         "Assets/RealLight/BuildingSurface.shader",
         "Assets/RealLight/Ports/BuildingsGroupSurface.shader",
         "Assets/RealLight/Ports/BuildingBasementSurface.shader",
@@ -55,13 +58,14 @@ public static class ShaderCheck
     // their blur. Taa: the solver,
     // the history's start, the sharpening, the depth un-jittered for the see-through queue and its
     // writes into the depth buffer and back, the copy of the camera's depth bound back after the queue, and SMAA's edges, weights and blend. Indirect: the gather, the blur, the composite, the
-    // bounce's history and the depth pyramid's first and further levels. Atmosphere: Bruneton's precomputation, its sums and the slice copy. Glare:
+    // bounce's history, the depth pyramid's first and further levels and the lighter gather. Atmosphere: Bruneton's precomputation, its sums and the slice copy. Glare:
     // down, up, onto the picture. Tone: the tone and the definition, the definition's mean at a
     // quarter size, its blur. SunGlare: the share of the sun seen (1 x 1, eased), the glare onto the picture, the share kept, the sun shafts' mask,
     // their two blurs, onto the picture, the mask kept and its copy into the history.
-    // Lamps: the game's lamps, one pass as theirs. Materials: the layer and the ground glint on the ground's stencil bit.
-    // Stars: the Milky Way and the stars (Lighting/StarOverlay.cs).
-    private static readonly int[] Passes = { 7, 3, 1, 2, 1, 3, 1, 1, 1, 2, 1, 6, 4, 1, 10, 2, 10, 4, 14, 9, 1, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3 };
+    // Lamps: the game's lamps, one pass as theirs. LampDepth: the depth's first blocks, the wider ones, both in one texture. Materials: the layer and the ground glint on the ground's stencil bit.
+    // LightHalo: the halos round the game's lights, one pass as theirs.
+    // Stars: the Milky Way and the stars (Lighting/StarOverlay.cs). Sunlit: the surfaces at half size, the factor, the factor onto the picture.
+    private static readonly int[] Passes = { 7, 3, 1, 2, 1, 4, 1, 1, 1, 2, 1, 7, 4, 1, 10, 2, 10, 4, 14, 9, 1, 3, 1, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3 };
 
     public static void Run()
     {

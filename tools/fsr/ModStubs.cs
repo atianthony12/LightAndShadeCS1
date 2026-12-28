@@ -32,15 +32,6 @@ namespace RealLight
     }
 }
 
-namespace RealLight.Performance
-{
-    public static class StutterProbe
-    {
-        public enum Ev { Resize }
-        public static void Note(Ev e) { }
-    }
-}
-
 namespace RealLight.Lighting
 {
     public sealed class ToneEffect : MonoBehaviour { }

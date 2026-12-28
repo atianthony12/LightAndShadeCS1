@@ -86,7 +86,7 @@ public static class DrCameraProbe
 
         output.AppendLine("main " + (Camera.main == dummyCamera ? "stand-in" : Camera.main == _game ? "game" : Camera.main == null ? "none" : Camera.main.name));
 
-        // The global hook, as IndirectLight / SunGlarePass / FrameRecorder use it.
+        // The global hook, as IndirectLight and SunGlarePass use it.
         var hooked = new StringBuilder();
         Camera.CameraCallback preCull = c =>
         {

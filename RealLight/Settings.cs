@@ -201,6 +201,9 @@ namespace RealLight
         /// </summary>
         public const int LookCinematic = 8;
 
+        // 9 was Natural Sunlit (2026-12-27, never released): Natural with the sunlit surfaces' detail, which is Natural itself since
+        // 2026-12-28. Never reused. (Were the old Natural to come back as a look of its own: Natural with SunlitDetail 0.)
+
         // Step 10 (Lighting/Independence.cs): everything Render It! would set is Light and Shade's own by
         // default, with Render It! or without -- plug and play, the author's look. Each of these hands
         // one group to Render It!'s profile instead (only while Render It! is installed and enabled).
@@ -266,6 +269,11 @@ namespace RealLight
         public static IntSetting ShadeByPixelSize { get; private set; }
 
         public const int PixelSizeFull = 0, PixelSizeHalf = 1;
+
+        /// <summary>The shade by pixel's slices round the view: <see cref="PixelSlicesAll"/>, or <see cref="PixelSlicesLight"/> (the lighter gather, half its rays; the Medium tier, 2026-12-23).</summary>
+        public static IntSetting ShadeByPixelSlices { get; private set; }
+
+        public const int PixelSlicesAll = 4, PixelSlicesLight = 2;
 
         /// <summary>The shade by pixel's bounce in each surface's own colour, from the last frame's picture (step 11b); off: one albedo guessed for walls and one for the ground.</summary>
         public static BoolSetting BounceColour { get; private set; }
@@ -449,6 +457,9 @@ namespace RealLight
         /// <summary>0..1: the shadow a vehicle's headlight casts (Lamps.shader's street-lamp walk, the car's own body kept out: Lamps.HeadStop / HeadFace), while LampShadows is on; 0 none.</summary>
         public static FloatSetting HeadlightShadows { get; private set; }
 
+        /// <summary>The halos round lamps and vehicles' lights small and crisp, as Volumetric Weather draws them; off = the game's (Lighting/HaloLight.cs). Nothing while that mod draws them.</summary>
+        public static BoolSetting SmallHalos { get; private set; }
+
         /// <summary>Light and Shade's lighting pass and shadow collector in Unity's place: no acne, flat surfaces lit exactly (Lighting/LightPasses.cs).</summary>
         public static BoolSetting SunPass { get; private set; }
 
@@ -553,8 +564,8 @@ namespace RealLight
         /// <summary>How far in from the map's edge it fades into the distance, km.</summary>
         public static FloatSetting EdgeFade { get; private set; }
 
-        /// <summary>The softer horizon: the map hazed into the sky below the horizon toward its edge, 1 = as measured in a CS2 picture (Horizon.SoftWeight); 0 = none.</summary>
-        public static FloatSetting HorizonSoftness { get; private set; }
+        /// <summary>The softer horizon ("Horizon softness"): how wide the band under the horizon is in which the sea goes over into the sky, 1 = Horizon.SoftWidth; 0 = none. (Until 0.1.5 HorizonSoftness, a strength; SettingsXml.)</summary>
+        public static FloatSetting HorizonBlend { get; private set; }
 
         /// <summary>The game's shiny surfaces reflect the real sky and the city as lit, not the map theme's fixed daytime cubemap (Lighting/Reflection.cs).</summary>
         public static BoolSetting SkyReflections { get; private set; }
@@ -592,6 +603,18 @@ namespace RealLight
         // The Performance tab (Performance/, 2026-11-22): the game drawn with fewer calls. Each one
         // is its feature's switch, read and written through Performance/PerfSettings.cs.
 
+        // Since 2026-12-27 the tab has one switch a kind of thing, FasterProps / FasterTrees / FasterBuildings; the parts below
+        // each are rows without a UI (Performance/PerfSettings.cs, PartsOf).
+
+        /// <summary>The tab's switch over BatchProps and InstanceProps.</summary>
+        public static BoolSetting FasterProps { get; private set; }
+
+        /// <summary>The tab's switch over InstanceTrees, GpuTrees and TreeLoop.</summary>
+        public static BoolSetting FasterTrees { get; private set; }
+
+        /// <summary>The tab's switch over FastBuildings and FastBuildingProps.</summary>
+        public static BoolSetting FasterBuildings { get; private set; }
+
         /// <summary>Near props drawn 16 to a call (Performance/PropBatcher.cs).</summary>
         public static BoolSetting BatchProps { get; private set; }
 
@@ -604,13 +627,29 @@ namespace RealLight
         /// <summary>Small and far props and far trees cast no shadow; two sun cascades (Performance/ShadowBudget.cs).</summary>
         public static BoolSetting ShadowBudget { get; private set; }
 
+        /// <summary>The sun's shadow cascades at most: 0 = Game default, else 2 (Performance/ShadowBudget.cs; 2026-12-28).</summary>
+        public static IntSetting ShadowCascades { get; private set; }
+
         /// <summary>The free trees' walk spread over worker threads (Performance/TreeLoop.cs).</summary>
         public static BoolSetting TreeLoop { get; private set; }
 
         /// <summary>The free trees chosen and drawn by the graphics card (Performance/GpuTrees.cs).</summary>
         public static BoolSetting GpuTrees { get; private set; }
 
-        /// <summary>Intersection Marking Tool's markings drawn past the game's 1 km road distance (Performance/ImtFar.cs).</summary>
+        /// <summary>The Performance tab's Full detail distance: the preset the three distances below make (Performance/DetailDistance.cs; 2026-12-27).</summary>
+        public static IntSetting DetailDistance { get; private set; }
+
+        /// <summary>Metres buildings, roads and Intersection Marking Tool's markings are drawn in full detail.</summary>
+        public static FloatSetting DetailBuildings { get; private set; }
+
+        public static FloatSetting DetailRoads { get; private set; }
+
+        public static FloatSetting DetailMarkings { get; private set; }
+
+        /// <summary>
+        /// With a Full detail distance set, Intersection Marking Tool's fillers and street lights go on past it in low detail
+        /// (Performance/ImtFar.cs, ImtFarFillers.cs). Nothing at Game default since 2026-12-27.
+        /// </summary>
         public static BoolSetting FarMarkings { get; private set; }
 
         /// <summary>Far buildings skip the game's per-building work, same picture (Performance/FarBuildings.cs; 2026-12-02).</summary>
@@ -618,12 +657,6 @@ namespace RealLight
 
         /// <summary>Buildings' props worked out once per building and redrawn from that list (Performance/BuildingProps.cs; 2026-12-02).</summary>
         public static BoolSetting FastBuildingProps { get; private set; }
-
-        /// <summary>The stutter probe: every hitch with what tells its causes apart, the cores the OS gave the game (Performance/StutterProbe.cs; 2026-12-03).</summary>
-        public static BoolSetting StutterProbe { get; private set; }
-
-        /// <summary>The stutter probe's sampler: where the main and simulation threads are during a hitch (Performance/StackSampler.cs; 2026-12-03).</summary>
-        public static BoolSetting StutterSampler { get; private set; }
 
         /// <summary>The allocation probe: who allocates the managed memory that makes the game collect (Performance/AllocProbe.cs; 2026-12-06). Armed at the mod's start when on.</summary>
         public static BoolSetting AllocProbe { get; private set; }
@@ -677,6 +710,12 @@ namespace RealLight
 
         /// <summary>0..2: from sunset on, a split tone on everything but the sky -- violet darks under warm lights (Tone.GroundTable); 0 none.</summary>
         public static FloatSetting DuskTone { get; private set; }
+
+        /// <summary>0..2: by day, a split tone on everything but the sky -- lavender darker midtones, ivory bright ones (Tone.DayTable); 0 none.</summary>
+        public static FloatSetting DayTone { get; private set; }
+
+        /// <summary>0..2: the sunlit surfaces' own texture and colour kept off the flat top of the picture's curve (Lighting/Sunlit.cs); 0 the picture before 0.1.6.</summary>
+        public static FloatSetting SunlitDetail { get; private set; }
 
         /// <summary>0..2: DLSS 5's definition by day, the small dark places deepened against their surroundings (Lighting/Definition.cs; 1 = as measured).</summary>
         public static FloatSetting Definition { get; private set; }
@@ -956,6 +995,9 @@ namespace RealLight
             /// </summary>
             public const int ShadeByPixelSize = PixelSizeHalf;
 
+            /// <summary>Four slices, as before the row (2026-12-23); the Medium tier two (UI/Presets.cs).</summary>
+            public const int ShadeByPixelSlices = PixelSlicesAll;
+
             /// <summary>High: every feature, the shade by pixel at half size (Medium until 2026-11-15, when the full-size High went).</summary>
             public const int Performance = PresetHigh;
 
@@ -987,15 +1029,26 @@ namespace RealLight
             public const bool SunGlare = true;
 
             /// <summary>The Performance tab, 2026-11-22: every switch on, as the author ran them.</summary>
+            public const bool FasterProps = true;
+            public const bool FasterTrees = true;
+            public const bool FasterBuildings = true;
             public const bool BatchProps = true;
             public const bool InstanceTrees = true;
             public const bool InstanceProps = true;
             /// <summary>OFF since 0.1.2 (the author, 2026-12-09: "it really brings down the shadow quality"): its two
             /// cascades stretch the near cascade's texels over the whole shadow distance.</summary>
             public const bool ShadowBudget = false;
+            /// <summary>The player's own count: nothing changed (2026-12-28).</summary>
+            public const int ShadowCascades = 0;
             public const bool TreeLoop = true;
             public const bool GpuTrees = true;
             public const bool FarMarkings = true;
+
+            /// <summary>The game's own distances (DetailDistance.GameDefault, GameReach): off until the reports are in (the author, 2026-12-27).</summary>
+            public const int DetailDistance = 0;
+            public const float DetailBuildings = 1000f;
+            public const float DetailRoads = 1000f;
+            public const float DetailMarkings = 1000f;
 
             /// <summary>2026-12-02: off until the author's first run with it; on since 0.1.2 (the author, 2026-12-09: "let's try them on by default").</summary>
             public const bool FastBuildings = true;
@@ -1003,11 +1056,7 @@ namespace RealLight
             /// <summary>2026-12-02: off until the author's first run with it; on since 0.1.2 (the author, 2026-12-09: "let's try them on by default").</summary>
             public const bool FastBuildingProps = true;
 
-            /// <summary>2026-12-03: probes, off until asked for.</summary>
-            public const bool StutterProbe = false;
-
-            public const bool StutterSampler = false;
-
+            /// <summary>2026-12-06: a probe, off until asked for.</summary>
             public const bool AllocProbe = false;
 
             public const float SunRays = 1.5f;
@@ -1196,6 +1245,9 @@ namespace RealLight
             /// <summary>2026-12-02: off until the author had seen it in game; on since 0.1.2 (the author, 2026-12-09).</summary>
             public const float HeadlightShadows = 1f;
 
+            /// <summary>The author, 2026-12-27: Volumetric Weather's halos for players without it.</summary>
+            public const bool SmallHalos = true;
+
             /// <summary>
             /// The author, 2026-10-22: "yes do try the sun shadow strength". DLSS 5 left Render It!'s
             /// 0.65 alone at noon and lightened it at 07:00 to about 0.45-0.5 (SunShadows' remarks).
@@ -1283,7 +1335,7 @@ namespace RealLight
             public const float EdgeFade = 0.25f;
 
             /// <summary>The author, 2026-12-20, with a CS2 sea: "the horizon is too sharp ... like a linear gradient, can we try to make ours the same?" (Horizon.SoftWeight).</summary>
-            public const float HorizonSoftness = 0.1f;
+            public const float HorizonBlend = 1f;
 
             /// <summary>Step 6 of the engine overhaul (10-24): the theme's cube is a noon picture, at night too.</summary>
             public const bool SkyReflections = true;
@@ -1319,6 +1371,12 @@ namespace RealLight
 
             /// <summary>Off: no tone from sunset on, as before (the Cinematic look sets it, 2026-11-19).</summary>
             public const float DuskTone = 0f;
+
+            /// <summary>Off: Natural's day as it is (the Cinematic look sets it, 2026-12-27).</summary>
+            public const float DayTone = 0f;
+
+            /// <summary>Whole, in both looks (the author, 2026-12-28); 0 is the daylight of 0.1.5 and before.</summary>
+            public const float SunlitDetail = 1f;
 
             /// <summary>2026-10-27 (the author: "See how defined it looks"): DLSS 5's, as fitted to their pair; the author's 60% since 2026-10-29.</summary>
             public const float Definition = 0.6f;
@@ -1428,6 +1486,7 @@ namespace RealLight
                 ShadeByPixel = new BoolSetting("ShadeByPixel", Defaults.ShadeByPixel);
                 ShadeByPixelStrength = new FloatSetting("ShadeByPixelStrength", Defaults.ShadeByPixelStrength);
                 ShadeByPixelSize = new IntSetting("ShadeByPixelSize", Defaults.ShadeByPixelSize);
+                ShadeByPixelSlices = new IntSetting("ShadeByPixelSlices", Defaults.ShadeByPixelSlices);
                 Performance = new IntSetting("Performance", Defaults.Performance);
                 Look = new IntSetting("Look", Defaults.Look);
                 LookBase = new IntSetting("LookBase", Defaults.LookBase);
@@ -1442,17 +1501,23 @@ namespace RealLight
                 SunDiscSize = new FloatSetting("SunDiscSize", Defaults.SunDiscSize);
                 SunDiscBrightness = new FloatSetting("SunDiscBrightness", Defaults.SunDiscBrightness);
                 SunGlare = new BoolSetting("SunGlare", Defaults.SunGlare);
+                FasterProps = new BoolSetting("FasterProps", Defaults.FasterProps);
+                FasterTrees = new BoolSetting("FasterTrees", Defaults.FasterTrees);
+                FasterBuildings = new BoolSetting("FasterBuildings", Defaults.FasterBuildings);
                 BatchProps = new BoolSetting("BatchProps", Defaults.BatchProps);
                 InstanceTrees = new BoolSetting("InstanceTrees", Defaults.InstanceTrees);
                 InstanceProps = new BoolSetting("InstanceProps", Defaults.InstanceProps);
                 ShadowBudget = new BoolSetting("ShadowBudget", Defaults.ShadowBudget);
+                ShadowCascades = new IntSetting("ShadowCascades", Defaults.ShadowCascades);
                 TreeLoop = new BoolSetting("TreeLoop", Defaults.TreeLoop);
                 GpuTrees = new BoolSetting("GpuTrees", Defaults.GpuTrees);
                 FarMarkings = new BoolSetting("FarMarkings", Defaults.FarMarkings);
+                DetailDistance = new IntSetting("DetailDistance", Defaults.DetailDistance);
+                DetailBuildings = new FloatSetting("DetailBuildings", Defaults.DetailBuildings);
+                DetailRoads = new FloatSetting("DetailRoads", Defaults.DetailRoads);
+                DetailMarkings = new FloatSetting("DetailMarkings", Defaults.DetailMarkings);
                 FastBuildings = new BoolSetting("FastBuildings", Defaults.FastBuildings);
                 FastBuildingProps = new BoolSetting("FastBuildingProps", Defaults.FastBuildingProps);
-                StutterProbe = new BoolSetting("StutterProbe", Defaults.StutterProbe);
-                StutterSampler = new BoolSetting("StutterSampler", Defaults.StutterSampler);
                 AllocProbe = new BoolSetting("AllocProbe", Defaults.AllocProbe);
                 SunRays = new FloatSetting("SunRays", Defaults.SunRays);
                 SunFlare = new FloatSetting("SunFlare", Defaults.SunFlare);
@@ -1513,6 +1578,7 @@ namespace RealLight
                 LampShadows = new BoolSetting("LampShadows", Defaults.LampShadows);
                 StreetLampShadows = new FloatSetting("StreetLampShadows", Defaults.StreetLampShadows);
                 HeadlightShadows = new FloatSetting("HeadlightShadows", Defaults.HeadlightShadows);
+                SmallHalos = new BoolSetting("SmallHalos", Defaults.SmallHalos);
                 SunPass = new BoolSetting("SunPass", Defaults.SunPass);
                 ContactShadows = new BoolSetting("ContactShadows", Defaults.ContactShadows);
                 ContactShadowLength = new FloatSetting("ContactShadowLength", Defaults.ContactShadowLength);
@@ -1543,7 +1609,7 @@ namespace RealLight
                 SkyBelow = new BoolSetting("SkyBelow", Defaults.SkyBelow);
                 SkyBelowLook = new IntSetting("SkyBelowLook", Defaults.SkyBelowLook);
                 EdgeFade = new FloatSetting("EdgeFade", Defaults.EdgeFade);
-                HorizonSoftness = new FloatSetting("HorizonSoftness", Defaults.HorizonSoftness);
+                HorizonBlend = new FloatSetting("HorizonBlend", Defaults.HorizonBlend);
                 SkyReflections = new BoolSetting("SkyReflections", Defaults.SkyReflections);
                 SkyReflectionStrength = new FloatSetting("SkyReflectionStrength", Defaults.SkyReflectionStrength);
                 TakeAir = new BoolSetting("TakeAir", Defaults.TakeAir);
@@ -1555,6 +1621,8 @@ namespace RealLight
                 ToneStrength = new FloatSetting("ToneStrength", Defaults.ToneStrength);
                 ToneColour = new FloatSetting("ToneColour", Defaults.ToneColour);
                 DuskTone = new FloatSetting("DuskTone", Defaults.DuskTone);
+                DayTone = new FloatSetting("DayTone", Defaults.DayTone);
+                SunlitDetail = new FloatSetting("SunlitDetail", Defaults.SunlitDetail);
                 Definition = new FloatSetting("Definition", Defaults.Definition);
                 DefinitionTrees = new FloatSetting("DefinitionTrees", Defaults.DefinitionTrees);
                 ColouredLights = new FloatSetting("ColouredLights", Defaults.ColouredLights);

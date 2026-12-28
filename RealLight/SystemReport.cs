@@ -44,6 +44,7 @@ namespace RealLight
                         " by direction=" + On(Settings.ShadeByDirection, Settings.Defaults.ShadeByDirection) +
                         " by pixel=" + On(Settings.ShadeByPixel, Settings.Defaults.ShadeByPixel) +
                         " " + Percent(Settings.ShadeByPixelStrength, Settings.Defaults.ShadeByPixelStrength) +
+                        " slices " + (Settings.ShadeByPixelSlices != null ? Settings.ShadeByPixelSlices.value : Settings.Defaults.ShadeByPixelSlices) +
                         " real colour=" + On(Settings.BounceColour, Settings.Defaults.BounceColour) +
                         " faster gather=" + On(Settings.ShadeByPixelFast, Settings.Defaults.ShadeByPixelFast) +
                         " sky off the screen=" + On(Settings.CitySky, Settings.Defaults.CitySky) +
@@ -106,6 +107,7 @@ namespace RealLight
                         " spot shadows=" + On(Settings.LampShadows, Settings.Defaults.LampShadows) +
                         " every street lamp's " + Percent(Settings.StreetLampShadows, Settings.Defaults.StreetLampShadows) +
                         " headlights' " + Percent(Settings.HeadlightShadows, Settings.Defaults.HeadlightShadows) +
+                        " small halos=" + On(Settings.SmallHalos, Settings.Defaults.SmallHalos) +
                         " | Render It!'s chosen for: light=" + On(Settings.RenderItLight, Settings.Defaults.RenderItLight) +
                         " shadows=" + On(Settings.RenderItShadows, Settings.Defaults.RenderItShadows) +
                         " fog=" + On(Settings.RenderItFog, Settings.Defaults.RenderItFog) +
@@ -136,6 +138,8 @@ namespace RealLight
                         " " + Percent(Settings.ToneStrength, Settings.Defaults.ToneStrength) +
                         " colour " + Percent(Settings.ToneColour, Settings.Defaults.ToneColour) +
                         " dusk and night " + Percent(Settings.DuskTone, Settings.Defaults.DuskTone) +
+                        " by day " + Percent(Settings.DayTone, Settings.Defaults.DayTone) +
+                        " sunlit detail " + Percent(Settings.SunlitDetail, Settings.Defaults.SunlitDetail) +
                         " definition " + Percent(Settings.Definition, Settings.Defaults.Definition) +
                         " on trees " + Percent(Settings.DefinitionTrees, Settings.Defaults.DefinitionTrees) +
                         " | sharpening=" + On(Settings.Sharpening, Settings.Defaults.Sharpening) +
@@ -147,7 +151,7 @@ namespace RealLight
                         " | below the horizon=" + On(Settings.SkyBelow, Settings.Defaults.SkyBelow) +
                         " look " + ((Settings.SkyBelowLook != null ? Settings.SkyBelowLook.value : Settings.Defaults.SkyBelowLook) == 1 ? "the sky carries on" : "haze over the ground") +
                         " edge fade " + Number(Settings.EdgeFade, Settings.Defaults.EdgeFade, "F2") + " km" +
-                        " softness " + Percent(Settings.HorizonSoftness, Settings.Defaults.HorizonSoftness) +
+                        " softness " + Percent(Settings.HorizonBlend, Settings.Defaults.HorizonBlend) +
                         " | reflections of the real sky=" + On(Settings.SkyReflections, Settings.Defaults.SkyReflections) +
                         " " + Percent(Settings.SkyReflectionStrength, Settings.Defaults.SkyReflectionStrength) +
                         " (the map's own water: Real Glass's Water tab)");

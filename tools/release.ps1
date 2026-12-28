@@ -34,7 +34,7 @@
 #      draws on GL; tools\unity-api.ps1 makes the editor use it and checks it did) -- the shader tests (GPU = CPU in
 #      numbers), the light bench's, and the Dynamic Resolution / Lumina gate (test-dr-camera, test-depth-binds and
 #      every shader test's own DR cases: smaller, larger, twice a frame, a size change; their lines are printed
-#      in a step of their own, the root CLAUDE.md's "report its numbers"); the stack sampler's soak; Apple's Metal
+#      in a step of their own, the root CLAUDE.md's "report its numbers"); Apple's Metal
 #      compiler on every Metal program and kernel of BOTH mac bundles; AMD's compiler on every Direct3D 11 program
 #      of BOTH win bundles (compute included). One failure stops the release.
 #   4. Prints the other installed mods on the game methods Light and Shade patches (tools\scan-mods.ps1; never stops).
@@ -76,13 +76,13 @@ $builtDll = Join-Path $root "RealLight\bin\Debug\LightAndShade.dll"
 $deployedDll = Join-Path $deployed "LightAndShade.dll"
 
 # Offline tests (no Unity editor).
-$offlineTests = @("light", "settings", "localization", "capture", "game-light", "stars", "performance-probe", "performance-verdict", "sister-profiles", "profiles", "fov-guard")
+$offlineTests = @("light", "settings", "localization", "capture", "game-light", "stars", "performance-probe", "sister-profiles", "profiles", "fov-guard", "distance", "imt-far", "adaptive-roads")
 # Every test that draws in the Unity 5.6 editor: run on Direct3D 11, then on OpenGL Core.
 $unityTests = @("dr-camera", "depth-binds", "motion-vectors",
     "tone-shader", "glare-shader", "sun-glare", "lens", "picture-shader", "lut-shader", "horizon-shader", "sky-shader", "cubemap-sky", "stars-shader",
     "reflection-shader", "cube-faces", "surface-shader", "material-shader", "ground-glint", "relief", "taa-shader", "taa-jitter-timing", "depth-unjitter", "imt-fillers", "cascade-edges",
     "prop-instance-shader", "performance-instancing", "atmosphere",
-    "light-passes", "shade-probe", "shade-pixel", "shade-halo", "bounce", "shine", "city-height", "contact-shadows", "lamp-bench")
+    "light-passes", "shade-probe", "shade-pixel", "shade-halo", "bounce", "shine", "city-height", "contact-shadows", "lamp-bench", "halo-shader", "halo-owners", "haze-night", "sunlit")
 $apis = @("D3D11", "GLCore")
 # The bundles: file, the stamp's name, the list's builder file + asset folder, the platform ids each shader must carry
 # (build-bundle.ps1's table), and whether the release needs it (the Performance tab's Mac and Linux bundles are the
@@ -189,7 +189,8 @@ if ($AfterRun) {
     foreach ($w in ($warn | Select-Object -First 8)) { Write-Host "         $w" }
     if ($err.Count -gt 0) { $err | Select-Object -First 8 | ForEach-Object { Write-Host "         $_" }; Stop-Release "$($err.Count) error or exception line(s) in LightAndShade.log" }
     if ($rep.Count -gt 0) { $rep | Select-Object -First 5 | ForEach-Object { Write-Host ("         x{0}  {1}" -f $_.Count, $_.Name) }; Stop-Release "a message repeats in LightAndShade.log (every frame?)" }
-    $camera = @($lines | Where-Object { $_ -match 'INFO  (render size:|camera: .*(Dynamic Resolution|Lumina|stand-in|disabled))' })
+    # The shafts' kept mask is a quarter of the render by design, so its "render size:" line is no sign of either mod.
+    $camera = @($lines | Where-Object { $_ -match 'INFO  (render size: .*\(the screen is|camera: .*(Dynamic Resolution|Lumina|stand-in|disabled))' -and $_ -notmatch 'kept mask' })
     if ($camera.Count -gt 0) { Ok ("Dynamic Resolution / Lumina seen: " + ((@($camera | Select-Object -First 3) | ForEach-Object { $_.Substring(15) }) -join " | ")) }
     else { Note "no 'camera:' or 'render size:' line: the run had no Dynamic Resolution / Lumina below 100% (the root CLAUDE.md asks for one when installed)" }
 
@@ -354,7 +355,7 @@ foreach ($b in $bundles) {
 # The shipped notices: the libraries shipped beside the DLL, the Lucide icons (the root CLAUDE.md's button rule) and
 # the section on the shaders standing in for the game's own (excluded from the MIT licence and its copyright, as
 # LICENSE's exception says). Those shaders (every .shader / .cginc in Ports\ but RLSurface.cginc, which is our own;
-# BuildingSurface, Lamps, SkyLut; the Performance tab's PropInstance, TreeInstance and TreeBillboard) are left out
+# BuildingSurface, Lamps, LightHalo, SkyLut; the Performance tab's PropInstance, TreeInstance and TreeBillboard) are left out
 # of the public copy of the source, and GameLight.cs is published outside the MIT licence: each must be covered by
 # tools\public-source-withheld.txt, the list tools\publish-source.ps1 publishes by. Its syntax is in its header;
 # the few lines below read it the same way (a path, " | " columns after it ignored, "/**" a folder, "!" an exception).
@@ -364,7 +365,7 @@ $section = "Shaders standing in for the game" + [char]0x27 + "s own"
 $unnamed = @(@("UnifiedUILib", "CitiesHarmony.API", "Lucide", $section) | Where-Object { $notices -notmatch [regex]::Escape($_) })
 if ($unnamed.Count -gt 0) { Stop-Release ("not named in THIRD-PARTY-NOTICES.md: " + ($unnamed -join ", ")) } else { Ok "UnifiedUILib, CitiesHarmony.API, Lucide, the section '$section' named" }
 $ports = @(Get-ChildItem (Join-Path $root "UnityProject\Assets\RealLight\Ports") -File | Where-Object { @(".shader", ".cginc") -contains $_.Extension -and $_.Name -ne "RLSurface.cginc" } | ForEach-Object { "UnityProject/Assets/RealLight/Ports/" + $_.Name })
-$ports += @("UnityProject/Assets/RealLight/BuildingSurface.shader", "UnityProject/Assets/RealLight/Lamps.shader", "UnityProject/Assets/RealLight/SkyLut.shader",
+$ports += @("UnityProject/Assets/RealLight/BuildingSurface.shader", "UnityProject/Assets/RealLight/Lamps.shader", "UnityProject/Assets/RealLight/LightHalo.shader", "UnityProject/Assets/RealLight/SkyLut.shader",
     "UnityProject/Assets/Performance/Shaders/PropInstance.shader", "UnityProject/Assets/Performance/Shaders/TreeInstance.shader", "UnityProject/Assets/Performance/Shaders/TreeBillboard.shader")
 $notMitFiles = @("RealLight/Lighting/GameLight.cs")
 $listFile = Join-Path $root "tools\public-source-withheld.txt"
@@ -551,10 +552,6 @@ foreach ($api in $apis) {
 Step "Dynamic Resolution and Lumina (the release gate's numbers, from the runs above)"
 if ($drLines.Count -eq 0) { Stop-Release "no Dynamic Resolution line was seen in any test's output" }
 else { foreach ($l in $drLines) { Write-Host ("   " + $l.Substring(0, [Math]::Min(230, $l.Length))) } }
-
-Step "The stack sampler's soak (the stutter probe's native calls, Direct3D 11)"
-$out = Run (Join-Path $PSScriptRoot "test-stack-sampler.ps1") @()
-if (-not (Passed $out)) { Stop-Release "test-stack-sampler failed ($(Last $out))" } else { Ok "test-stack-sampler : $(Last $out)" }
 
 Step "Apple's Metal compiler on the three mac bundles (every program and kernel, Metal 1.1 and the newest)"
 if ($skipCompilers) { Ok "SKIPPED (-CompilersPassedAt $CompilersPassedAt): the bundles are the bytes that passed there" }

@@ -358,7 +358,8 @@ public static class ToneShaderTest
                     material.SetFloat("_RLGroundTone", 0f);
                     Graphics.Blit(gp, gout, material, 0);
                     Color[] off = Read(gout, n, 2, true);
-                    material.SetFloat("_RLGroundTone", 1f);
+                    // Set 3: the day tone (Tone.DayTable), which strong colours and near-whites do not take.
+                    material.SetFloat("_RLGroundTone", set.Key == 3 ? 2f : 1f);
                     Graphics.Blit(gp, gout, material, 0);
                     Color[] on = Read(gout, n, 2, true);
                     material.SetFloat("_RLGroundTone", 0f);

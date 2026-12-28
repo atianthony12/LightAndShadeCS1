@@ -8,6 +8,7 @@ namespace RealLight.Lighting
     /// <summary>
     /// How cloudy the sky is, 0..1: Volumetric Weather's cover when its clouds are drawn (read by
     /// reflection, never written), else the game's own weather. Looked up every 2 s; read every frame.
+    /// And the light of its haze over the horizon, darkened on Natural's nights (<see cref="DarkenHaze"/>).
     /// </summary>
     /// <remarks>
     /// Volumetric Weather (the author's mod, ..\VolumetricClouds; its source read 2026-10-02):
@@ -117,6 +118,153 @@ namespace RealLight.Lighting
             layer.EdgeStart = m.HasProperty(IdEdgeStart) ? m.GetFloat(IdEdgeStart) : 0f;
             layer.Paint = m.HasProperty(IdSkyGlowMode) ? m.GetVector(IdSkyGlowMode).x : 0f;
             return layer.Top > layer.Bottom && layer.Reach > 0.0;
+        }
+
+        private static readonly int IdHorizonHaze = Shader.PropertyToID("_HorizonHaze");
+        private static readonly int IdSunColor = Shader.PropertyToID("_SunColor");
+        private static readonly int IdAmbientColor = Shader.PropertyToID("_AmbientColor");
+        private static readonly int IdUseDepth = Shader.PropertyToID("_UseDepth");
+        private bool _loggedHaze, _hazeLite;
+        private Shader _hazeShader;
+
+        /// <summary>
+        /// The haze Volumetric Weather (1.7.0 on) lays over the sky at the horizon, for a camera at this height: rgb its light x its
+        /// share, a the share (<see cref="Horizon.CloudVeil"/>), as its material holds it now. Zero without it: no clouds, an
+        /// older version, its Simpler clouds, its Curved clouds, a camera at the clouds' height.
+        /// </summary>
+        public Vector4 ReadHaze(float eyeY)
+        {
+            if (!_vwRunning || _volume == null || !_volume.enabled || !Bool(_cloudsVisible, true))
+                return Vector4.zero;
+            Material m = _volume.sharedMaterial;
+            Shader shader = m != null ? m.shader : null;
+            if (shader == null)
+                return Vector4.zero;
+            if (!ReferenceEquals(shader, _hazeShader))
+            {
+                // Its name is a new string at every reading: once a shader.
+                _hazeShader = shader;
+                _hazeLite = shader.name.EndsWith("Lite", StringComparison.Ordinal);
+            }
+
+            if (_hazeLite || !m.HasProperty(IdHorizonHaze) || !m.HasProperty(IdCloudBottom) || !m.HasProperty(IdSunColor) || !m.HasProperty(IdAmbientColor) ||
+                !m.HasProperty(IdUseDepth) || m.GetFloat(IdUseDepth) < 0.5f)
+                return Vector4.zero;
+
+            Vector4 haze = m.GetVector(IdHorizonHaze);
+            float under = m.GetFloat(IdCloudBottom) - eyeY;
+            haze.w *= HazeLeft(under);
+            float share = (float)Horizon.CloudVeil(haze.x, haze.y, under);
+            if (!(share > 0f))
+                return Vector4.zero;
+
+            // Its HorizonAir().
+            Vector4 air = (m.GetVector(IdAmbientColor) * 2.15f + m.GetVector(IdSunColor) * 0.64f) * haze.w;
+            if (!_loggedHaze)
+            {
+                _loggedHaze = true;
+                Log.Msg("sky: Volumetric Weather's haze over the horizon (" + (share * 100f).ToString("F0") + "%, light " + air.x.ToString("F2") + " " + air.y.ToString("F2") + " " +
+                        air.z.ToString("F2") + ") laid over the sea too, as far as it is blended into the sky (said once)");
+            }
+
+            return new Vector4(air.x * share, air.y * share, air.z * share, share);
+        }
+
+        private bool _darken, _hooked;
+        private double _hazeCover, _hazeSun, _hazeStyle;
+        private Camera _hazeCamera;
+        private MeshRenderer _darkened;
+        private MaterialPropertyBlock _hazeBlock;
+        private bool _loggedDark;
+
+        /// <summary>
+        /// Every frame while Light and Shade draws the sky: Volumetric Weather's haze keeps <see cref="Horizon.NightHazeLeft"/> of its
+        /// light. Written over its renderer (a property block, as this camera is about to cull: after its own LateUpdate), never into
+        /// its material or its settings, so taking it off (<see cref="LeaveHaze"/>) leaves everything as it was.
+        /// </summary>
+        public void DarkenHaze(Camera camera, double cover, double sunDeg, double skyStyle)
+        {
+            // As from far under the clouds: the camera's height only ever gives some of it back (OnPreCull).
+            if (camera == null || !_vwRunning || !(Horizon.NightHazeLeft(cover, sunDeg, skyStyle, 1e6) < 1.0))
+            {
+                LeaveHaze();
+                return;
+            }
+
+            _darken = true;
+            _hazeCamera = camera;
+            _hazeCover = cover;
+            _hazeSun = sunDeg;
+            _hazeStyle = skyStyle;
+            if (!_hooked)
+            {
+                _hooked = true;
+                Camera.onPreCull += OnPreCull;
+            }
+        }
+
+        /// <summary>The haze as Volumetric Weather lights it.</summary>
+        public void LeaveHaze()
+        {
+            _darken = false;
+            _hazeCamera = null;
+            if (_hooked)
+            {
+                _hooked = false;
+                Camera.onPreCull -= OnPreCull;
+            }
+
+            TakeOff();
+        }
+
+        private void TakeOff()
+        {
+            if (_darkened != null)
+                _darkened.SetPropertyBlock(null);
+            _darkened = null;
+        }
+
+        private float HazeLeft(float under)
+        {
+            return _darken ? (float)Horizon.NightHazeLeft(_hazeCover, _hazeSun, _hazeStyle, under) : 1f;
+        }
+
+        private void OnPreCull(Camera camera)
+        {
+            if (camera == null || !ReferenceEquals(camera, _hazeCamera))
+                return;
+
+            Material m = _volume != null ? _volume.sharedMaterial : null;
+            float left = m != null && m.HasProperty(IdHorizonHaze) && m.HasProperty(IdCloudBottom)
+                ? HazeLeft(m.GetFloat(IdCloudBottom) - camera.transform.position.y) : 1f;
+            if (!(left < 1f))
+            {
+                TakeOff();
+                return;
+            }
+
+            if (!ReferenceEquals(_darkened, _volume))
+                TakeOff();
+            if (_hazeBlock == null)
+                _hazeBlock = new MaterialPropertyBlock();
+            Vector4 haze = m.GetVector(IdHorizonHaze);
+            haze.w *= left;
+            _hazeBlock.SetVector(IdHorizonHaze, haze);
+            _volume.SetPropertyBlock(_hazeBlock);
+            _darkened = _volume;
+            if (!_loggedDark)
+            {
+                _loggedDark = true;
+                Log.Msg("sky: Natural's night -- Volumetric Weather's haze over the horizon keeps " + (left * 100f).ToString("F0") + "% of its light at " +
+                        (_hazeCover * 100).ToString("F0") + "% cover (none up to " + (Horizon.DarkHazeTo * 100).ToString("F0") + "%, all of it from " +
+                        (Horizon.HazeAsItIsFrom * 100).ToString("F0") + "%; said once)");
+            }
+        }
+
+        /// <summary>The haze's line in the light's log: what it keeps of its light now.</summary>
+        public string HazeLine()
+        {
+            return _darkened != null ? ", its horizon haze at " + (HazeLeft(1e6f) * 100f).ToString("F0") + "% of its light (Natural's night)" : "";
         }
 
         private void Find()

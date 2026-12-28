@@ -24,7 +24,7 @@ namespace RealLight.UI
     /// but the quality tier's nine, plus the looks' hidden rows). The quality tier stays its own row, as VW's quality
     /// preset does. A file that lacks a row (one saved by 0.1.1, which held no hidden row) leaves that row as it is when
     /// picked, and the row never counts as unsaved -- unlike VW, where a missing row goes back to its default: a 0.1.1
-    /// preset saved on Cinematic would otherwise lose Cinematic's sky. Rows an old preset holds that no look owns (the
+    /// preset saved on Cinematic would otherwise lose Cinematic's sky. The day tone and the sunlit detail are 0 for a file without them (SettingsXml). Rows an old preset holds that no look owns (the
     /// tier's) are not put in. Save writes the whole set.
     ///
     /// THE BUILT-IN PROFILES: the looks, Natural and Cinematic (LookPresets), as VW's "(new defaults)" / "(old
@@ -53,6 +53,9 @@ namespace RealLight.UI
 
         /// <summary>The built-in Cinematic profile, as &lt;Profile&gt; keeps it. Never renamed.</summary>
         public const string CinematicId = "(cinematic)";
+
+        /// <summary>The built-in profiles, in the list's order.</summary>
+        public static readonly string[] BuiltIns = { NaturalId, CinematicId };
 
         private const string Extension = ".xml";
 
@@ -111,15 +114,31 @@ namespace RealLight.UI
         /// <summary>One of the built-in profiles, by any case.</summary>
         public static bool IsBuiltIn(string name)
         {
-            return ProfileName.Same(name, NaturalId) || ProfileName.Same(name, CinematicId);
+            return BuiltInOf(name) != null;
+        }
+
+        /// <summary>The built-in profile a name is, by any case, as its id is written; null for any other.</summary>
+        private static string BuiltInOf(string name)
+        {
+            foreach (string id in BuiltIns)
+            {
+                if (ProfileName.Same(name, id))
+                    return id;
+            }
+
+            return null;
         }
 
         private static int LookOf(string id)
         {
-            return ProfileName.Same(id, CinematicId) ? Settings.LookCinematic : Settings.LookNatural;
+            switch (BuiltInOf(id))
+            {
+                case CinematicId: return Settings.LookCinematic;
+                default: return Settings.LookNatural;
+            }
         }
 
-        /// <summary>The built-in profile of a look (Natural, Cinematic); null for Custom.</summary>
+        /// <summary>The built-in profile of a look; null for Custom.</summary>
         public static string IdOf(int look)
         {
             if (look == Settings.LookNatural) return NaturalId;
@@ -130,11 +149,12 @@ namespace RealLight.UI
         /// <summary>The name the list shows for a pick: a built-in profile's look name in the player's language.</summary>
         public static string Shown(string name)
         {
-            if (ProfileName.Same(name, NaturalId))
-                return Localization.Get("Look.Natural");
-            if (ProfileName.Same(name, CinematicId))
-                return Localization.Get("Look.Cinematic");
-            return name;
+            switch (BuiltInOf(name))
+            {
+                case NaturalId: return Localization.Get("Look.Natural");
+                case CinematicId: return Localization.Get("Look.Cinematic");
+                default: return name;
+            }
         }
 
         /// <summary>
@@ -304,7 +324,7 @@ namespace RealLight.UI
             if (Settings.Profile == null || Settings.Look == null)
                 return false;
 
-            string id = ProfileName.Same(name, CinematicId) ? CinematicId : NaturalId;
+            string id = BuiltInOf(name) ?? NaturalId;
             int look = LookOf(id);
             string previous = Selected;
 
@@ -577,7 +597,7 @@ namespace RealLight.UI
 
             if (IsBuiltIn(name))
             {
-                string id = ProfileName.Same(name, CinematicId) ? CinematicId : NaturalId;
+                string id = BuiltInOf(name);
                 if (name != id)
                     Settings.Profile.value = id;
 

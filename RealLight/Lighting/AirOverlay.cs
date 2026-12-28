@@ -291,7 +291,7 @@ namespace RealLight.Lighting
     /// FogProperties.Update turns into the fog's globals every frame, as Render It!'s fog rows
     /// write them. The game's own values are kept and put back; a value someone else writes
     /// meanwhile (the theme, another mod) is taken as the new original. Its edge fog, pollution and
-    /// night are left alone.
+    /// night are left alone, but for the horizon band, off the night sky too outside Cinematic's (<see cref="Air.BandWeight"/>).
     ///
     /// Since step 10 the fog itself is Light and Shade's own as well (<see cref="Independence"/>), unless
     /// Render It!'s fog is chosen: every one of Render It!'s fog rows at the author's 'REAL Light'
@@ -314,7 +314,7 @@ namespace RealLight.Lighting
         }
 
         /// <param name="fogWeight">How far the fog's density fades (the air's day weight; 0 without the air).</param>
-        /// <param name="bandWeight">How far its horizon band fades (the sky's or the air's day weight).</param>
+        /// <param name="bandWeight">How far its horizon band fades (<see cref="Air.BandWeight"/> under the sky or the air).</param>
         /// <param name="byAir">The air is drawn (the log says which fades).</param>
         /// <param name="cameraHeight">The main camera's world height (NaN before there is one): where the band's ramp ends.</param>
         /// <param name="own">Render It!'s fog rows at Light and Shade's own values (step 10).</param>
@@ -341,7 +341,7 @@ namespace RealLight.Lighting
                 _density = _fog.m_FogDensity;
                 _foggyDensity = _fog.m_FoggyFogDensity;
                 _horizon = _fog.m_HorizonHeight;
-                Log.Msg("fog: the game's horizon band ends at the horizon by day under Light and Shade's " + (byAir ? "air" : "sky") +
+                Log.Msg("fog: the game's horizon band ends at the horizon (by day; at night too, but for Cinematic) under Light and Shade's " + (byAir ? "air" : "sky") +
                         " (the camera's height, now " + (double.IsNaN(cameraHeight) ? "unknown" : cameraHeight.ToString("F0") + " m") +
                         ") -- horizon band " + _horizon.ToString("F0") + " m (density " + _density.ToString("F5") +
                         ", foggy weather " + _foggyDensity.ToString("F5") +

@@ -114,7 +114,7 @@ namespace RealLight.Lighting
         private bool _takeBelow, _wantBelow;
         private Horizon.Look _belowLook = Horizon.Look.Haze;
         private double _edgeFade = 1000.0;
-        private double _horizonSoftness = Settings.Defaults.HorizonSoftness;
+        private double _horizonSoftness = Settings.Defaults.HorizonBlend;
         private readonly Horizon.Params _belowParams = new Horizon.Params();
         private double _groundLevel = double.NaN;
 
@@ -126,7 +126,7 @@ namespace RealLight.Lighting
         // Cinematic's blue hour (Settings.BlueHour, no row; Lighting/BlueHour.cs): its strength, its weight by the sun's height now,
         // the rows it raises (Night light colour, Dusk and night tone) as set, and whether the violet sky is the blue hour's
         // (its colours, faded with the weight) rather than the NightSky row's.
-        private double _blueHour, _blueWeight, _nightColourRow, _duskToneRow;
+        private double _blueHour, _blueWeight, _nightColourRow, _duskToneRow, _dayToneRow, _dayTone;
         private bool _nightSkyBlue, _nightSolvedBlue;
         private bool _wantNightSky;
         private NightSky.Knots _nightKnots;
@@ -255,6 +255,7 @@ namespace RealLight.Lighting
         private double _bentNormals = 1.0;
         private bool _pixelHalf;
         private bool _pixelFast;
+        private bool _pixelLight;
         private double _pixelStrength = 1.0;
         private Rgb _openSky, _openGround;
 
@@ -318,6 +319,7 @@ namespace RealLight.Lighting
         private double _reflectionStrength = 1.0;
         private double _reflectionDay;
         private Rgb _reflectionCity, _reflectionGain;
+        private double _reflectionWet;
         private readonly double[] _reflectionSun = new double[3];
 
         // Real materials (Materials, MaterialLayer): on the main camera from Update while wanted; the
@@ -341,6 +343,11 @@ namespace RealLight.Lighting
         // The back-scatter lobe (2026-12-03): the row, and the share last written to _RLGlintBack (-1: not yet).
         private double _glintBack, _glintBackGiven = -1.0;
         private Light _materialSun;
+
+        // Sunlit detail (Sunlit, SunlitLayer): the row, and what the layer was given.
+        private SunlitLayer _sunlit;
+        private double _sunlitDetail = Settings.Defaults.SunlitDetail, _sunlitNow;
+        private float _sunlitUntil;
         private Rgb _materialSunLight;
         private double _materialLeak, _materialDay;
 
@@ -518,6 +525,10 @@ namespace RealLight.Lighting
             if (_materials == null)
                 Log.Warn("materials: no materials shader here; the surfaces are the game's");
 
+            _sunlit = SunlitLayer.Create();
+            if (_sunlit == null)
+                Log.Warn("sunlit detail: no shader here; the sunlit surfaces as the picture's curve leaves them");
+
             _taa = TemporalAA.Create();
             if (_taa == null)
                 Log.Warn("anti-aliasing: no TAA shader here; none of Light and Shade's (the game's options' or Render It!'s)");
@@ -550,6 +561,8 @@ namespace RealLight.Lighting
                 Log.Warn("stars: no star shader here; the game's stars are drawn");
 
             _lamps = LampLight.Create();
+            _lampDepth = LampDepth.Create();
+            _halos = HaloLight.Create();
         }
 
         /// <summary>
@@ -557,6 +570,14 @@ namespace RealLight.Lighting
         /// game's own shader back when none of them differs from it.
         /// </summary>
         private void HoldLamps(LightFrame f)
+        {
+            HoldLampMaterials(f);
+            // Last: the halos take back off the reach just set (HaloLight), with our lamps' shader or without it.
+            if (_halos != null)
+                _halos.Hold(_smallHalos);
+        }
+
+        private void HoldLampMaterials(LightFrame f)
         {
             // Cinematic's way with lights: published while the light is Light and Shade's (this path runs only then), whether or not the
             // lamps' material is held -- Light Maker's glows and warning lights need none.
@@ -584,10 +605,11 @@ namespace RealLight.Lighting
                 // Every street lamp's walk culled against the shade an up, a sideways and a down surface get now (the light buffer's units).
                 _lamps.Hold(_lampFade, _lampColour, _lampBrightness, reach, carReach, _spotEdge, _lampShadows, _spotSpill, _streetLampShadows, _headlightShadows, _taa != null && _taa.Attached,
                             f.Up.Luminance, f.Side.Luminance, f.Down.Luminance);
-                LampScale.Reach = (float)reach;
-                VehicleLights.CarReach = (float)carReach;
-                // Vehicles' lights told apart only while our shader draws the lamps one by one.
+                // Vehicles' lights told apart, and any light's range lengthened, only while our shader draws the lamps one by one:
+                // the halos tell whose reach to take off by the marks (LightHalo.shader).
                 LampScale.MarkVehicles = _lamps.OneByOne;
+                LampScale.Reach = _lamps.OneByOne ? (float)reach : 1f;
+                VehicleLights.CarReach = _lamps.OneByOne ? (float)carReach : 1f;
             }
             else
             {
@@ -596,6 +618,9 @@ namespace RealLight.Lighting
         }
 
         private LampLight _lamps;
+        private LampDepth _lampDepth;
+        private HaloLight _halos;
+        private bool _smallHalos = true;
         private double _lightStyle;
 
         /// <summary>Cinematic's sky on the sky drawn (the global _RLSkyStyle, RealSky.cginc): these values; all 0 = off, the model to the bit.</summary>
@@ -734,6 +759,12 @@ namespace RealLight.Lighting
                 _materials = null;
             }
 
+            if (_sunlit != null)
+            {
+                _sunlit.Destroy();
+                _sunlit = null;
+            }
+
             if (_taa != null)
             {
                 _taa.Destroy();
@@ -758,6 +789,12 @@ namespace RealLight.Lighting
             {
                 _glare.Destroy();
                 _glare = null;
+            }
+
+            if (_lampDepth != null)
+            {
+                _lampDepth.Destroy();
+                _lampDepth = null;
             }
 
             if (_sunGlare != null)
@@ -888,6 +925,8 @@ namespace RealLight.Lighting
                 PublishLightStyle(0.0);
                 if (_lamps != null)
                     _lamps.GiveBack();
+                if (_halos != null)
+                    _halos.GiveBack();
                 if (_city != null)
                     _city.Release();
                 if (_moon != null)
@@ -897,6 +936,8 @@ namespace RealLight.Lighting
                 }
                 if (_glare != null)
                     _glare.Detach();
+                if (_lampDepth != null)
+                    _lampDepth.Detach();
                 if (_lens != null)
                     _lens.Detach();
                 if (_lensHost != null)
@@ -912,6 +953,8 @@ namespace RealLight.Lighting
                     _reflection.Detach();
                 if (_materials != null)
                     _materials.Detach();
+                if (_sunlit != null)
+                    _sunlit.Detach();
                 if (_ported != null)
                     _ported.GiveBack();
                 if (_passes != null)
@@ -946,6 +989,7 @@ namespace RealLight.Lighting
                 SkyLut.SetEdgeFade(double.NaN);
                 GameAmbient.Release();
                 GameAmbient.ReleaseCloudLight();
+                _clouds.LeaveHaze();
                 _cloudLight = 1.0;
                 _gameFog.GiveBack();
                 _sunShadows.GiveBack();
@@ -1003,6 +1047,8 @@ namespace RealLight.Lighting
                 PublishLightStyle(0.0);
                 if (_lamps != null)
                     _lamps.GiveBack();
+                if (_halos != null)
+                    _halos.GiveBack();
                 GiveBackProbe();
                 _gameFog.GiveBack();
                 _sunShadows.GiveBack();
@@ -1015,6 +1061,7 @@ namespace RealLight.Lighting
                     _shadows.GiveBack();
                 GameAmbient.Release();
                 GameAmbient.ReleaseCloudLight();
+                _clouds.LeaveHaze();
                 _cloudLight = 1.0;
                 if (_skyLightCube != null)
                     _skyLightCube.Release();
@@ -1202,6 +1249,7 @@ namespace RealLight.Lighting
             UpdateSkyAndAir(game, f);
             UpdateReflection(game, f);
             UpdateMaterials(game, f);
+            UpdateSunlit(game, f);
             UpdateNightAir(f);
             UpdateCity(game, f);
 
@@ -1476,10 +1524,17 @@ namespace RealLight.Lighting
                 GameAmbient.ReleaseCloudLight();
             }
 
+            // Volumetric Weather's haze over the horizon, dark on Natural's nights under an open sky (not over a night sky of
+            // Light and Shade's own colour).
+            if (sky && !_wantNightSky && !_failed)
+                _clouds.DarkenHaze(_mainCamera, _params.CloudCover, f.SunElevation, _skyStyle);
+            else
+                _clouds.LeaveHaze();
+
             // The game's fog: faded by day under the sky and the air, and Render It!'s fog rows Light and
             // Shade's own (step 10) unless Render It!'s are chosen.
             if (sky || air || _ownFog)
-                _gameFog.Apply(air ? weight : 0.0, sky || air ? weight : 0.0, air, _mainCamera != null ? _mainCamera.transform.position.y : double.NaN, _ownFog);
+                _gameFog.Apply(air ? weight : 0.0, sky || air ? Air.BandWeight(weight, _skyStyle) : 0.0, air, _mainCamera != null ? _mainCamera.transform.position.y : double.NaN, _ownFog);
             else
                 _gameFog.GiveBack();
 
@@ -1879,6 +1934,7 @@ namespace RealLight.Lighting
             _lampShadows = Settings.LampShadows == null ? Settings.Defaults.LampShadows : Settings.LampShadows.value;
             _streetLampShadows = Value(Settings.StreetLampShadows, Settings.Defaults.StreetLampShadows);
             _headlightShadows = Value(Settings.HeadlightShadows, Settings.Defaults.HeadlightShadows);
+            _smallHalos = Settings.SmallHalos == null ? Settings.Defaults.SmallHalos : Settings.SmallHalos.value;
             _lightStyle = Math.Max(0.0, Math.Min(1.0, Value(Settings.LightStyle, Settings.Defaults.LightStyle)));
             _params.Canyon = Value(Settings.Buildings, Settings.Defaults.Buildings);
             _params.CloudLight = Settings.CloudLight == null || Settings.CloudLight.value;
@@ -1894,6 +1950,7 @@ namespace RealLight.Lighting
             _bounceColour = Settings.BounceColour == null || Settings.BounceColour.value;
             _pixelHalf = Settings.ShadeByPixelSize != null && Settings.ShadeByPixelSize.value == Settings.PixelSizeHalf;
             _pixelFast = Settings.ShadeByPixelFast != null && Settings.ShadeByPixelFast.value;
+            _pixelLight = Settings.ShadeByPixelSlices != null && Settings.ShadeByPixelSlices.value == Settings.PixelSlicesLight;
             _toneOn = Settings.Tone == null || Settings.Tone.value;
             _toneStrength = Value(Settings.ToneStrength, Settings.Defaults.ToneStrength);
             _toneColour = Value(Settings.ToneColour, Settings.Defaults.ToneColour);
@@ -1909,6 +1966,7 @@ namespace RealLight.Lighting
             _fsrTrails = Math.Max(0.0, Math.Min(1.0, Value(Settings.FsrTrails, Settings.Defaults.FsrTrails)));
             _sunIntensity = Math.Max(0.25, Math.Min(2.0, Value(Settings.SunIntensity, Settings.Defaults.SunIntensity)));
             _duskToneRow = Value(Settings.DuskTone, Settings.Defaults.DuskTone);
+            _dayToneRow = Value(Settings.DayTone, Settings.Defaults.DayTone);
             _duskTone = BlueHour.DuskTone(_duskToneRow, _blueHour, _blueWeight);
             // The violet sky: the NightSky row's (the night's colours, all night) or, with that row at 0, the blue hour's
             // (its own colours, faded out with its weight).
@@ -1954,6 +2012,7 @@ namespace RealLight.Lighting
             _byPixelStrength = Value(Settings.MaterialPixelStrength, Settings.Defaults.MaterialPixelStrength);
             _relief = Value(Settings.MaterialRelief, Settings.Defaults.MaterialRelief);
             TakeReliefGates();
+            _sunlitDetail = Value(Settings.SunlitDetail, Settings.Defaults.SunlitDetail);
             _screenReflections = Value(Settings.MaterialScreenReflections, Settings.Defaults.MaterialScreenReflections);
             _takeSky = (Settings.TakeSky == null || Settings.TakeSky.value) && !_cubemapSky;
             _skyAtSunset = Settings.SkyAtSunset == null || Settings.SkyAtSunset.value;
@@ -1968,7 +2027,7 @@ namespace RealLight.Lighting
             _takeBelow = Settings.SkyBelow == null || Settings.SkyBelow.value;
             _belowLook = (Settings.SkyBelowLook != null ? Settings.SkyBelowLook.value : Settings.Defaults.SkyBelowLook) == 1 ? Horizon.Look.Sky : Horizon.Look.Haze;
             _edgeFade = 1000.0 * Value(Settings.EdgeFade, Settings.Defaults.EdgeFade);
-            _horizonSoftness = Value(Settings.HorizonSoftness, Settings.Defaults.HorizonSoftness);
+            _horizonSoftness = Value(Settings.HorizonBlend, Settings.Defaults.HorizonBlend);
 
             _takeAir = Scope.Air && (Settings.TakeAir == null || Settings.TakeAir.value);
             _airHaze = Value(Settings.AirHaze, Settings.Defaults.AirHaze);
@@ -2329,6 +2388,13 @@ namespace RealLight.Lighting
                         _glare.Detach();
                 }
 
+                // The street lamps' shadows by the depth's blocks: while our lamps cast any and any may be on
+                // (full daylight has them off; a lamp that burns by day walks by steps).
+                if (_lampDepth != null)
+                    _lampDepth.Hold(main, lightOn && _state == "on" && !_failed && _lamps != null && _lamps.Any && _lampShadows &&
+                                          _streetLampShadows > 0.0 &&
+                                          Singleton<RenderManager>.exists && Singleton<RenderManager>.instance.lightSystem.DayLightIntensity < 1f);
+
                 // The sun's own glare with the real sky's sun (its disc drawn, the sun up), Light and Shade's light on.
                 if (_sunGlare != null)
                 {
@@ -2365,7 +2431,10 @@ namespace RealLight.Lighting
                 if (_skyLut != null)
                 {
                     if (_wantSkyLut && !_failed)
+                    {
+                        _skyLut.Clouds = _clouds;
                         _skyLut.Hold(main, _wantOverlay || _wantDisc);
+                    }
                     else
                         _skyLut.GiveBack();
                 }
@@ -2391,6 +2460,7 @@ namespace RealLight.Lighting
                     {
                         _indirect.BounceColour(_bounceColour);
                         _indirect.HalfSize(_pixelHalf);
+                        _indirect.Light(_pixelLight);
                         // The faster gather (off by default): the noise moves only while Light and Shade's TAA averages it.
                         _indirect.Fast(_pixelFast, _taa != null && _taa.Attached);
                         _indirect.Attach(main);
@@ -2429,6 +2499,21 @@ namespace RealLight.Lighting
                         _materials.Attach(main, _materialSun);
                     else
                         _materials.Detach();
+                }
+
+                // After the materials and the bounce's history are in their places (it goes behind them); it needs the light
+                // buffer's copy the shade by pixel keeps.
+                if (_sunlit != null)
+                {
+                    // Ten seconds on at strength 0 (which changes no pixel): a cloud cover to and fro over the limit must not take it off
+                    // and put it on again, with every buffer moved and a line in the log, each time.
+                    if (_sunlitNow > 0.0)
+                        _sunlitUntil = Time.realtimeSinceStartup + 10f;
+                    bool holds = _sunlitNow > 0.0 || (_sunlit.Attached && Time.realtimeSinceStartup < _sunlitUntil);
+                    if (holds && _indirect != null && _indirect.Attached && !_failed)
+                        _sunlit.Attach(main);
+                    else
+                        _sunlit.Detach();
                 }
 
                 UpdatePortedMaterials();
@@ -2567,9 +2652,10 @@ namespace RealLight.Lighting
                          " m of the focus; x" + (Math.Max(0.0, _params.CityGlow) * 100).ToString("F0") + "%)"
                        : "off") +
                    " | " + (_lamps != null ? _lamps.Line(_lampFade, _lampColour, _lampBrightness, _spotEdge, _lampShadows, _spotSpill, _streetLampShadows, _headlightShadows, _lightStyle) : "lamps: no shader") +
+                   " | " + (_halos != null ? _halos.Line() : "halos: no shader") +
                    " | clouds " + (f.CloudCover * 100).ToString("F0") + "% (" + _clouds.Source + (_params.CloudLight ? "" : ", not used") + ";" +
                    " overcast " + (f.OvercastShare * 100).ToString("F0") + "% of the sky light, shade fill " +
-                   (f.FillUnderCloud * 100).ToString("F0") + "% under it)" +
+                   (f.FillUnderCloud * 100).ToString("F0") + "% under it" + _clouds.HazeLine() + ")" +
                    " buildings h/w " + _params.Canyon.ToString("F2") +
                    " | game sky: sunset " + f.SunsetTime.ToString("F2") + " (game " + _gameSkyMultiplier.x.ToString("F2") + ") brightness " +
                    f.SkyBrightness.ToString("F2") + " (game " + _gameSkyMultiplier.y.ToString("F2") + ") betaM " + f.SkyBetaM.R.ToString("F5") +
@@ -2588,6 +2674,7 @@ namespace RealLight.Lighting
                    " | " + ToneLine() +
                    " | " + ReflectionLine() +
                    " | " + MaterialLine() +
+                   " | " + SunlitLine() +
                    " | switches sun " + Switch(Scope.Sun, Settings.TakeSun) + ", shade " + Switch(_takeFill) + ", sky " + Switch(_takeSky) +
                    ", air " + Switch(Scope.Air, Settings.TakeAir) + ", tone " + (_toneOn ? "on" : "off") +
                    ", picture " + Switch(Scope.Picture, Settings.TakePicture) +
@@ -2725,6 +2812,13 @@ namespace RealLight.Lighting
                 _duskTone = duskTone;
                 _toneElevation = double.NaN;
             }
+            // The day tone (Cinematic's) by the sun's height and the cloud cover: over at 8 degrees, where the dusk tone has not begun (6).
+            double dayTone = _toneOn ? Tone.DayStrength(_dayToneRow, elevation, _params.CloudCover) : 0.0;
+            if (Math.Abs(dayTone - _dayTone) > 0.002 || dayTone > 0.0 != _dayTone > 0.0)
+            {
+                _dayTone = dayTone;
+                _toneElevation = double.NaN;
+            }
             bool graded = !Grade.IsNeutral(_gradeContrast, _gradeGamma, _gradeSaturation, _gradeWarmth);
             if (_tone != null)
                 _tone.SetGrade(_gradeContrast, _gradeGamma, _gradeSaturation, _gradeWarmth);
@@ -2742,7 +2836,10 @@ namespace RealLight.Lighting
                 _groundTable = _toneOn && _duskTone > 0.0 ? Tone.GroundTable(elevation, _duskTone) : null;
                 if (_groundTable != null && Tone.IsIdentity(_groundTable))
                     _groundTable = null;
-                _tone.SetGround(_groundTable);
+                bool byDay = _groundTable == null && _dayTone > 0.0;
+                if (byDay)
+                    _groundTable = Tone.DayTable(_dayTone);
+                _tone.SetGround(_groundTable, byDay);
             }
 
             _tone.SetDefinition(_definitionNow, _definitionTrees);
@@ -2769,9 +2866,15 @@ namespace RealLight.Lighting
                    grade.ToString("F2") + " (strength " + (_toneStrength * 100).ToString("F0") + "%, colour " +
                    (_toneColour * 100).ToString("F0") + "%)" + definition +
                    (_duskTone > 0.0 ? "; dusk and night tone " + (_duskTone * 100).ToString("F0") + "% x" +
-                                      Tone.GroundShare(_toneElevation).ToString("F2") + " (not the sky)" : "");
+                                      Tone.GroundShare(_toneElevation).ToString("F2") + " (not the sky)" : "") +
+                   (_dayToneRow > 0.0 ? "; day tone " + (_dayToneRow * 100).ToString("F0") + "%, drawn " + (_dayTone * 100).ToString("F0") + "% (not the sky)" : "");
         }
 
+        /// <summary>The game's ground wetness, 0..1 (its _WeatherParams.w, what its roads and terrain reflect by); 0 with no weather (an editor).</summary>
+        private static double GroundWetness()
+        {
+            return Singleton<WeatherManager>.exists ? Mathf.Clamp01(Singleton<WeatherManager>.instance.m_groundWetness) : 0.0;
+        }
         /// <summary>
         /// The reflections of the real sky for this frame (<see cref="Reflection"/>): the shade's sky
         /// and the real sky's weight (as far as its model's uniforms are set this frame: the sky or
@@ -2796,7 +2899,10 @@ namespace RealLight.Lighting
             _reflectionCity = Reflection.City(sunLight, game.sunDir.y, side);
             // Standing in, at the set brightness (a hundredth at least: the materials divide it back
             // out); for the materials alone, the cube's own.
-            _reflectionGain = Reflection.Gain(side, _wantReflection ? Math.Max(_reflectionStrength, 0.01) : 1.0);
+            // Wet ground (roads and terrain reflect it only then) lies level, in more light than a wall: the gain goes over to its.
+            _reflectionWet = GroundWetness();
+            Rgb level = Reflection.LevelLight(up, sunLight, game.sunDir.y, _params.CloudShadowsDrawn, f.BeamGain);
+            _reflectionGain = Reflection.Gain(side, level, _reflectionWet, _wantReflection ? Math.Max(_reflectionStrength, 0.01) : 1.0);
             ReflectionCube.SetGlobals(up, _reflectionDay, _reflectionCity, _reflectionGain);
             _reflection.Draw();
         }
@@ -3149,6 +3255,37 @@ namespace RealLight.Lighting
             _materials.SetGround(dry * Math.Max(0.0, _materialGroundGlint) * _materialDay, _materialGroundRoughness);
         }
 
+        /// <summary>
+        /// Sunlit detail for this frame (<see cref="Sunlit"/>): its strength by the sun's height and the clouds, 0 with no sun drawn
+        /// or without the shade by pixel, whose copy of the light buffer it reads.
+        /// </summary>
+        private void UpdateSunlit(DayNightProperties game, LightFrame f)
+        {
+            _sunlitNow = 0.0;
+            Light sun = game.sunLightSource;
+            if (_sunlit == null)
+                return;
+            if (!Drawn(sun))
+            {
+                if (_sunlit.Attached)
+                    _sunlit.SetGlobals(0.0, Rgb.Zero, 0.0, Vector3.up);
+                return;
+            }
+
+            _sunlitNow = Sunlit.Strength(_sunlitDetail, f.SunElevation, _params.CloudCover);
+            if (_sunlitNow > 0.0 || _sunlit.Attached)
+                _sunlit.SetGlobals(_sunlitNow, LinearOf(sun), sun.shadows != LightShadows.None ? 1.0 - sun.shadowStrength : 0.0, -sun.transform.forward);
+        }
+
+        private string SunlitLine()
+        {
+            if (_sunlit == null)
+                return "sunlit detail: no shader";
+            return "sunlit detail: " + (_sunlit.Attached ? "on" : "off") + ", " + (_sunlitNow * 100).ToString("F0") + "% now (set " + (_sunlitDetail * 100).ToString("F0") +
+                   "%, none under a sun of " + Sunlit.LowSun.ToString("F0") + " deg or a cover of " + (Sunlit.HeavyCover * 100).ToString("F0") + "%)" +
+                   (_indirect != null && _indirect.Attached ? "" : ", needs the shade by pixel");
+        }
+
         private static readonly int IdGlintBack = Shader.PropertyToID("_RLGlintBack");
 
         /// <summary>
@@ -3239,7 +3376,7 @@ namespace RealLight.Lighting
 
             return "reflections: " + (_reflection.Attached ? "the real sky's on " + _reflection.Where : "not attached yet") + " -- the real sky x" +
                    _reflectionDay.ToString("F2") + ", gain " + _reflectionGain.R.ToString("F3") + "/" + _reflectionGain.G.ToString("F3") + "/" +
-                   _reflectionGain.B.ToString("F3") + " (" + (_reflectionStrength * 100).ToString("F0") + "%)" + cube + _reflection.DrawsLine;
+                   _reflectionGain.B.ToString("F3") + " (" + (_reflectionStrength * 100).ToString("F0") + "%, ground " + (_reflectionWet * 100).ToString("F0") + "% wet)" + cube + _reflection.DrawsLine;
         }
 
         private void GiveBackProbe()

@@ -57,7 +57,7 @@ $shaders = @([regex]::Matches((Get-Content $builder -Raw), '"Assets/RealLight/([
     ForEach-Object {
         # A port carries the game's name: read it from the file.
         $file = $_.Groups[1].Value
-        if ($file -eq 'BuildingSurface' -or $file -like 'Ports/*') {
+        if (@('BuildingSurface', 'LightHalo') -contains $file -or $file -like 'Ports/*') {
             ([regex]::Match((Get-Content (Join-Path $PSScriptRoot "UnityProject\Assets\RealLight\$file.shader") -Raw), 'Shader "([^"]+)"')).Groups[1].Value
         } else { "RealLight/" + $file }
     })

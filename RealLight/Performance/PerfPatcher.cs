@@ -10,11 +10,7 @@ namespace RealLight.Performance
     /// <summary>
     /// Harmony bootstrap (Volumetric Weather's, as the sister mods have it). The CitiesHarmony mod
     /// provides the actual Harmony assembly at runtime, so patching is deferred until it reports
-    /// ready. Each patch on its own so one failing leaves the others: RenderManager.LateUpdate
-    /// (RenderProbe: prefix, postfix and the transpiler that times every system),
-    /// SimulationManager.Update (a prefix that checks the frame-start marker's order), the
-    /// simulation step (SimProbe) and the drawing PropInstance.RenderInstance overloads
-    /// (PropBatcher's transpiler).
+    /// ready. Each patch on its own so one failing leaves the others.
     /// </summary>
     public static class PerfPatcher
     {
@@ -46,7 +42,7 @@ namespace RealLight.Performance
             {
                 if (!HarmonyHelper.IsHarmonyInstalled)
                 {
-                    Log.Warn("Harmony is NOT installed: the game's systems cannot be timed one by one.");
+                    Log.Warn("Harmony is NOT installed: props, trees and buildings are drawn the game's way.");
                     HarmonyHelper.EnsureHarmonyInstalled();
                 }
             }
@@ -72,46 +68,17 @@ namespace RealLight.Performance
                 try
                 {
                     harmony.Patch(Find(typeof(RenderManager), "LateUpdate"),
-                        prefix: new HarmonyMethod(Find(typeof(RenderProbe), "Prefix")),
-                        postfix: new HarmonyMethod(Find(typeof(RenderProbe), "Postfix")),
-                        transpiler: new HarmonyMethod(Find(typeof(RenderProbe), "Transpiler")));
+                        prefix: new HarmonyMethod(Find(typeof(RenderLoop), "Prefix")),
+                        postfix: new HarmonyMethod(Find(typeof(RenderLoop), "Postfix")));
+                    RenderLoop.Hooked = true;
                     applied++;
                 }
                 catch (Exception e)
                 {
-                    Log.Error("Harmony: the render loop could not be probed; the systems are not timed one by one.", e);
+                    Log.Error("Harmony: the render loop could not be hooked; props and trees are drawn the game's way.", e);
                 }
 
-                try
-                {
-                    harmony.Patch(Find(typeof(SimulationManager), "Update"),
-                        prefix: new HarmonyMethod(Find(typeof(FrameRecorder), "MarkSimUpdate")));
-                    applied++;
-                }
-                catch (Exception e)
-                {
-                    Log.Warn("Harmony: SimulationManager.Update could not be patched (only the marker check needs it): " + e.Message);
-                }
-
-                // The simulation step and the mods' threading hooks: SimProbe names a slow step's parts.
-                try
-                {
-                    var simTranspiler = new HarmonyMethod(Find(typeof(SimProbe), "Transpiler"));
-                    harmony.Patch(Find(typeof(SimulationManager), "SimulationStep"),
-                        prefix: new HarmonyMethod(Find(typeof(SimProbe), "StepPrefix")),
-                        postfix: new HarmonyMethod(Find(typeof(SimProbe), "StepPostfix")),
-                        transpiler: simTranspiler);
-                    foreach (string hook in new[] { "OnBeforeSimulationTick", "OnBeforeSimulationFrame", "OnAfterSimulationFrame", "OnAfterSimulationTick" })
-                        harmony.Patch(Find(typeof(ThreadingWrapper), hook), transpiler: simTranspiler);
-                    Log.Msg("sim probe: " + SimProbe.Replaced + " calls timed (expected 6: the systems' loop, the queued actions and the 4 mod hooks)");
-                    applied++;
-                }
-                catch (Exception e)
-                {
-                    Log.Error("Harmony: the simulation step could not be probed; a slow step is not broken down.", e);
-                }
-
-                // The near props' draws: PropBatcher counts them and batches them when switched on.
+                // The near props' draws: PropBatcher takes them over when switched on.
                 try
                 {
                     var propTranspiler = new HarmonyMethod(Find(typeof(PropBatcher), "Transpiler"));
@@ -127,7 +94,7 @@ namespace RealLight.Performance
                 }
                 catch (Exception e)
                 {
-                    Log.Error("Harmony: the props' draws could not be patched; nothing is batched or counted.", e);
+                    Log.Error("Harmony: the props' draws could not be patched; nothing is batched.", e);
                 }
 
                 // The near trees' draw: TreeInstancer takes it over LAST, after any other mod's
@@ -211,6 +178,32 @@ namespace RealLight.Performance
                     Log.Error("Harmony: the buildings' props could not be hooked; they go the game's way.", e);
                 }
 
+                // The full detail distance: far roads and buildings as the game's merged meshes, sooner than the game does it.
+                try
+                {
+                    MethodInfo walk = ImtFar.EndTarget(), group = DetailGate.GroupTarget(), meshes = DetailGate.MeshesTarget();
+                    if (walk == null)
+                        throw new MissingMethodException("NetManager", "EndRenderingImpl");
+                    if (group == null)
+                        throw new MissingMethodException("RenderGroup", "Render (the one that takes a CameraInfo and returns a bool)");
+                    if (meshes == null)
+                        throw new MissingMethodException("BuildingAI", "RenderMeshes");
+                    // Last: another mod that takes the walk's calls for itself is left in its place, and the rows are grey.
+                    harmony.Patch(walk, transpiler: new HarmonyMethod(Find(typeof(DetailGate), "Transpiler")) { priority = Priority.Last });
+                    harmony.Patch(group, postfix: new HarmonyMethod(Find(typeof(DetailGate), "GroupPostfix")));
+                    harmony.Patch(meshes, prefix: new HarmonyMethod(Find(typeof(DetailGate), "MeshesPrefix")) { priority = Priority.First });
+                    DetailGate.Patched = true;
+                    if (DetailGate.Hooked)
+                        Log.Msg("detail distance: the networks' and buildings' walks, the map cells and the buildings' meshes hooked");
+                    else
+                        Log.Warn("detail distance: " + DetailGate.Calls() + "; it cannot run, everything is drawn at the game's own distances");
+                    applied++;
+                }
+                catch (Exception e)
+                {
+                    Log.Error("Harmony: the full detail distance could not be hooked; everything is drawn at the game's own distances.", e);
+                }
+
                 // IMT's markings past the game's road distance: ImtFar stamps the nodes and segments the
                 // game drew, then draws IMT's markings on the others after the networks (last).
                 try
@@ -234,41 +227,13 @@ namespace RealLight.Performance
                     Log.Error("Harmony: the roads' draws could not be hooked; IMT's markings stop at the game's road distance.", e);
                 }
 
-                // The load timeline: the load's start (before LSM Revisited's prefix, which replaces the
-                // load coroutine), every mod's load hooks one by one, the main thread's loading jobs.
-                try
-                {
-                    MethodInfo loadLevel = LoadProbe.LoadLevelTarget();
-                    if (loadLevel == null)
-                        throw new MissingMethodException("LoadingManager", "LoadLevel(Asset, string, string, SimulationMetaData, bool)");
-                    harmony.Patch(loadLevel, prefix: new HarmonyMethod(Find(typeof(LoadProbe), "LoadLevelPrefix")) { priority = Priority.First });
-
-                    var modsTranspiler = new HarmonyMethod(Find(typeof(LoadProbe), "ModsTranspiler"));
-                    List<MethodInfo> loops = LoadProbe.ModTargets();
-                    foreach (MethodInfo loop in loops)
-                        harmony.Patch(loop, transpiler: modsTranspiler);
-
-                    harmony.Patch(Find(typeof(LoadingManager), "Update"), transpiler: new HarmonyMethod(Find(typeof(LoadProbe), "QueueTranspiler")));
-
-                    if (loops.Count == 4 && LoadProbe.ModCalls == 4 && LoadProbe.QueueCalls == 2)
-                        Log.Msg("load probe: LoadLevel hooked, 4 mod hook loops and 2 loading-job calls timed");
-                    else
-                        Log.Warn("load probe: " + loops.Count + " mod hook loops found (expected 4), " + LoadProbe.ModCalls + " mod calls (expected 4) and " +
-                                 LoadProbe.QueueCalls + " loading-job calls (expected 2) timed: the timeline has what was found");
-                    applied++;
-                }
-                catch (Exception e)
-                {
-                    Log.Error("Harmony: the load could not be probed; the load timeline has only the game's own profilers.", e);
-                }
-
                 _patched = applied > 0;
-                Log.Msg("Harmony patches applied (" + HarmonyId + ", " + applied + " of 10)");
+                Log.Msg("Harmony patches applied (" + HarmonyId + ", " + applied + " of 8)");
                 LogSharedMethods();
             }
             catch (Exception e)
             {
-                Log.Error("Harmony patching failed; the systems are not timed one by one.", e);
+                Log.Error("Harmony patching failed; props, trees and buildings are drawn the game's way.", e);
             }
         }
 
@@ -411,8 +376,8 @@ namespace RealLight.Performance
         }
 
         /// <summary>
-        /// One line naming every other Harmony ID that patches a method we patch: another mod's
-        /// prefix on the render loop is part of what it measures.
+        /// One line naming every other Harmony ID that patches a method we patch: the first
+        /// thing to read when two mods clash.
         /// </summary>
         public static void LogSharedMethods()
         {
@@ -447,11 +412,21 @@ namespace RealLight.Performance
             }
         }
 
-        /// <summary>IMT's decals (<see cref="ImtDecalPatch"/>), once it is found: it may load after this mod.</summary>
+        /// <summary>IMT's decals (<see cref="ImtDecalPatch"/>) and markings (<see cref="ImtFar"/>), once it is found: it may load after this mod.</summary>
         public static void HookImt(System.Reflection.Assembly imt)
         {
+            if (!_patched)
+                return;
+            var harmony = new Harmony(HarmonyId);
+            ImtDecalPatch.Hook(harmony, imt);
+            ImtFar.HookRender(harmony, imt);
+        }
+
+        /// <summary>Adaptive Roads' runaway count (<see cref="AdaptiveRoadsGuard"/>), at a city's opening: it may load after this mod.</summary>
+        public static void HookAdaptiveRoads()
+        {
             if (_patched)
-                ImtDecalPatch.Hook(new Harmony(HarmonyId), imt);
+                AdaptiveRoadsGuard.LookUp(HarmonyId);
         }
 
         public static void Unpatch()
@@ -470,7 +445,10 @@ namespace RealLight.Performance
             }
 
             _patched = false;
+            RenderLoop.Hooked = false;
+            DetailGate.Patched = false;
             ImtFar.Forget();
+            AdaptiveRoadsGuard.Forget();
         }
     }
 }

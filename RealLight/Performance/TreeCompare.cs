@@ -115,7 +115,6 @@ namespace RealLight.Performance
 
         private void Compare(TreeInfo info, Result r)
         {
-            StutterProbe.Note(StutterProbe.Ev.TreeCompare);
             Mesh mesh = info.m_mesh;
             Material material = info.m_material;
             if (mesh == null || material == null)

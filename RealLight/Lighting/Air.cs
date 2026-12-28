@@ -222,6 +222,17 @@ namespace RealLight.Lighting
             double inverse = (1.0 - w) / Math.Max(1.0, original) + w / target;
             return (float)(1.0 / inverse);
         }
+
+        /// <summary>
+        /// How far the band is taken off the sky (<see cref="HorizonHeight"/>'s weight): by day as far as the real sky is drawn
+        /// (<paramref name="dayWeight"/>), and at night all of it (2026-12-24, the author: a blue band on Natural's night horizon) but
+        /// under Cinematic's sky (<paramref name="skyStyle"/> 1), whose night keeps the game's band.
+        /// </summary>
+        public static double BandWeight(double dayWeight, double skyStyle)
+        {
+            double day = Math.Max(0.0, Math.Min(1.0, dayWeight));
+            return Math.Max(day, 1.0 - Math.Max(0.0, Math.Min(1.0, skyStyle)));
+        }
     }
 
     /// <summary>

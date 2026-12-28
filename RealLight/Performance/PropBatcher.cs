@@ -14,8 +14,7 @@ namespace RealLight.Performance
     /// Draws the near props 16 to a call instead of one by one, with the game's own shader: the
     /// MULTI_INSTANCE variant the game already uses for its far LOD batches (PropInstance.RenderLod),
     /// fed a full-detail mesh of 16 copies made from the prop's own mesh and a copy of its own
-    /// material. It also counts every near prop draw, batching on or off, and why a prop could not
-    /// batch (PropStats).
+    /// material.
     /// </summary>
     /// <remarks>
     /// The hook: a transpiler on the PropInstance.RenderInstance overloads that draw (their IL,
@@ -49,11 +48,10 @@ namespace RealLight.Performance
     /// clips the depth's position at _DecalSize / 2: the scale never reaches it, so a resized decal
     /// is cut at its unscaled size (a smaller one shows only its texture's centre, often nothing).
     /// The single program (44) projects through unity_WorldToObject, which carries the scale. So a
-    /// decal at another scale (Prop Control's resize) is drawn one by one, as the game draws it
-    /// (PropWay.ScaledDecal).
+    /// decal at another scale (Prop Control's resize) is drawn one by one, as the game draws it.
     ///
     /// Batches are flushed when full, when the next prop of the kind lies beyond BatchRadius, and
-    /// at the render loop's end (RenderProbe's postfix); a batch of one is drawn as the game would.
+    /// at the render loop's end (RenderLoop's postfix); a batch of one is drawn as the game would.
     /// Main thread only.
     /// </remarks>
     public static class PropBatcher
@@ -86,9 +84,11 @@ namespace RealLight.Performance
             public int ShaderFrame = -1;
 
             public string Name, Shader;
-            public PropWay StaticWay;
+
+            /// <summary>What the kind itself allows (ReadFacts); false: every one of it is drawn one by one.</summary>
+            public bool Batchable;
             public int Vertices, Indices, Tier;
-            public float GameLod, ScaleLimit, Radius;
+            public float ScaleLimit, Radius;
 
             /// <summary>A decal drawn through the game's own 16-copy decal meshes, as PropInstance.RenderLod draws it.</summary>
             public bool Decal;
@@ -113,9 +113,6 @@ namespace RealLight.Performance
             // Props that could batch, this frame and the last.
             public int Stamp, FrameCould, LastCould, LastStamp;
 
-            // The window's counts.
-            public int WinNear, WinBatched, WinTilted, WinLod, WinOther, WinScaled, WinVc, WinInstanced;
-
             /// <summary>PropInstancer can draw it: the game's prop shader, no roll, billboard, height or water map (any mesh, readable or not).</summary>
             public bool Instanceable;
         }
@@ -134,7 +131,6 @@ namespace RealLight.Performance
         }
 
         private static readonly Dictionary<PropInfo, Kind> Kinds = new Dictionary<PropInfo, Kind>(new ByReference());
-        private static readonly List<Kind> KindList = new List<Kind>();
         private static readonly List<Kind> Built = new List<Kind>();
         private static readonly List<Kind> PendingList = new List<Kind>();
         private static readonly List<Kind> Touched = new List<Kind>();
@@ -144,47 +140,35 @@ namespace RealLight.Performance
         private static MaterialPropertyBlock _block;
         private static int _idColor, _idObjectIndex, _idLocation, _idPropObjectIndex, _idPropColor;
 
-        /// <summary>The draw calls the transpiler swapped (logged; 0 = nothing is batched or counted).</summary>
+        /// <summary>The draw calls the transpiler swapped (logged; 0 = nothing is batched).</summary>
         public static int Replaced;
 
         private static readonly Dictionary<string, int> SwapsByMethod = new Dictionary<string, int>();
 
-        /// <summary>A city is loaded in a game (ModController): nothing is batched or counted in the editors.</summary>
+        /// <summary>A city is loaded in a game (ModController): nothing is batched in the editors.</summary>
         public static bool Allowed;
 
         private static bool _enabled;
         private static bool _failed;
-        private static bool _counting;
+
+        /// <summary>The near props are looked at this frame: for a batch, or for the graphics card (PropInstancer).</summary>
+        private static bool _taking;
         private static int _frame;
         private static float _now, _nextSweep;
         private static long _buildTicks;
         private static long _meshBytes;
         private static int _buildFailures;
 
-        /// <summary>The camera of the EndRendering running now (RenderProbe.End): the distance test for Visibility Control's share.</summary>
-        internal static RenderManager.CameraInfo CameraInfo;
-
-        // The window's sums (TakeWindow).
-        private static int _winFrames;
-        private static long _winNear, _winBatchDraws, _winSingles, _winVc, _winIdealBatched, _winCould, _winGameDefault, _winBuildTicks;
-        private static readonly long[] WinWay = new long[PropStats.WayCount];
-        private static readonly long[] WinDrawer = new long[PropStats.DrawerCount];
-
         public static bool Enabled
         {
             get { return _enabled; }
         }
 
-        /// <summary>Batching on or off, live (the panel's button, the key). Logs the last window's numbers first: the A/B.</summary>
+        /// <summary>Batching on or off, live (the Performance tab).</summary>
         public static void SetEnabled(bool on, string why)
         {
             if (on == _enabled)
                 return;
-
-            Snapshot last = FrameRecorder.Latest;
-            if (last != null && last.Props != null)
-                Log.Msg("batcher: before switching " + (on ? "ON" : "OFF") + ", " + Snapshot.F(last.Fps, 1) + " fps, " + Snapshot.F(last.FrameMs, 1) +
-                        " ms a frame (render code " + Snapshot.F(last.RenderMs, 1) + "), " + last.Props.Describe(30));
 
             _enabled = on;
             if (on && _failed)
@@ -330,7 +314,7 @@ namespace RealLight.Performance
             return sb.Append(')').ToString();
         }
 
-        // ---------------------------------------------------------------- the render loop (RenderProbe)
+        // ---------------------------------------------------------------- the render loop (RenderLoop)
 
         internal static void BeginLoop()
         {
@@ -339,18 +323,17 @@ namespace RealLight.Performance
                 FlushAll();
 
             PropInstancer.BeginLoop();
-            _counting = Allowed && Replaced > 0 && !_failed && (_enabled || PropInstancer.Active || PerfSettings.PanelOpen);
+            _taking = Allowed && Replaced > 0 && !_failed && (_enabled || PropInstancer.Active);
             _buildTicks = 0;
-            CameraInfo = null;
         }
 
         internal static void EndLoop()
         {
             PropInstancer.EndLoop();
-            if (!_counting)
+            if (!_taking)
                 return;
 
-            _counting = false;
+            _taking = false;
             try
             {
                 _now = Time.realtimeSinceStartup;
@@ -359,16 +342,11 @@ namespace RealLight.Performance
                 for (int i = 0; i < Touched.Count; i++)
                 {
                     Kind k = Touched[i];
-                    _winIdealBatched += PropStats.BatchDrawsFor(k.FrameCould, k.Tier);
-                    _winCould += k.FrameCould;
                     k.LastCould = k.FrameCould;
                     k.LastStamp = _frame;
                 }
 
                 Touched.Clear();
-                _winFrames++;
-                _winBuildTicks += _buildTicks;
-                _winGameDefault += Singleton<PropManager>.instance.m_drawCallData.m_defaultCalls;
                 _frame++;
 
                 if (_now >= _nextSweep)
@@ -389,7 +367,7 @@ namespace RealLight.Performance
         public static void DrawMesh(Mesh mesh, Matrix4x4 matrix, Material material, int layer, Camera camera, int submeshIndex,
                                     MaterialPropertyBlock properties, PropInfo info, Color color, Vector4 objectIndex)
         {
-            if (_counting)
+            if (_taking)
             {
                 try
                 {
@@ -427,7 +405,7 @@ namespace RealLight.Performance
             return info.m_mesh != null ? info.m_mesh.bounds.size.magnitude * scale : float.MaxValue;
         }
 
-        /// <summary>Counts the draw and, when it can, adds it to its kind's batch. False: the caller draws it as the game would.</summary>
+        /// <summary>Hands the prop to the graphics card (PropInstancer) or, when it can, adds it to its kind's batch. False: the caller draws it as the game would.</summary>
         private static bool Take(Mesh mesh, ref Matrix4x4 matrix, Material material, int layer, Camera camera, int submeshIndex,
                                  PropInfo info, Color color, Vector4 objectIndex)
         {
@@ -436,7 +414,6 @@ namespace RealLight.Performance
 
             Kind k = KindOf(info);
             float angle = 0f, scale = 0f;
-            PropWay way;
 
             // On the graphics card (PropInstancer): every near prop of the kind in one draw, any mesh.
             if (PropInstancer.Active && k.Instanceable && ReferenceEquals(mesh, k.SourceMesh) && camera == null && submeshIndex == 0 &&
@@ -445,60 +422,14 @@ namespace RealLight.Performance
                 var at = new Vector3(matrix.m03, matrix.m13, matrix.m23);
                 bool casts = !ShadowBudget.Enabled || ShadowBudget.PropCasts(SizeOf(info, scale), at);
                 if (PropInstancer.Add(info, mesh, material, layer, at, angle, scale, color, objectIndex, casts))
-                {
-                    _winNear++;
-                    k.WinNear++;
-                    k.WinInstanced++;
-                    WinDrawer[(int)DrawerNow()]++;
-                    WinWay[(int)PropWay.Instanced]++;
-                    if (CameraInfo != null && !CameraInfo.CheckRenderDistance(at, k.GameLod))
-                    {
-                        _winVc++;
-                        k.WinVc++;
-                    }
-
                     return true;
-                }
-            }
-            if (!ReferenceEquals(mesh, k.SourceMesh))
-                way = ReferenceEquals(mesh, info.m_lodMesh) ? PropWay.LodMesh : PropWay.Other;
-            else if (k.StaticWay != PropWay.Batchable)
-                way = k.StaticWay;
-            else if (camera != null || submeshIndex != 0 || !ReferenceEquals(material, k.SourceMaterial))
-                way = PropWay.Other;
-            else if (!Upright(ref matrix, out angle, out scale))
-                way = PropWay.Tilted;
-            else if (scale > k.ScaleLimit && !k.Decal)
-                way = PropWay.Other;
-            else if (k.Decal && Math.Abs(scale - 1f) > 1e-4f)
-                way = PropWay.ScaledDecal; // the batched decal program ignores the scale (remarks)
-            else
-                way = PropWay.Batchable;
-
-            _winNear++;
-            k.WinNear++;
-            WinDrawer[(int)DrawerNow()]++;
-
-            if (way != PropWay.LodMesh && CameraInfo != null &&
-                !CameraInfo.CheckRenderDistance(new Vector3(matrix.m03, matrix.m13, matrix.m23), k.GameLod))
-            {
-                _winVc++;
-                k.WinVc++;
             }
 
-            if (way != PropWay.Batchable)
-            {
-                WinWay[(int)way]++;
-                if (way == PropWay.Tilted)
-                    k.WinTilted++;
-                else if (way == PropWay.LodMesh)
-                    k.WinLod++;
-                else if (way == PropWay.Other)
-                    k.WinOther++;
-                else if (way == PropWay.ScaledDecal)
-                    k.WinScaled++;
+            // The kind's own mesh and material, whole, upright and at a scale the batched program draws right
+            // (a decal's ignores it: remarks).
+            if (!k.Batchable || !ReferenceEquals(mesh, k.SourceMesh) || camera != null || submeshIndex != 0 || !ReferenceEquals(material, k.SourceMaterial) ||
+                !Upright(ref matrix, out angle, out scale) || (k.Decal ? Math.Abs(scale - 1f) > 1e-4f : scale > k.ScaleLimit))
                 return false;
-            }
 
             if (k.Stamp != _frame)
             {
@@ -509,27 +440,11 @@ namespace RealLight.Performance
 
             k.FrameCould++;
 
-            if (!_enabled)
-            {
-                WinWay[(int)PropWay.Batchable]++;
+            // Too few of the kind last frame for a batch, or its batch is not built yet (this frame's build time, the memory).
+            if (!_enabled || (k.LastStamp == _frame - 1 ? k.LastCould : 0) < 2 || (!k.Ready && !Build(k)))
                 return false;
-            }
-
-            if ((k.LastStamp == _frame - 1 ? k.LastCould : 0) < 2)
-            {
-                WinWay[(int)PropWay.Rare]++;
-                return false;
-            }
-
-            if (!k.Ready && !Build(k))
-            {
-                WinWay[k.StaticWay == PropWay.Batchable ? (int)PropWay.Waiting : (int)k.StaticWay]++;
-                return false;
-            }
 
             Add(k, ref matrix, layer, color, objectIndex, angle, scale);
-            WinWay[(int)PropWay.Batched]++;
-            k.WinBatched++;
             return true;
         }
 
@@ -558,18 +473,6 @@ namespace RealLight.Performance
 
             angle = Mathf.Atan2(m.m20, m.m00);
             return true;
-        }
-
-        private static PropDrawer DrawerNow()
-        {
-            switch (RenderProbe.Drawing)
-            {
-                case Category.Buildings: return PropDrawer.Buildings;
-                case Category.Networks: return PropDrawer.Networks;
-                case Category.Props: return PropDrawer.FreeProps;
-            }
-
-            return PropDrawer.Other;
         }
 
         // ---------------------------------------------------------------- batches
@@ -638,7 +541,6 @@ namespace RealLight.Performance
                 bool singleCasts = !ShadowBudget.Enabled || k.Decal ||
                                    ShadowBudget.PropCasts(SizeOf(k.Info, k.MaxScale), new Vector3(k.FirstMatrix.m03, k.FirstMatrix.m13, k.FirstMatrix.m23));
                 Graphics.DrawMesh(k.SourceMesh, k.FirstMatrix, k.SourceMaterial, k.Layer, null, 0, _block, singleCasts, true);
-                _winSingles++;
                 return;
             }
 
@@ -684,8 +586,6 @@ namespace RealLight.Performance
                 bool casts = !ShadowBudget.Enabled || ShadowBudget.PropCasts(SizeOf(k.Info, k.MaxScale), k.Anchor);
                 Graphics.DrawMesh(mesh, at, k.Clone, k.Layer, null, 0, _block, casts, true);
             }
-
-            _winBatchDraws++;
         }
 
         private static void FlushAll()
@@ -713,7 +613,6 @@ namespace RealLight.Performance
             {
                 k = new Kind { Info = info, Stamp = -1, LastStamp = -2 };
                 Kinds[info] = k;
-                KindList.Add(k);
                 Read(k);
             }
 
@@ -759,7 +658,7 @@ namespace RealLight.Performance
             }
             catch (Exception e)
             {
-                k.StaticWay = PropWay.Other;
+                k.Batchable = false;
                 if (_buildFailures++ < FailuresLogged)
                     Log.Warn("batcher: " + (k.Name ?? "a prop") + " could not be read (" + e.GetType().Name + ": " + e.Message + "); it is drawn one by one");
             }
@@ -778,7 +677,6 @@ namespace RealLight.Performance
             k.Vertices = mesh != null ? mesh.vertexCount : 0;
             k.Indices = mesh != null && mesh.subMeshCount > 0 ? (int)mesh.GetIndexCount(0) : 0;
             k.Tier = k.Vertices * 16 <= MaxVertices ? 16 : k.Vertices * 8 <= MaxVertices ? 8 : k.Vertices * 4 <= MaxVertices ? 4 : 0;
-            k.GameLod = GameLodDistance(info);
             k.ScaleLimit = Mathf.Max(1f, info.m_maxScale) * 2f;
             k.Radius = 0f;
             if (mesh != null)
@@ -799,38 +697,14 @@ namespace RealLight.Performance
             k.Instanceable = mesh != null && material != null && k.Shader == BatchShader && !info.m_isDecal && info.m_rollLocation == null &&
                              !info.m_eventBillboard && !info.m_requireHeightMap && !info.m_requireWaterMap && mesh.subMeshCount > 0;
 
-            if (mesh == null || material == null)
-                k.StaticWay = PropWay.Other;
-            else if (k.Shader != BatchShader && !k.Decal)
-                k.StaticWay = PropWay.Shader;
-            else if (info.m_rollLocation != null)
-                k.StaticWay = PropWay.Rolling;
-            else if (info.m_eventBillboard)
-                k.StaticWay = PropWay.Billboard;
-            else if (info.m_requireHeightMap || info.m_requireWaterMap)
-                k.StaticWay = PropWay.HeightMap;
-            else if (k.Tier == 0)
-                k.StaticWay = PropWay.TooManyVertices;
-            else if (!k.Decal && !mesh.isReadable)
-                k.StaticWay = PropWay.MeshData;
-            else
-                k.StaticWay = PropWay.Batchable;
+            // A rolling texture changes the material for each draw; tier 0 = not even 4 copies fit one 16-bit index buffer.
+            k.Batchable = mesh != null && material != null && (k.Decal || (k.Shader == BatchShader && mesh.isReadable)) && info.m_rollLocation == null &&
+                          !info.m_eventBillboard && !info.m_requireHeightMap && !info.m_requireWaterMap && k.Tier != 0;
         }
 
         private static bool Holds(Mesh mesh, int vertices)
         {
             return mesh != null && mesh.vertexCount == vertices;
-        }
-
-        /// <summary>PropInfo.RefreshLevelOfDetail's full-detail distance (its IL), before any mod's postfix and the effects.</summary>
-        private static float GameLodDistance(PropInfo info)
-        {
-            if (info.m_isDecal || info.m_isMarker)
-                return 0f;
-
-            float area = info.m_generatedInfo != null ? info.m_generatedInfo.m_triangleArea : 0f;
-            float max = area == 0f ? 1000f : Mathf.Min(1000f, Mathf.Sqrt(area) * RenderManager.LevelOfDetailFactor * 100f + 100f);
-            return info.m_lodMesh != null ? max * 0.25f : max;
         }
 
         /// <summary>The kind's batch mesh and material, within this frame's build time and the memory budget. False: draw it one by one for now.</summary>
@@ -879,7 +753,7 @@ namespace RealLight.Performance
             catch (Exception e)
             {
                 Release(k);
-                k.StaticWay = PropWay.MeshData;
+                k.Batchable = false;
                 if (_buildFailures++ < FailuresLogged)
                     Log.Warn("batcher: no batch for " + k.Name + " (" + k.Vertices + " vertices): " + e.GetType().Name + ": " + e.Message);
                 return false;
@@ -1026,7 +900,7 @@ namespace RealLight.Performance
                 return;
 
             _failed = true;
-            _counting = false;
+            _taking = false;
             Touched.Clear();
             Log.Error("batcher: an error; near props are drawn one by one again until batching is switched off and on.", e);
             try
@@ -1043,11 +917,10 @@ namespace RealLight.Performance
         public static void Clear()
         {
             Allowed = false;
-            _counting = false;
+            _taking = false;
             for (int i = Built.Count - 1; i >= 0; i--)
                 Release(Built[i]);
             Kinds.Clear();
-            KindList.Clear();
             Built.Clear();
             PendingList.Clear();
             Touched.Clear();
@@ -1055,104 +928,6 @@ namespace RealLight.Performance
             _lastKind = null;
             _meshBytes = 0;
             _buildFailures = 0;
-            CameraInfo = null;
-            ResetWindow();
-        }
-
-        // ---------------------------------------------------------------- the window
-
-        /// <summary>This window's numbers, a frame (FrameRecorder.Publish); null when nothing was counted.</summary>
-        public static PropStats TakeWindow()
-        {
-            if (_winFrames == 0)
-            {
-                ResetWindow();
-                return null;
-            }
-
-            double n = _winFrames;
-            var s = new PropStats
-            {
-                BatchingOn = _enabled && !_failed,
-                InstancingOn = PropInstancer.Active,
-                InstancedDraws = PropInstancer.TakeWindowDraws() / n,
-                Frames = _winFrames,
-                Near = _winNear / n,
-                BatchDraws = _winBatchDraws / n,
-                SingleFlushes = _winSingles / n,
-                IdealDraws = (_winNear - _winCould + _winIdealBatched) / n,
-                VcFloor = _winVc / n,
-                GameDefault = _winGameDefault / n,
-                KindsSeen = KindList.Count,
-                KindsBuilt = Built.Count,
-                MeshMB = _meshBytes / (1024.0 * 1024.0),
-                BudgetMB = PerfSettings.Values.BatchMemoryMB,
-                BuildMs = _winBuildTicks * MsPerTick / n,
-            };
-
-            for (int i = 0; i < PropStats.WayCount; i++)
-                s.ByWay[i] = WinWay[i] / n;
-            for (int i = 0; i < PropStats.DrawerCount; i++)
-                s.ByDrawer[i] = WinDrawer[i] / n;
-
-            var seen = new List<Kind>();
-            foreach (Kind k in KindList)
-            {
-                if (k.WinNear > 0)
-                    seen.Add(k);
-            }
-
-            seen.Sort((a, b) => b.WinNear.CompareTo(a.WinNear));
-            for (int i = 0; i < seen.Count && i < 30; i++)
-            {
-                Kind k = seen[i];
-                s.Top.Add(new PropTypeStats
-                {
-                    Name = k.Name,
-                    Shader = k.Shader,
-                    Vertices = k.Vertices,
-                    Tier = k.Tier,
-                    Way = MainWay(k),
-                    Near = k.WinNear / n,
-                    Batched = k.WinBatched / n,
-                    Instanced = k.WinInstanced / n,
-                    VcFloor = k.WinVc / n,
-                    LodDistance = k.Info != null ? k.Info.m_lodRenderDistance : 0,
-                    GameLodDistance = k.GameLod,
-                });
-            }
-
-            foreach (Kind k in seen)
-                k.WinNear = k.WinBatched = k.WinTilted = k.WinLod = k.WinOther = k.WinScaled = k.WinVc = k.WinInstanced = 0;
-            ResetWindow();
-            return s;
-        }
-
-        private static PropWay MainWay(Kind k)
-        {
-            if (k.WinInstanced * 2 > k.WinNear)
-                return PropWay.Instanced;
-            if (k.StaticWay != PropWay.Batchable)
-                return k.StaticWay;
-            if (k.WinBatched * 2 > k.WinNear)
-                return PropWay.Batched;
-            if (k.WinTilted * 2 > k.WinNear)
-                return PropWay.Tilted;
-            if (k.WinLod * 2 > k.WinNear)
-                return PropWay.LodMesh;
-            if (k.WinOther * 2 > k.WinNear)
-                return PropWay.Other;
-            if (k.WinScaled * 2 > k.WinNear)
-                return PropWay.ScaledDecal;
-            return PropWay.Batchable;
-        }
-
-        private static void ResetWindow()
-        {
-            _winFrames = 0;
-            _winNear = _winBatchDraws = _winSingles = _winVc = _winIdealBatched = _winCould = _winGameDefault = _winBuildTicks = 0;
-            Array.Clear(WinWay, 0, WinWay.Length);
-            Array.Clear(WinDrawer, 0, WinDrawer.Length);
         }
     }
 }

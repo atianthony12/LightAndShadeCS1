@@ -45,6 +45,22 @@ namespace RealLight.Lighting
         public const float VehicleMark = 2f;
 
         /// <summary>
+        /// Instead of <see cref="VehicleMark"/> for a road vehicle's headlight, whose beam RealLight/Lamps spreads: the same mark
+        /// and a quarter of a leak step. Never a bigger mark: other mods' halos read the leak too (Volumetric Weather's multiply
+        /// their light by it, and were tuned with + 2), so + 6 would light the headlights' up to 3 times as bright there.
+        /// </summary>
+        public const float RoadHeadMark = VehicleMark + 0.25f / LeakSteps;
+
+        /// <summary>A marked vehicle light's leak is a whole number of these (0.0005 off at the most), so that quarter step tells a road headlight.</summary>
+        public const float LeakSteps = 1024f;
+
+        /// <summary>A vehicle's spot leak as the shader is given it: with <see cref="RoadHeadMark"/> or <see cref="VehicleMark"/>.</summary>
+        internal static float Marked(float leak, bool roadHead)
+        {
+            return Mathf.Round(leak * LeakSteps) / LeakSteps + (roadHead ? RoadHeadMark : VehicleMark);
+        }
+
+        /// <summary>
         /// A tail light's leak (none) instead: Lamps.shader then gives it no reach of its own (its range
         /// is drawn as it is: VehicleLights) and a soft cone whatever the Spot edge.
         /// </summary>
@@ -228,7 +244,7 @@ namespace RealLight.Lighting
         private static void Prefix(ref LightType type, ref Vector3 dir, ref Color color, ref float intensity, ref float range, ref float spotAngle, ref float spotLeaking)
         {
             // A vehicle's light is its own affair (VehicleLights): its reach, its colour, told apart for
-            // RealLight/Lamps by the leak (0..1) + 2 (no spotlight shadows) or + 4 (a tail light, the mouse's light).
+            // RealLight/Lamps by the leak (0..1) + 2 (a road headlight a hair more: LampScale.Marked) or + 4 (a tail light, the mouse's light).
             if (LampScale.Vehicle)
                 VehicleLights.Apply(ref type, ref dir, ref color, ref intensity, ref range, ref spotAngle, ref spotLeaking);
             else if (LampScale.InTool && !LampScale.InEffect)

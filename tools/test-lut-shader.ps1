@@ -85,17 +85,35 @@ else {
     Check "the map's edge: what was drawn 30 m in from it (a 60 m fade) half graded (camera moved off the origin)" ((Worst $eFaded $half) -lt 0.005) ("shader {0}  formula {1}" -f (Show $eFaded), (Show $half))
     Check "  with the fade off, graded as ever" ((Worst $eUnfaded (Graded $ePlain)) -lt 0.005) (Show $eUnfaded)
     Check "  the sky keeps its colour" ((Worst $eSky $eSkyPlain) -lt 0.005) (Show $eSky)
-    # The softer horizon over it (HorizonSoft.cginc, Horizon.SoftWeight's law, the row x 1000): the face 300 of the 330 m to that edge, at eye level, the camera 1 m over the sea (the land keeps its grading).
-    $r = 300.0 / 330.0
-    $tau = 1.0 * 1000.0 * $r * $r * $r * $r / (1.0 - $r) * 0.0001
-    $soft = (1.0 - [Math]::Exp(-$tau) - 0.005) / 0.995
+    # The softer horizon over it (HorizonSoft.cginc, Horizon.SoftWeight's law): 2900 of the 2930 m to that edge at eye level, so on
+    # the line itself: all of it but the share taken off nearer than 3 km (the land keeps its grading).
+    $soft = ([Math]::Pow((2900.0 * 2900.0 + 100.0) / 9.0e6, 2) - 0.005) / 0.995
     $kept = 0.5 + 0.5 * $soft
-    $eSoft = Triple $ep 22; $eSoftSky = Triple $ep 26; $wantSoft = Lerp (Graded $ePlain) $ePlain $kept
+    $eSoft = Triple $ep 22; $eSoftSky = Triple $ep 26; $sPlain = Triple $ep 34; $sSky = Triple $ep 38
+    $wantSoft = Lerp (Graded $sPlain) $sPlain $kept; $half = Lerp (Graded $sPlain) $sPlain 0.5
     Check ("  the softer horizon over it: {0:P0} ungraded" -f $kept) ((Worst $eSoft $wantSoft) -lt 0.005) ("shader {0}  formula {1}" -f (Show $eSoft), (Show $wantSoft))
-    Check "    the sky still its own" ((Worst $eSoftSky $eSkyPlain) -lt 0.005) (Show $eSoftSky)
+    Check "    the sky still its own" ((Worst $eSoftSky $sSky) -lt 0.005) (Show $eSoftSky)
     $land = Triple $ep 30
     Check "  after climbing 20 m at the same sea level, only the map's edge fade remains" ((Worst $land $half) -lt 0.005) ("shader {0}  formula {1}" -f (Show $land), (Show $half))
 }
+
+# Volumetric Weather's haze, laid over the empty sky at the horizon, on what is blended into that sky too (SkyCover's pass 3), by
+# the same weight: light x share over the box, its share counted as coverage by the LUT; the sky itself (and the box's mirror image) untouched.
+$veils = @($lines | Where-Object { $_ -like "veil *" })
+foreach ($line in $veils) {
+    $v = $line.Split(' ')
+    $w = $(if ($v[1] -eq "200") { 1.0 } else { 0.5 })
+    $plain = Triple $v 3; $got = Triple $v 7; $graded = Triple $v 11; $sPlain = Triple $v 15; $sGot = Triple $v 19
+    $a = 0.4 * $w
+    $want = [double[]]@(($plain[0] * (1 - $a) + 0.3 * $w), ($plain[1] * (1 - $a) + 0.2 * $w), ($plain[2] * (1 - $a) + 0.1 * $w))
+    $wantGraded = Lerp (Graded $want) $want ($w * (1.0 - $a))
+    Check ("the clouds' haze on what is blended {0:P0} into the sky" -f $w) ((Worst $got $want) -lt 0.01) ("shader {0}  formula {1} (without it {2})" -f (Show $got), (Show $want), (Show $plain))
+    Check "  graded by its coverage, as the sky under it is" ((Worst $graded $wantGraded) -lt 0.015) ("shader {0}  formula {1}" -f (Show $graded), (Show $wantGraded))
+    Check "  the sky, where the clouds' own shader draws it, untouched" ((Worst $sGot $sPlain) -lt 1e-4) (Show $sGot)
+}
+Check "two haze cases came back" ($veils.Count -eq 2) "$($veils.Count)"
+$asked = $lines | Where-Object { $_ -like "property *" }
+Check "a material value outside its Properties block is found once set, not before (CloudCover.ReadHaze)" ($asked -eq "property False True 4") "$asked"
 
 # Clouds and smoke over the sky (a premultiplied layer, alpha 0.6, over the box's corner and the sky):
 # the coverage buffers leave the picture and its alpha as they were; with the cover on, the layer

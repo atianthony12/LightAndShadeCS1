@@ -118,9 +118,6 @@ namespace RealLight.Performance
                 return;
 
             Report();
-            Snapshot last = FrameRecorder.Latest;
-            if (last != null)
-                Log.Msg("tree loop: before switching " + (on ? "ON" : "OFF") + ", " + TreeInstancer.Describe(last));
 
             Enabled = on;
             if (on)
@@ -150,7 +147,7 @@ namespace RealLight.Performance
         {
             // The world on the GPU, phase 1 (GpuTrees): the free trees chosen and drawn by the GPU. What
             // the game's walk did besides them (the road and building trees' packs, the fire) stays.
-            if (GpuTrees.Enabled && cameraInfo != null && RenderProbe.Replaced > 0)
+            if (GpuTrees.Enabled && cameraInfo != null && RenderLoop.Hooked)
             {
                 try
                 {
@@ -167,8 +164,8 @@ namespace RealLight.Performance
                 }
             }
 
-            // The near trees are drawn at the render loop's end (RenderProbe's postfix): without it, none.
-            if (!Enabled || !Allowed || _failed || cameraInfo == null || RenderProbe.Replaced == 0)
+            // The near trees are drawn at the render loop's end (RenderLoop's postfix): without it, none.
+            if (!Enabled || !Allowed || _failed || cameraInfo == null || !RenderLoop.Hooked)
                 return true;
 
             try
@@ -621,10 +618,6 @@ namespace RealLight.Performance
                         {
                             TreeInstancer.AddLoopTrees(info, info.m_prefabDataLayer, w.Near[kind * 2 + part], n, part == 0);
                             _near += n;
-                            if (part == 0)
-                                ShadowBudget.TreesCast += _shadowBudget ? n : 0;
-                            else
-                                ShadowBudget.TreesNot += n;
                         }
                     }
 

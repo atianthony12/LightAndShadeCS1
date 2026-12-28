@@ -39,6 +39,8 @@
 // The dusk and night tone (Tone.GroundTable, the row DuskTone; 2026-11-19), after the tone in pass 0:
 // the same form from its own table (_RLGroundTable), on everything the depth says is not sky -- the
 // sky's pixels (and Volumetric Weather's clouds over it, which write no depth) are left as they are.
+// The day tone (Tone.DayTable, the row DayTone; 2026-12-27), Cinematic's: the same table by day (_RLGroundTone 2), less where a colour is
+// strong or near the top of the range (Tone.DayTakes), and less where the pixel is hazed into the sky, so no line stands at the horizon.
 Shader "RealLight/Tone"
 {
     Properties
@@ -155,6 +157,27 @@ Shader "RealLight/Tone"
         return have > 1e-12 ? o * (want / max(have, 1e-12)) : o;
     }
 
+    // The day tone (Tone.ApplyDay): the table, as far as the colour takes it (Tone.DayTakes).
+    float3 DayToned(float3 c, float keep)
+    {
+        float most = max(c.r, max(c.g, c.b));
+        float least = min(c.r, min(c.g, c.b));
+        float pure = (most - least) / max(most, 1e-5);
+        float takes = (1.0 - smoothstep(0.35, 0.85, pure)) * (1.0 - smoothstep(0.90, 1.0, most)) * keep;
+        float y = dot(c, Lum);
+        float x = saturate((log2(max(y, 1e-6)) - _RLToneRange.x) * _RLToneRange.y) * _RLToneRange.z;
+        float k = min(floor(x), _RLToneRange.z - 1.0);
+        int n = (int)k;
+        float4 t = lerp(_RLGroundTable[n], _RLGroundTable[n + 1], x - k);
+        // What is cool of itself is not warmed (Tone.DayCool).
+        t.rgb *= 1.0 - smoothstep(0.0, 0.15, (c.b - c.r) / max(most, 1e-5)) * saturate((t.r - t.b) / 0.1);
+        float3 tint = clamp(log2(max(c, 1e-7) / max(y, 1e-7)), -8.0, 8.0);
+        float3 o = c * exp2(t.rgb + t.w * tint);
+        float have = dot(o, Lum);
+        o = have > 1e-12 ? o * (y / max(have, 1e-12)) : o;
+        return lerp(c, o, takes);
+    }
+
     // The depth texture the right way up for a picture drawn upside down (Direct3D's flipped image effects).
     float2 DepthUv(float2 uv)
     {
@@ -174,6 +197,13 @@ Shader "RealLight/Tone"
         #else
         return raw < 0.999999 ? 1.0 : 0.0;
         #endif
+    }
+
+    // How far the pixel is drawn into the sky at the horizon (the haze's own weight).
+    float Hazed(float2 uv)
+    {
+        float2 at = DepthUv(uv);
+        return saturate(_RLSkyLutBypass) * RLEdgeFaded(at, Linear01Depth(SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture, at)));
     }
 
     float Stops(float3 c)
@@ -268,7 +298,13 @@ Shader "RealLight/Tone"
         if (_RLGroundTone > 0.5)
         {
             if (Ground(i.uv) > 0.5)
-                o = GroundToned(o);
+            {
+                UNITY_BRANCH
+                if (_RLGroundTone > 1.5)
+                    o = DayToned(o, 1.0 - Hazed(i.uv));
+                else
+                    o = GroundToned(o);
+            }
         }
         UNITY_BRANCH
         if (_RLDefinition.w > 0.5)
@@ -279,9 +315,7 @@ Shader "RealLight/Tone"
             float d = near.g > 1e-3 && around.g > 1e-3 ? clamp(kept.r / max(kept.g, 1e-9) - around.r / max(around.g, 1e-3), -6.0, 6.0) : 0.0;
             float dark = _RLDefinition.x * lerp(1.0, _RLDefTrees, saturate(tex2D(_RLDefThin, DepthUv(i.uv)).r * 2.0));
             float change = (d < 0.0 ? dark * d : _RLDefinition.y * d) + _RLDefinition.z * (1.0 - saturate(dot(o, Lum)));
-            float2 at = DepthUv(i.uv);
-            float hazed = saturate(_RLSkyLutBypass) * RLEdgeFaded(at, Linear01Depth(SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture, at)));
-            o *= exp2(change * Ground(i.uv) * (1.0 - hazed));
+            o *= exp2(change * Ground(i.uv) * (1.0 - Hazed(i.uv)));
         }
         UNITY_BRANCH
         if (_RLGrade.w > 0.5)

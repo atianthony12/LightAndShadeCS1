@@ -199,8 +199,10 @@ namespace RealLight.Lighting
         /// <summary>
         /// This frame's dusk and night tone (<see cref="Tone.GroundTable"/>), drawn on everything but
         /// the sky; null: none (the shader skips it whole).
+        /// <paramref name="day"/>: the day tone (<see cref="Tone.DayTable"/>), which strong colours, near-whites and what is hazed
+        /// into the sky do not take.
         /// </summary>
-        public void SetGround(float[] table)
+        public void SetGround(float[] table, bool day = false)
         {
             // Under the dusk and night tone with the tone's own table all 0 (the night) the shader passes the
             // colour through to the bit, the sky included; without it, as before (Toned on every pixel).
@@ -215,7 +217,7 @@ namespace RealLight.Lighting
                 _ground[i] = new Vector4(table[i * 4], table[i * 4 + 1], table[i * 4 + 2], table[i * 4 + 3]);
 
             _material.SetVectorArray(IdGroundTable, _ground);
-            _material.SetFloat(IdGroundTone, 1f);
+            _material.SetFloat(IdGroundTone, day ? 2f : 1f);
         }
 
         /// <summary>

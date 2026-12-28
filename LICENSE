@@ -26,8 +26,8 @@ Exception, not covered by the license above nor by its copyright:
 
   1. Inside the built shader bundles in RealLight/Resources (and so inside
      the built LightAndShade.dll, which embeds them), the shaders that stand in
-     for the game's own building, prop, vehicle, tree and lamp shaders and
-     for its color LUT lookup. Their source is not published.
+     for the game's own building, prop, vehicle, tree, lamp and light halo
+     shaders and for its color LUT lookup. Their source is not published.
   2. RealLight/Lighting/GameLight.cs, which follows the game's daylight
      computations (DayNightProperties).
 

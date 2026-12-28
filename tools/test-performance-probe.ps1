@@ -1,8 +1,6 @@
-# Runs RenderProbe's transpiler over the game's own RenderManager.LateUpdate, outside the game:
-# Harmony reads the method's IL from your installed Assembly-CSharp.dll, the transpiler swaps the
-# calls, and this checks it found exactly one of each (BeginRendering, EndRendering,
-# RenderGroup.Render, LightSystem.EndRendering) and pointed each at its wrapper. Run it after a
-# game update. (The transpiler's own log line needs Unity and fails here; the swap is done by then.)
+# Runs the Performance features' transpilers over the game's own methods, outside the game: Harmony reads each
+# method's IL from your installed Assembly-CSharp.dll, and this checks that each transpiler found the calls it was
+# written for and swapped them right. Run it after a game update.
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\test-performance-probe.ps1 [-Dll <path>]
 
@@ -28,84 +26,15 @@ $cs = $loaded["Assembly-CSharp"]
 $mod = $loaded["LightAndShade"]
 $harmony = $loaded["CitiesHarmony.Harmony"]
 
+$ok = $true
 $renderManager = $cs.GetType("RenderManager")
 $lateUpdate = $renderManager.GetMethod("LateUpdate", [System.Reflection.BindingFlags]"Instance,NonPublic,Public")
 $processor = $harmony.GetType("HarmonyLib.PatchProcessor")
-$original = $processor.GetMethod("GetOriginalInstructions", [Type[]]@([System.Reflection.MethodBase], [System.Reflection.Emit.ILGenerator])).Invoke($null, @($lateUpdate, $null))
-Write-Host ("RenderManager.LateUpdate: " + $original.Count + " instructions")
-
-$probe = $mod.GetType("RealLight.Performance.RenderProbe")
-try {
-    [void]$probe.GetMethod("Transpiler").Invoke($null, @(,$original))
-} catch {
-    Write-Host ("(the transpiler's log line threw outside Unity, as expected: " + $_.Exception.InnerException.GetType().Name + ")")
+if ($lateUpdate -eq $null) { Write-Host "FAIL RenderManager.LateUpdate not found (RenderLoop hooks it)"; $ok = $false }
+foreach ($n in "Prefix", "Postfix") {
+    if ($mod.GetType("RealLight.Performance.RenderLoop").GetMethod($n) -eq $null) { Write-Host "FAIL RenderLoop.$n not found"; $ok = $false }
 }
-
-$wrappers = @{}
-foreach ($i in $original) {
-    $m = $i.operand -as [System.Reflection.MethodInfo]
-    if ($m -ne $null -and $m.DeclaringType -eq $probe) { $wrappers[$m.Name] = 1 + [int]$wrappers[$m.Name] }
-}
-$replaced = $probe.GetField("Replaced").GetValue($null)
-Write-Host ("calls swapped: " + $replaced + " -> " + (($wrappers.GetEnumerator() | Sort-Object Name | ForEach-Object { $_.Name + " x" + $_.Value }) -join ", "))
-
-$ok = $replaced -eq 4 -and $wrappers["Begin"] -eq 1 -and $wrappers["End"] -eq 1 -and $wrappers["Group"] -eq 1 -and $wrappers["Lights"] -eq 1
-foreach ($i in $original) {
-    $m = $i.operand -as [System.Reflection.MethodInfo]
-    if ($m -ne $null -and $m.DeclaringType -eq $probe -and $i.opcode.Name -ne "call") { Write-Host "FAIL a wrapper is called with $($i.opcode.Name)"; $ok = $false }
-}
-
-# Each wrapper must take exactly what the call it replaces left on the stack: the instance, then the arguments.
-foreach ($pair in @(@("Begin", "IRenderableManager", "BeginRendering"), @("End", "IRenderableManager", "EndRendering"),
-                    @("Group", "RenderGroup", "Render"), @("Lights", "LightSystem", "EndRendering"))) {
-    $w = $probe.GetMethod($pair[0])
-    $target = $cs.GetType($pair[1]).GetMethods() | Where-Object { $_.Name -eq $pair[2] -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq "CameraInfo" }
-    $wp = $w.GetParameters()
-    $match = $wp.Count -eq 2 -and $wp[0].ParameterType.Name -eq $pair[1] -and $wp[1].ParameterType -eq $target.GetParameters()[0].ParameterType -and $w.ReturnType -eq $target.ReturnType
-    if (-not $match) { Write-Host "FAIL $($pair[0]) does not match $($pair[1]).$($pair[2])"; $ok = $false }
-}
-
-# SimProbe: the systems' loop in SimulationManager.SimulationStep and ThreadingWrapper's four hook loops.
-$sim = $mod.GetType("RealLight.Performance.SimProbe")
 $getOriginal = $processor.GetMethod("GetOriginalInstructions", [Type[]]@([System.Reflection.MethodBase], [System.Reflection.Emit.ILGenerator]))
-$targets = @(@("SimulationManager", "SimulationStep"), @("ThreadingWrapper", "OnBeforeSimulationTick"), @("ThreadingWrapper", "OnBeforeSimulationFrame"),
-             @("ThreadingWrapper", "OnAfterSimulationFrame"), @("ThreadingWrapper", "OnAfterSimulationTick"))
-foreach ($t in $targets) {
-    $m = $cs.GetType($t[0]).GetMethod($t[1], [System.Reflection.BindingFlags]"Instance,NonPublic,Public")
-    $instructions = $getOriginal.Invoke($null, @($m, $null))
-    [void]$sim.GetMethod("Transpiler").Invoke($null, @(,$instructions))
-}
-$simReplaced = $sim.GetField("Replaced").GetValue($null)
-Write-Host ("sim probe: calls swapped " + $simReplaced + " (expected 6: + the queued actions' Execute, 2026-11-03)")
-if ($simReplaced -ne 6) { $ok = $false }
-
-# LoadProbe: LoadLevel's 5-argument overload, the 4 loops over the mods' extensions (one interface call
-# each) and LoadingManager.Update's 2 MoveNext calls on the queued loading jobs.
-$load = $mod.GetType("RealLight.Performance.LoadProbe")
-$loadLevel = $load.GetMethod("LoadLevelTarget").Invoke($null, @())
-if ($loadLevel -eq $null) { Write-Host "FAIL load probe: LoadingManager.LoadLevel(Asset, string, string, SimulationMetaData, bool) not found"; $ok = $false }
-else { Write-Host ("load probe: " + $loadLevel.DeclaringType.Name + "." + $loadLevel.Name + "(" + (($loadLevel.GetParameters() | ForEach-Object { $_.ParameterType.Name }) -join ", ") + ")") }
-$loops = $load.GetMethod("ModTargets").Invoke($null, @())
-foreach ($m in $loops) {
-    $instructions = $getOriginal.Invoke($null, @($m, $null))
-    [void]$load.GetMethod("ModsTranspiler").Invoke($null, @(,$instructions))
-}
-$update = $cs.GetType("LoadingManager").GetMethod("Update", [System.Reflection.BindingFlags]"Instance,NonPublic,Public")
-$instructions = $getOriginal.Invoke($null, @($update, $null))
-[void]$load.GetMethod("QueueTranspiler").Invoke($null, @(,$instructions))
-$modCalls = $load.GetField("ModCalls").GetValue($null); $queueCalls = $load.GetField("QueueCalls").GetValue($null)
-Write-Host ("load probe: " + $loops.Count + " mod loops, " + $modCalls + " mod calls swapped (expected 4 and 4), " + $queueCalls + " loading-job calls (expected 2)")
-if ($loops.Count -ne 4 -or $modCalls -ne 4 -or $queueCalls -ne 2) { $ok = $false }
-# Each wrapper takes the interface instance then the call's arguments.
-foreach ($pair in @(@("Created", "ILoadingExtension", "OnCreated"), @("LevelLoaded", "ILoadingExtension", "OnLevelLoaded"),
-                    @("DataCreated", "ISerializableDataExtension", "OnCreated"), @("LoadData", "ISerializableDataExtension", "OnLoadData"))) {
-    $target = $loaded["ICities"].GetType("ICities." + $pair[1]).GetMethod($pair[2])
-    $wp = $load.GetMethod($pair[0]).GetParameters()
-    $tp = $target.GetParameters()
-    $match = $wp.Count -eq $tp.Count + 1 -and $wp[0].ParameterType.Name -eq $pair[1]
-    for ($k = 0; $k -lt $tp.Count -and $match; $k++) { $match = $wp[$k + 1].ParameterType -eq $tp[$k].ParameterType }
-    if (-not $match) { Write-Host "FAIL load probe: $($pair[0]) does not match $($pair[1]).$($pair[2])"; $ok = $false }
-}
 
 # PropBatcher: the drawing PropInstance.RenderInstance overloads (4) and their Graphics.DrawMesh calls (6),
 # each now a call to PropBatcher.DrawMesh after loads of the prop, its colour and its objectIndex.
@@ -151,19 +80,6 @@ $match = $wp.Count -eq 10 -and $wrapper.ReturnType -eq [void]
 for ($a = 0; $a -lt 7 -and $match; $a++) { $match = $wp[$a].ParameterType -eq $dp[$a].ParameterType }
 $match = $match -and $wp[7].ParameterType.Name -eq "PropInfo" -and $wp[8].ParameterType.Name -eq "Color" -and $wp[9].ParameterType.Name -eq "Vector4"
 if (-not $match) { Write-Host "FAIL PropBatcher.DrawMesh does not take DrawMesh's arguments + PropInfo, Color, Vector4"; $ok = $false }
-
-# NetProbe: every game method it times is found (exactly one of each), and each has its prefix/postfix pair.
-$net = $mod.GetType("RealLight.Performance.NetProbe")
-$found = @()
-foreach ($t in $net.GetMethod("Targets").Invoke($null, @())) {
-    if ($t.Value -eq $null) { Write-Host "FAIL roads probe: no single $($t.Key) method"; $ok = $false; continue }
-    $found += ($t.Key + "=" + $t.Value.DeclaringType.Name + "." + $t.Value.Name + "(" + $t.Value.GetParameters().Count + ")")
-    foreach ($suffix in @("Prefix", "Postfix")) {
-        if ($net.GetMethod($t.Key + $suffix) -eq $null) { Write-Host "FAIL roads probe: no $($t.Key)$suffix"; $ok = $false }
-    }
-}
-Write-Host ("roads probe: " + (($found | Select-Object -Unique) -join ", "))
-if ($found.Count -ne 9) { Write-Host "FAIL roads probe: expected 9 timed methods (5 + the 4 prop overloads), got $($found.Count)"; $ok = $false }
 
 # TreeInstancer: the static 7-argument TreeInstance.RenderInstance's one Graphics.DrawMesh becomes TreeInstancer.DrawMesh
 # after loads of the tree's 6 arguments; and run AFTER ForestPainter's transpiler (as Priority.Last makes it in the game),

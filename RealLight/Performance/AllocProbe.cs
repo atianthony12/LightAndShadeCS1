@@ -46,7 +46,7 @@ namespace RealLight.Performance
         /// <summary>Where the lines go (Log.Quiet in the game, the test's file in the editor).</summary>
         public static Action<string> Output;
 
-        /// <summary>A thread's role by its id ("MAIN", "SIMULATION", ...), or null.</summary>
+        /// <summary>A thread's role by its id, or null (the test's); the main thread is named without it.</summary>
         public static Func<uint, string> ThreadRole;
 
         private delegate void AllocFunc(IntPtr profiler, IntPtr obj, IntPtr klass);
@@ -63,6 +63,7 @@ namespace RealLight.Performance
         private static volatile bool _counting;
         private static volatile uint _quietThread;
         private static string _armedWhen;
+        private static uint _mainThread;
 
         // ---------------------------------------------------------------- the tables (written by the callback)
 
@@ -131,6 +132,7 @@ namespace RealLight.Performance
                     if (flag == IntPtr.Zero)
                         return why;
                     _flag = flag;
+                    _mainThread = GetCurrentThreadId();
                 }
 
                 if (!_installed)
@@ -675,7 +677,7 @@ namespace RealLight.Performance
 
         private static string ThreadLabel(uint id)
         {
-            string role = ThreadRole != null ? ThreadRole(id) : null;
+            string role = ThreadRole != null ? ThreadRole(id) : id == _mainThread ? "MAIN" : null;
             return "#" + id + (string.IsNullOrEmpty(role) ? "" : " " + role);
         }
 

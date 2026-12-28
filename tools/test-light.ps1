@@ -427,6 +427,9 @@ foreach ($camY in 150.0, 700.0, 2500.0) {
 Check "the game's horizon band by day: ends exactly at the horizon, full where the far plane meets the sea" $bandOk ($bandText -join "; ")
 $night = $airType::HorizonHeight(3250.0, 0.0, 700.0); $noCam = $airType::HorizonHeight(3250.0, 1.0, [double]::NaN)
 Check "  its own at night and before the camera is known" ([math]::Abs($night - 3250.0) -lt 0.5 -and [math]::Abs($noCam - 3250.0) -lt 0.5) ("{0:F0} / {1:F0} / dusk half way {2:F0}" -f $night, $noCam, $airType::HorizonHeight(3250.0, 0.5, 700.0))
+$natNight = $airType::BandWeight(0.0, 0.0); $cineNight = $airType::BandWeight(0.0, 1.0); $cineDusk = $airType::BandWeight(0.4, 1.0)
+$natDusk = $airType::BandWeight(0.4, 0.0); $natDay = $airType::BandWeight(1.0, 0.0); $cineDay = $airType::BandWeight(1.0, 1.0)
+Check "  off the night sky in Natural (nothing over the horizon at 3200 m of band), Cinematic's night and dusk as before" ($natNight -eq 1.0 -and $natDusk -eq 1.0 -and $natDay -eq 1.0 -and $cineDay -eq 1.0 -and $cineNight -eq 0.0 -and [math]::Abs($cineDusk - 0.4) -lt 1e-12 -and (BandFog 750.0 ($airType::HorizonHeight(3200.0, $natNight, 700.0))) -eq 0.0 -and (BandFog 750.0 ($airType::HorizonHeight(3200.0, $cineNight, 700.0))) -gt 0.7) ("Natural {0:F1} / {1:F1} / {2:F1}, Cinematic {3:F1} / {4:F1} / {5:F1} (night / dusk / day)" -f $natNight, $natDusk, $natDay, $cineNight, $cineDusk, $cineDay)
 # By channel (step 4): the clean air takes blue first, the haze nearly greyly; green is the
 # one-share air's within a few percent (its clean air there is 550 nm against the luminance's mix).
 $rgbFar = $airType::TransmittanceRgb(50.0, 50.0, 10000.0, $s60)
@@ -499,24 +502,53 @@ $funcType = [System.Func``3].MakeGenericType([double[]], [double], $rgbType)
 $skyAtFn = { param([double[]]$d, [double]$ct) $rs.ColourAt($d, $sunDir, $ct) } -as $funcType
 $hp = [Activator]::CreateInstance($hzParamsType)
 $hp.Height = 700.0
-# The softer horizon (Horizon.SoftWeight, 2026-12-20): from 300 m up, 10 km from the edge, the sky's share grows with the
-# distance; the near city and the row at 0% untouched; all of it at the edge; little looking down, or close to the edge.
+# The softer horizon (Horizon.SoftWeight): a band under the line where the map ends, by the angle, so as high in the picture from
+# every height (the author, 2026-12-25: "higher values are causing the map edge to really diminish"); the near city, the row at 0%
+# and the land untouched; all of it on the line.
 $softAt = { param([double]$far, [double]$up, [double]$edge, [double]$row) $hzType::SoftWeight(8640.0 - $edge, 0.0, $up, $far, -$up, 0.0, $row) }
 $softRow = @(500.0, 1500.0, 3000.0, 4000.0, 5000.0, 6000.0, 8000.0, 10000.0 | ForEach-Object { & $softAt $_ 300.0 10000.0 1.0 })
 $softMono = $true; for ($i = 1; $i -lt $softRow.Count; $i++) { if ($softRow[$i] -lt $softRow[$i - 1]) { $softMono = $false } }
-Check "the softer horizon: none near, under 1% at 3 km, half at 6-7.5 km, all at the edge" ($softMono -and $softRow[0] -eq 0 -and $softRow[1] -eq 0 -and $softRow[2] -lt 0.01 -and $softRow[5] -lt 0.5 -and (& $softAt 7500.0 300.0 10000.0 1.0) -gt 0.5 -and $softRow[7] -gt 0.9999) (($softRow | ForEach-Object { "{0:P0}" -f $_ }) -join " ")
+Check "the softer horizon: none near, under 1% at 3 km of 10 from 300 m up, all at the edge" ($softMono -and $softRow[0] -eq 0 -and $softRow[1] -eq 0 -and $softRow[2] -lt 0.01 -and $softRow[7] -gt 0.9999) (($softRow | ForEach-Object { "{0:P0}" -f $_ }) -join " ")
+# The angle under the line where half and a tenth of it are left, in lines of a 2160-line picture 30 degrees high.
+$bandAt = { param([double]$up, [double]$edge, [double]$row, [double]$share)
+    $lo = 3000.0; $hi = $edge
+    for ($k = 0; $k -lt 40; $k++) { $mid = 0.5 * ($lo + $hi); if ((& $softAt $mid $up $edge $row) -gt $share) { $hi = $mid } else { $lo = $mid } }
+    [Math]::Tan([Math]::Atan($up / $hi) - [Math]::Atan($up / $edge)) * 1080.0 / [Math]::Tan(15.0 * $deg) }
+$halves = @(); $tenths = @()
+foreach ($up in 1000.0, 2000.0, 4000.0) { foreach ($edge in 9000.0, 14000.0) { $halves += (& $bandAt $up $edge 1.0 0.5); $tenths += (& $bandAt $up $edge 1.0 0.1) } }
+$h = $halves | Measure-Object -Minimum -Maximum; $t = $tenths | Measure-Object -Minimum -Maximum
+Check "  as high in the picture from 1 to 4 km up: half at 23-36 of 2160 lines under the line, a tenth by 64" ($h.Minimum -gt 23 -and $h.Maximum -lt 36 -and $t.Minimum -gt 40 -and $t.Maximum -lt 64) ("{0:F0}..{1:F0}, {2:F0}..{3:F0}" -f $h.Minimum, $h.Maximum, $t.Minimum, $t.Maximum)
+$twice = (& $bandAt 3000.0 9000.0 2.0 0.5) / (& $bandAt 3000.0 9000.0 1.0 0.5)
+Check "  the row is its width: twice as high at 200%; over 99% of the sky 2 lines under the line" ([Math]::Abs($twice - 2.0) -lt 0.1 -and (& $softAt 8965.0 1000.0 9000.0 1.0) -gt 0.99) ("x{0:F2}" -f $twice)
+# From low over the water nearly all the sea is that close under the line (the author's shot, 2026-12-25: a white band before the city): only the
+# last 3 km to the map's edge may take it, at 300% too, over a deep bed too.
+$inMost = 0.0; foreach ($up in 5.0, 20.0, 60.0, 107.0, 200.0, 450.0, 1000.0) { foreach ($edge in 5000.0, 9000.0, 14000.0) { foreach ($in in 3000.0, 4000.0, 6000.0) { if ($in -lt $edge) { foreach ($deep in 0.0, 0.1 * $up) {
+    $k = ($up + $deep) / $up; $inMost = [Math]::Max($inMost, $hzType::SoftWeight(8640.0 - $edge, 0.0, $up, ($edge - $in) * $k, -$up * $k, 0.0, 3.0)) } } } } }
+$low = @(500.0, 1500.0, 2400.0 | ForEach-Object { & $softAt (9000.0 - $_) 60.0 9000.0 1.0 })
+Check "  from 5 m to 1 km up none further in than 3 km from the edge, at 300% too; from 60 m up most of it 500 m in, a tenth by 2.5 km" ($inMost -eq 0 -and $low[0] -gt 0.85 -and $low[1] -gt 0.3 -and $low[2] -lt 0.12) ("{0:P1} further in; {1}" -f $inMost, (($low | ForEach-Object { "{0:P0}" -f $_ }) -join " "))
 Check "  at 0% none anywhere, to the bit" ((& $softAt 9999.0 300.0 10000.0 0.0) -eq 0 -and (& $softAt 10000.0 300.0 10000.0 0.0) -eq 0) ""
 Check "  looking down near the edge (1.5 km up, 400 of 500 m to it) and at the street there: under 2%" ((& $softAt 400.0 1500.0 500.0 1.0) -lt 0.02 -and (& $softAt 200.0 5.0 500.0 1.0) -lt 0.01) ("{0:P2} {1:P2}" -f (& $softAt 400.0 1500.0 500.0 1.0), (& $softAt 200.0 5.0 500.0 1.0))
 $street = @(0.5, 0.8, 0.9, 0.95 | ForEach-Object { & $softAt ($_ * 1000.0) 30.0 1000.0 1.0 }); $street5 = @(0.9, 0.95 | ForEach-Object { & $softAt ($_ * 500.0) 30.0 500.0 1.0 })
 Check "  a player building at the edge, the camera 1 km inside: under 5% at 900 m, under 20% at 950; 500 m inside: under 2%" ($street[2] -lt 0.05 -and $street[3] -lt 0.2 -and $street5[1] -lt 0.02) ((($street + $street5) | ForEach-Object { "{0:P1}" -f $_ }) -join " ")
 # The land keeps its colours: at every distance short of the edge, 15 m over the sea or more.
 $landMost = 0.0; foreach ($far in 3000.0, 6000.0, 8000.0, 9900.0) { foreach ($up in 15.0, 40.0, 290.0, 800.0) { $landMost = [Math]::Max($landMost, $hzType::SoftWeight(-1360.0, 0.0, 300.0, $far, $up - 300.0, 0.0, 3.0)) } }
-$shore = @(0.0, 2.0, 5.0, 10.0, 15.0 | ForEach-Object { $hzType::SoftWeight(-1360.0, 0.0, 300.0, 8000.0, $_ - 300.0, 0.0, 1.0) })
-Check "  none on the land from 15 m over the sea up, at 300% too; a shore 8 km away goes over to it" ($landMost -eq 0 -and $shore[0] -gt 0.7 -and $shore[1] -gt 0.7 -and $shore[2] -gt $shore[3] -and $shore[3] -gt 0 -and $shore[4] -eq 0) (($shore | ForEach-Object { "{0:P0}" -f $_ }) -join " ")
-# The depth has the seabed under the game's water: the same stretch of sea hazed alike over a bed 10 or 40 m under it.
+$shore = @(0.0, 2.0, 5.0, 10.0, 15.0 | ForEach-Object { $hzType::SoftWeight(-1360.0, 0.0, 300.0, 9500.0, $_ - 300.0, 0.0, 1.0) })
+Check "  none on the land from 15 m over the sea up, at 300% too; a shore 9.5 km away goes over to it" ($landMost -eq 0 -and $shore[0] -gt 0.9 -and $shore[1] -gt 0.9 -and $shore[2] -gt $shore[3] -and $shore[3] -gt 0 -and $shore[4] -eq 0) (($shore | ForEach-Object { "{0:P0}" -f $_ }) -join " ")
+# The depth has the seabed under the game's water: the same stretch of sea blended alike over a bed 10 or 40 m under it.
 $bedAt = { param([double]$far, [double]$deep) $k = (300.0 + $deep) / 300.0; $hzType::SoftWeight(-1360.0, 0.0, 300.0, $far * $k, -300.0 * $k, 0.0, 1.0) }
-$bedOff = 0.0; foreach ($far in 3000.0, 5000.0, 6000.0, 7000.0) { $bedOff = [Math]::Max($bedOff, [Math]::Abs((& $bedAt $far 10.0) - (& $bedAt $far 40.0))) }
-Check "  the sea over a bed 10 and 40 m deep: the same haze up to 7 km of 10; all sky where the bed ends" ($bedOff -lt 0.002 -and (& $bedAt (10000.0 * 300.0 / 340.0) 40.0) -gt 0.9999) ("{0:P2} apart" -f $bedOff)
+$bedOff = 0.0; foreach ($far in 3000.0, 5000.0, 7000.0, 7400.0) { $bedOff = [Math]::Max($bedOff, [Math]::Abs((& $bedAt $far 10.0) - (& $bedAt $far 40.0))) }
+Check "  the sea over a bed 10 and 40 m deep: the same up to 7.4 km of 10, all sky where the bed ends" ($bedOff -lt 0.01 -and (& $bedAt (10000.0 * 300.0 / 340.0) 40.0) -gt 0.9999) ("{0:P2} apart" -f $bedOff)
+# Volumetric Weather's haze over the sky at the horizon (its HorizonHaze.At for a level ray x its strength x 0.35..1).
+$veil = @((& { $hzType::CloudVeil(1.0, 0.0, 1000.0) }), (& { $hzType::CloudVeil(1.0, 1.0, 1000.0) }), (& { $hzType::CloudVeil(1.0, 0.0, 140.0) }), (& { $hzType::CloudVeil(1.0, 1.0, -10.0) }), (& { $hzType::CloudVeil(0.0, 1.0, 1000.0) }))
+Check "  the clouds' haze: 35% under an open sky, all under a closed one, half of it 140 m under the base, none from the base up or without them" ([Math]::Abs($veil[0] - 0.35) -lt 1e-9 -and [Math]::Abs($veil[1] - 1.0) -lt 1e-9 -and [Math]::Abs($veil[2] - 0.175) -lt 1e-9 -and $veil[3] -eq 0 -and $veil[4] -eq 0) (($veil | ForEach-Object { "{0:P0}" -f $_ }) -join " ")
+# That haze on Natural's nights (Horizon.NightHazeLeft): dark up to 40% cover, its own light from 85%; day, sunset, twilight, Cinematic
+# and the view from the clouds' height as they were, to the bit.
+$left = { param([double]$cover, [double]$sun, [double]$style, [double]$under) $hzType::NightHazeLeft($cover, $sun, $style, $under) }
+$row = @(0.0, 0.15, 0.4, 0.5, 0.625, 0.75, 0.85, 1.0 | ForEach-Object { & $left $_ -40.0 0.0 1000.0 })
+$mono = $true; for ($i = 1; $i -lt $row.Count; $i++) { if ($row[$i] -lt $row[$i - 1]) { $mono = $false } }
+Check "  that haze on Natural's nights: no light up to 40% cover, half at 62%, all of it from 85%" ($mono -and $row[1] -eq 0 -and $row[2] -eq 0 -and [Math]::Abs($row[4] - 0.5) -lt 1e-9 -and $row[6] -eq 1 -and $row[7] -eq 1) (($row | ForEach-Object { "{0:P0}" -f $_ }) -join " ")
+$kept = $true; foreach ($c in 0.0, 0.15, 0.4, 0.7, 1.0) { foreach ($s in 60.0, 10.0, 0.0, -4.0, -9.0) { if ((& $left $c $s 0.0 1000.0) -ne 1) { $kept = $false } }; foreach ($s in 40.0, -10.0, -50.0) { if ((& $left $c $s 1.0 1000.0) -ne 1) { $kept = $false } }; if ((& $left $c -50.0 0.0 0.0) -ne 1 -or (& $left $c -50.0 0.0 -900.0) -ne 1) { $kept = $false } }
+Check "  as it is by day and down to a sun 9 deg under the horizon, in Cinematic at any hour, from the clouds' base up" $kept ("half way in at -10.5 deg: {0:P0}" -f (& $left 0.15 -10.5 0.0 1000.0))
 $hp.Ground = $hzType::Ground(0.15, (Rgb 3.0 2.9 2.7), 0.77, (Rgb 0.45 0.5 0.6))
 $hp.AerosolSigma = $airType::AerosolSigma(60.0, 1.0)
 function Down([double]$below, [double]$az = 90.0) { $e = -$below * $deg; $a = $az * $deg; return [double[]]@(([math]::Cos($e) * [math]::Cos($a)), ([math]::Sin($e)), ([math]::Cos($e) * [math]::Sin($a))) }
@@ -880,6 +912,48 @@ foreach ($p2 in $dayHalves) {
 }
 Check "by day (sun 10-51 deg) the cube's average and its half below within a stop of the Sunny theme's (0.34, 0.39)" (($worstAll -le 1.0) -and ($worstBelow -le 1.0)) ("worst {0:F2} / {1:F2} stops" -f $worstAll, $worstBelow)
 Check "  no seam at the horizon (the city fades into the horizon's sky)" ($seamOff -lt 1e-6) ("off by {0:E1}" -f $seamOff)
+
+# Wet ground (2026-12-28, a player: "Sky override option causes roads and foliage to turn white in rain"): roads and terrain
+# reflect the cube only when wet, R = cube x 0.2 s (albedo + 0.25), and draw light x (albedo (1 - s)^2 + R) + R (the game's
+# Custom/Net/Road and Custom/Terrain/Default, disassembled). They lie level, in more light than the wall the gain was for.
+$pictureType = $asm.GetType('RealLight.Lighting.Picture', $true)
+function ShownCode([double]$y) { return 255.0 * [math]::Pow($pictureType::Curve($y), 1.0 / 2.2) }
+$dryGain = $reflType::Gain($side, (Rgb 20 20 20), 0.0, 0.8); $wallGain = $reflType::Gain($side, 0.8)
+Check "dry ground: the gain is the wall's to the bit, whatever the light on level ground" (($dryGain.R -eq $wallGain.R) -and ($dryGain.G -eq $wallGain.G) -and ($dryGain.B -eq $wallGain.B)) (Show $dryGain)
+$shadeGain = $reflType::Gain($side, (Rgb 1 1 1), 1.0, 1.0); $wallOne = $reflType::Gain($side, 1.0)
+Check "  wet, in less light than a wall: the wall's still (never brighter)" ($shadeGain.G -eq $wallOne.G) (Show $shadeGain)
+$wetOff = 0.0; $falls = $true; $before = 1e9
+$levelRgb = Rgb 8 9 10
+for ($i = 0; $i -le 20; $i++) { $g = $reflType::Gain($side, $levelRgb, $i / 20.0, 1.0).G; if ($g -gt $before) { $falls = $false }; $before = $g }
+$wetGain = $reflType::Gain($side, $levelRgb, 1.0, 1.0)
+$wetOff = [math]::Max([math]::Abs($wetGain.R * 9 - 1), [math]::Abs($wetGain.B * 11 - 1))
+Check "  soaked: a level surface reflects the cube's light x the strength; it only falls on the way there" ($falls -and $wetOff -lt 1e-12) ("gain " + (Show $wetGain))
+Write-Host ""
+Write-Host "      soaked asphalt (albedo 0.06, s 1), its luminance (screen code through the picture's curve)"
+Write-Host "      sun  cover  clouds' shadows | dry           wet, wall's gain   wet, as drawn"
+$wetWorst = 0.0; $wasWhite = 0.0
+foreach ($h in @(50, 20)) { foreach ($cover in @(0.8, 0.9, 1.0)) { foreach ($drawn in @($true, $false)) {
+    $sy = [math]::Sin($h * [math]::PI / 180); $cy = [math]::Cos($h * [math]::PI / 180)
+    $pW = [Activator]::CreateInstance($paramsType)
+    $pW.GroundAlbedo = 0.40; $pW.Canyon = 2.0; $pW.VisibilityKm = 100.0; $pW.SunScale = 6.63; $pW.CloudLight = $true; $pW.CloudCover = $cover; $pW.CloudShadowsDrawn = $true
+    $fW = $frameType::Compute($tAuthor, $pW, $sy, $betaM, 2.0)
+    $sunW = $fW.Sun * $pW.SunScale   # the game's sun: whole in its own rain, under the clouds' shadows with Volumetric Weather
+    $level = $reflType::LevelLight($fW.SkyUp, $sunW, $sy, $drawn, $fW.BeamGain)
+    $skyW = $skyType::Build([double]$h, $skyType::TurbidityFor(100.0, 1.0), 0.40, $tAuthor.WhiteXyz, $fW.ClearSkyLight)
+    $cloudW = $fW.CloudColour * ($fW.ClearSkyLight * $fW.RealSkyBrightness * $fW.DiffuseGain)
+    $cityW = $reflType::City($sunW, $sy, $fW.SkySide)
+    $shown = @(); $E = Lum $level; $shown += $E * 0.06
+    foreach ($wetness in @(0.0, 1.0)) {
+        $gW = $reflType::Gain($fW.SkySide, $level, $wetness, 1.0)
+        $cubeW = Lum ($reflType::Along([double[]]@(0.0, 0.5, 0.866), $skyW, [double[]]@($cy, $sy, 0.0), $fW.RealSkyBrightness, $cover, $cloudW, 1.0, $fW.SkyUp, $cityW, $gW))
+        $shown += (1.0 + $E) * $cubeW * 0.2 * (0.06 + 0.25)
+    }
+    Write-Host ("      {0,3}  {1,4:P0}   {2,-15} | {3:F3} ({4,3:F0})   {5:F3} ({6,3:F0})        {7:F3} ({8,3:F0})" -f $h, $cover, $drawn, $shown[0], (ShownCode $shown[0]), $shown[1], (ShownCode $shown[1]), $shown[2], (ShownCode $shown[2]))
+    # What a level mirror of this reflectance gives of the sky itself: the light seen, not the light x (1 + the ground's).
+    $wetWorst = [math]::Max($wetWorst, $shown[2] / $shown[1]); $wasWhite = [math]::Max($wasWhite, $shown[1] / $shown[0])
+}}}
+Write-Host ""
+Check "  in rain the wet asphalt is darker than it was with the wall's gain, at every cover and height" ($wetWorst -lt 0.75) ("at most x{0:F2} of it" -f $wetWorst)
 Check "  at night the city below is the shade on a wall: no sun in it" ($nightCity -lt 0.1) ("nadir {0:F3}" -f $nightCity)
 
 # Light and Shade's own in Render It!'s place (Independence, step 10): DayNightProperties' inputs at the
@@ -1204,6 +1278,30 @@ $roofPrev = $roofs[0]; $y = $roofPrev[3]; $in = (Rgb $roofPrev[0] $roofPrev[1] $
 $o = $toneType::Apply($in, $toneType::GroundTable(-18.0, 1.0)); $s = $o.R + $o.G + $o.B
 Check "dusk tone: with Night light colour 100% a downtown roof does not go past Cinematic's violet (green no lower, blue no higher than .19 / .55)" ($o.G / $s -ge 0.19 - 0.005 -and $o.B / $s -le 0.55 + 0.005) ("{0:F2}/{1:F2}/{2:F2}" -f ($o.R / $s), ($o.G / $s), ($o.B / $s))
 
+# ---- Day tone (the row DayTone, Cinematic's, 2026-12-27): the law (the shader: test-tone-shader) ----
+Check "day tone: none at 0, none up to 8 degrees (the dusk tone ends at 6), whole from 20, a quarter from 85% cover" `
+    ((0..80 | Where-Object { $toneType::DayStrength(1.0, -90 + $_ * 98 / 80.0, 0.0) -ne 0.0 }).Count -eq 0 -and $toneType::DayStrength(0.0, 50.0, 0.0) -eq 0.0 -and $toneType::IsIdentity($toneType::DayTable(0.0)) -and
+     $toneType::DayStrength(1.0, 20.0, 0.6) -eq 1.0 -and [Math]::Abs($toneType::DayStrength(1.0, 50.0, 0.85) - 0.25) -lt 1e-9) "0 .. 1, overcast $($toneType::DayStrength(1.0, 50.0, 1.0))"
+[void][System.Reflection.Assembly]::LoadFrom((Resolve-Path $Dll).Path)
+Add-Type -ReferencedAssemblies (Resolve-Path $Dll).Path -TypeDefinition @'
+using System; using RealLight.Lighting;
+public static class DayToneTest {
+    static double Lin(double c) { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4); }
+    static double Code(double y) { return 255 * (y <= 0.0031308 ? 12.92 * y : 1.055 * Math.Pow(y, 1 / 2.4) - 0.055); }
+    public static double[] Grey(double s, double code) { double y = Lin(code); var o = Tone.ApplyDay(new Rgb(y, y, y), Tone.DayTable(s)); return new[] { Code(o.R), Code(o.G), Code(o.B) }; }
+    // The least rise of a channel over the 1021 quarter codes of grey.
+    public static double Rise(double s) { double w = 9; var t = Tone.DayTable(s); Rgb p = new Rgb(0, 0, 0); for (int i = 1; i <= 1020; i++) { double y = Lin(i / 4.0); var o = Tone.ApplyDay(new Rgb(y, y, y), t); w = Math.Min(w, Math.Min(Code(o.R) - Code(p.R), Math.Min(Code(o.G) - Code(p.G), Code(o.B) - Code(p.B)))); p = o; } return w; }
+    // Over a 33^3 grid of colours: the brightest channel past the range, the luminance off, the most a strong colour (purity 0.85 up) moves.
+    public static double[] Grid(double s) { double top = 0, lum = 0, strong = 0; var t = Tone.DayTable(s); for (int i = 0; i < 35937; i++) { var c = new Rgb(Lin(i % 33 * 255 / 32.0), Lin(i / 33 % 33 * 255 / 32.0), Lin(i / 1089 * 255 / 32.0)); var o = Tone.ApplyDay(c, t); double m = Math.Max(c.R, Math.Max(c.G, c.B)), l = Math.Min(c.R, Math.Min(c.G, c.B)); top = Math.Max(top, Math.Max(o.R, Math.Max(o.G, o.B))); if (c.Luminance > 1e-4) lum = Math.Max(lum, Math.Abs(o.Luminance / c.Luminance - 1)); if (m > 0 && (m - l) / m >= 0.85) strong = Math.Max(strong, Math.Abs(o.R - c.R) + Math.Abs(o.G - c.G) + Math.Abs(o.B - c.B)); } return new[] { top, lum, strong }; }
+}
+'@
+$gl = @(64, 128, 180, 210, 240, 255 | ForEach-Object { $q = [DayToneTest]::Grey(1.0, $_); "{0} -> {1:F0}/{2:F0}/{3:F0}" -f $_, $q[0], $q[1], $q[2] })
+$g64 = [DayToneTest]::Grey(1.0, 64); $g210 = [DayToneTest]::Grey(1.0, 210); $g255 = [DayToneTest]::Grey(1.0, 255)
+Check "day tone: a dark midtone turns lavender, a bright one ivory, white stays white" ($g64[2] - $g64[1] -gt 4 -and $g64[2] -gt $g64[0] -and $g210[0] - $g210[2] -gt 6 -and [Math]::Abs($g255[0] - $g255[2]) -lt 0.01) ($gl -join ", ")
+Check "day tone: every channel of a grey rises with it, at 100% and at 200%" ([DayToneTest]::Rise(1.0) -gt 0 -and [DayToneTest]::Rise(2.0) -gt 0) ("{0:F3} / {1:F3} codes a quarter code at least" -f [DayToneTest]::Rise(1.0), [DayToneTest]::Rise(2.0))
+$grid = [DayToneTest]::Grid(1.0); $grid2 = [DayToneTest]::Grid(2.0)
+Check "day tone: over 35937 colours nothing leaves the screen's range (half a percent at 200%), luminance kept, strong colours untouched (100% and 200%)" ($grid[0] -le 1.0 -and $grid2[0] -le 1.005 -and $grid[1] -lt 1e-3 -and $grid2[1] -lt 1e-3 -and $grid[2] -lt 1e-9) ("most {0:F4} / {1:F4}, luminance {2:E1} / {3:E1}, strong {4:E1}" -f $grid[0], $grid2[0], $grid[1], $grid2[1], $grid[2])
+
 # ---- the violet night sky (NightSky, 2026-11-19; a look, the Cinematic look's until its night became Natural's) ----
 
 $nsType = $asm.GetType('RealLight.Lighting.NightSky', $true)
@@ -1357,6 +1455,19 @@ foreach ($pair in @(@('zenith', 0.11), @('30 up toward', 0.16), @('30 up away', 
 }
 Check "night sky: from -6 deg down (the curves' hand-over at -9..-12 included) Cinematic's 0.11 / 0.16 / 0.19 on screen within 1%" $nightOk ""
 
+# A road headlight told from every other vehicle light by its leak (LampScale.Marked, 2026-12-28; Lamps.shader's test of it), with other
+# mods' halos given the leak + 2 they always were: Volumetric Weather's multiply their light by it.
+$scale = $asm.GetType('RealLight.Lighting.LampScale', $true)
+$marked = $scale.GetMethod('Marked', [Reflection.BindingFlags]'Static,NonPublic,Public')
+$isRoad = { param([single]$leak) $s = [double]$leak * 1024.0; $s -= [Math]::Floor($s); $leak -ge 1.5 -and $leak -lt 3.5 -and $s -gt 0.125 -and $s -lt 0.375 }
+$wrong = 0; $most = 0.0
+for ($k = 0; $k -le 4000; $k++) {
+    $leak = [single]($k / 4000.0)
+    $head = [single]$marked.Invoke($null, @($leak, $true)); $other = [single]$marked.Invoke($null, @($leak, $false))
+    if (-not (& $isRoad $head) -or (& $isRoad $other)) { $wrong++ }
+    $most = [Math]::Max($most, [Math]::Max([Math]::Abs($head - $leak - 2.0), [Math]::Abs($other - $leak - 2.0)))
+}
+Check "a road headlight is told from any other vehicle light at every leak, a tail light is neither, and other mods' halos still read the leak + 2" ($wrong -eq 0 -and $most -lt 0.001 -and -not (& $isRoad ([single]4.0))) ("{0} wrong of 4001, {1:E1} off at the most" -f $wrong, $most)
 # ---- Cinematic's wall wash (2026-11-19, Lamps.Wash; Settings.LightStyle) -----------------------------------------
 Write-Host ""
 $lampsT = $asm.GetType('RealLight.Lighting.Lamps', $true)

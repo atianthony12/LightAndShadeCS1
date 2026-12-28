@@ -3,6 +3,161 @@
 All notable changes to Light and Shade. The version is `Mod.Version` in `RealLight/Mod.cs`, shown after
 the mod's name in the game.
 
+## 0.1.6 (alpha) — 2026-12-28
+
+### Softer car headlights, and smooth tree shadows under street lamps (seen in the game)
+
+- **Headlights** of cars, trucks and buses spread the same light over a wider area with much softer edges, so the two beams blend into one pool on the road
+  instead of two clear shapes. Every other light keeps its shape, and halos stay as they were.
+- The shadow of a **thick trunk close to a street lamp**, like a palm's, no longer has zigzag edges. Windows with Direct3D 11 only, like the rest of the new lamp shadows.
+
+### Wet roads and grass no longer turn white in the rain (checked by calculation and outside the game; not yet seen in the game)
+
+- With **Sky override** on, roads and grass could turn almost white in the rain. The game lets them mirror the sky only when they are wet, and it brightens
+  that reflection by all the light that falls on the ground. Light and Shade allowed for the light on a wall, which gets much less.
+- Wet ground now reflects the sky at its real brightness, so a soaked road under heavy cloud looks dark and wet by day. Dry ground is exactly as before.
+- In the rain, props and vehicles that mirror the sky do so a little less too.
+### Sunlit surfaces keep their texture and color, in Natural and Cinematic
+
+- **Natural and Cinematic both have it.** If you have Natural selected you get it with the update, and any settings you changed yourself stay as they are.
+- If you use a profile you saved earlier, or tuned Cinematic yourself, your daylight stays as it was: raise the row below to try it.
+- To get the old Natural back, set **Sunlit surface detail** to 0%.
+- In direct sun, plaster, stone, paving, brick, painted walls and asphalt used to wash out toward the same pale cream: the sun is several times
+  brighter than the shade, and the picture had almost no room left up there. They now keep their own **texture, joints and color** in full sun.
+- White walls and road paint stay as bright as before. Nothing is made gray and no contrast or saturation was added to the picture: it works
+  only on what the sun itself hits, and more on the surfaces that lost the most.
+- Joints, mortar, roof tiles and other bumps catch the sun more clearly, from the surface's own relief: a painted line stays flat. Rough walls keep
+  the most texture, smooth paint gets fuller color instead, and leaves keep their light and dark as they were.
+- **Shade, night, dawn and dusk are the same picture as before**, to the last bit in the editor. It fades in between a sun 8 and 20 degrees high, and
+  out between 60% and 85% cloud cover. A cloud's shadow passing over takes it away smoothly.
+- Fine joints in pale stone stay lighter. When the material is unknown, dark upright surfaces get less darkening to protect window reflections. This also affects dark paint. Identified glass and metal stay unchanged.
+- New row on the Post-FX tab: **Sunlit surface detail**, 100% in both looks, 0% is the picture before. It needs **Shade by pixel**, so it does nothing on the Low quality tier.
+
+### Cinematic has a day of its own (checked in the Unity editor; not yet seen in the game)
+
+- Cinematic used to be hard to tell from Natural by day unless the horizon was in view. It now has its own daytime color: a trace of **lavender in
+  the darker midtones**, like a shaded street, and **warm ivory in the sunlit ones**. It is drawn on the city only, never on the sky.
+- Whites and blacks stay neutral, nothing gets lighter or darker, strong colors keep themselves, and blue paint or a window full of sky is not warmed.
+- It fades in between a sun 8 and 20 degrees high, so its sunrise, sunset and night are the same as before. Under heavy cloud a quarter of it is left.
+- New row on the Post-FX tab: **Day split-tone**, 100% in Cinematic and 0% in Natural. If you are on Cinematic unchanged, you get it with the update; if you tuned
+  your own look or use a profile you saved earlier, it stays at 0% until you turn it up.
+
+### Full detail distance: more FPS in big cities (checked outside the game and in the Unity editor; not yet seen in the game)
+
+- New on the Performance tab, **off by default**: **Full detail distance**. In a big city the game spends much of each frame on roads and
+  buildings that are far away. This switches them to the game's own low-detail models sooner than its usual 1 km. The bigger and denser the
+  city, the more it helps; in a small city, or when your graphics card is the limit, you may see no difference.
+- Three presets, and sliders to make your own (**Custom**). **Balanced** is the one to start with. **Game default** is off: the mod changes nothing here.
+
+  | | Buildings | Roads | IMT markings | IMT fillers and light poles up to |
+  | --- | --- | --- | --- | --- |
+  | Near | 1000 m | 750 m | 300 m | 4000 m |
+  | Balanced | 750 m | 500 m | 200 m | 4000 m |
+  | Maximum speed | 400 m | 400 m | 150 m | 2500 m |
+
+- What you may notice: distant roads and buildings look simpler and can change visibly as you zoom, and distant buildings lose Real Glass's
+  reflections sooner. The game switches whole squares of the map (384 m), so full detail reaches somewhat past these numbers. Their shadows stay.
+- **Intersection Marking Tool** (IMT): lines, crosswalks and small props end at the markings' distance. Fillers and street lights stay
+  visible: **Far IMT fillers** (the old **IMT markings past 1 km**) keeps them, and turning it off gives the most FPS.
+- With **Game default** the mod no longer draws IMT's markings past 1 km, as it did when IMT's Render Distance was set higher: in a big city with many
+  markings that could cost most of the FPS.
+- The tab now explains what each choice does, what happens to IMT markings and when it helps.
+- With many IMT markings, the first moments after loading, or after switching this on, can be less smooth.
+- If another mod or a game update stands in the way, the rows are gray or IMT's markings keep their own distance, and LightAndShade.log says why.
+
+### Shadow cascades: 2 instead of 4 (tested outside the game; not yet seen in the game)
+
+- New on the Performance tab, **Game default** at first: **Shadow cascades**. With **2 cascades** the sun's shadows are drawn in two distance ranges instead of
+  four, which saves CPU time: 2 to 4 ms a frame in one dense city. Shadows up close get softer and blockier, and no longer sharpen as you zoom in.
+- Unlike **Shadow caster culling**, which also does this, every prop and tree keeps its shadow.
+
+### With Adaptive Roads: huge FPS drops at certain angles (seen fixed in the game)
+
+- Fixed: with **Adaptive Roads**, looking at certain junctions could drop the game to 3 FPS or worse until the camera moved. A
+  counter in Adaptive Roads' anti-flickering for junctions reads a wrong number and can then count to tens of millions, several times a frame.
+  The new **Full detail distance** could set it off, even when switched off. Light and Shade now stops the counter at a junction's 8 roads,
+  which gives the same result: nothing looks different.
+
+### Small light halos, without Volumetric Weather too (checked in the Unity editor; not yet seen in the game)
+
+- Fixed: the glow in the air around **vehicles' lights** was far too big, and shone all around the car instead of in front of it. Light and
+  Shade draws a longer light range on the road, and the game used the same number for the glow: a headlight's was about 20 times as wide as the
+  game's own, seen from 100 m. The same went for lamps placed with Intersection Marking Tool, almost twice as wide. The
+  light on the road is unchanged.
+- **Volumetric Weather's light halos** are now part of Light and Shade, for players who don't have that mod: a small, bright glow with fine rays
+  around street lamps, building lights and vehicles' lights, in place of the game's wide haze. The Lighting tab's Night group has a
+  switch for it, **Small light halos**, on by default. Off gives the game's own halos.
+- With Volumetric Weather, its halos are drawn and set as before, and the switch here is gray. They look the same on lamps; on
+  vehicles its glow also shows from behind the car, as before. If you turn its halos off, Light and
+  Shade's take over.
+- Drawing 3,000 street lamps at 4K took less time than with the game's halos in the Unity editor, because each covers fewer pixels.
+- On Mac and Linux too.
+
+### Street lamp shadows without the grain (checked in the Unity editor; not yet seen in the game)
+
+- The shadows street lamps cast from **thin things** (a street light's own pole, sign posts, thin props) are whole and
+  still. Before, the search for what stands in the light's way took a fixed number of steps and often stepped over a thin pole:
+  its shadow was made of dots that came and went.
+- They stay when you **zoom in** so near that the lamp itself is above the picture or behind the camera. Before, a pole's shadow
+  faded away there.
+- Things cast shadows closer to their true width, with a clean edge on both sides instead of a torn or speckled one.
+- A **tree trunk's** shadow is one piece.
+- **Leaves** cast a soft, even shade. Before, a street light standing inside a tree threw a shadow torn into black specks that
+  changed every frame: each tiny leaf counted as a solid thing. A lamp's pole that disappears into the leaves ends in their shade.
+- Nothing in them flickers or crawls from frame to frame any more: they no longer use random dots for their soft edges.
+- What these shadows cost at 4K, measured in the Unity editor with 96 lamps over the whole picture: about a fifth less than in 0.1.5
+  over open ground, a seventh less seen from low down, but nearly three times as much in a street packed with poles and props.
+- Windows (Direct3D 11) only. On a Mac or Linux these shadows are as before, and so are the headlights' everywhere.
+- Fixed: a lamp's light on some leaves was not a valid number in the graphics card's memory. No visible fault was traced to it.
+
+### A lighter Medium quality tier (checked in the Unity editor; not yet seen in the game)
+
+- **Medium** now traces half the rays of the shade by pixel (the soft shade and bounced light around buildings), by far its
+  most expensive part. At 4K that part costs about half as much: 2 to 4 ms less a frame in the Unity editor. Deep shade comes
+  out slightly darker, 1% on average. Everything else in Medium stays. High and Ultra draw exactly as before.
+- The Lighting tab has a new row for it, **GTAO/GI slices** (2 or 4).
+
+### A dark horizon on Natural's nights, with Volumetric Weather (checked in the Unity editor; not yet seen in the game)
+
+- Since Volumetric Weather 1.7, a soft haze lies along the horizon as soon as there are a few clouds. At night in Natural it showed as a **gray band** over the
+  near-black sky, from about 10% overcast.
+- That haze now stays **dark up to 40% overcast**, and gets back to its usual look by 85%. Distant clouds still melt into the air, only into night air.
+- Only on Natural's nights: day, sunset, twilight, Cinematic and heavily overcast nights are the same as before. Volumetric Weather's own settings are not touched, and without Light and Shade
+  it looks the way it always did.
+
+### No blue band on the night horizon (checked by calculation; not yet seen in the game)
+
+- In every look but Cinematic, the game's own fog no longer paints a **blue band** over the lowest 8 degrees or so of the night sky. By day
+  Light and Shade already kept it off the sky; at night it put it back, even while Volumetric Weather was taking it away.
+- Cinematic's night horizon is as before.
+
+### No line where the sea meets the sky (checked in the Unity editor; not yet seen in the game)
+
+- With **Volumetric Weather 1.7 or later**, a line stayed on the horizon by day: its haze lay over the sky but not over the sea just
+  under it. The sea now takes the same haze where it goes over into the sky, so the two meet in one color.
+- **Horizon softness** now sets how wide the blend is. It never reaches further than 3 km in from the map's edge, whatever the
+  setting. Before, it nearly vanished when you looked from high up, and higher settings washed out much of the map. The city, the mountains and the land keep their colors.
+- It starts at 100%. Everyone's setting moves to that once, because the old numbers meant something else; if you had it at 0%, it stays off.
+
+### No error from Skyve when the game starts (checked with both mods in the Unity editor; not yet seen in the game)
+
+- With **Skyve** installed, the game could show an error at startup, "SkyveMod.Patches._LoadingWrapper.OnCreatedPatch failed",
+  depending on which of the two mods started first. Light and Shade timed how long each mod takes to start, as Skyve does, and could
+  take the place Skyve was looking for. That timing is gone from Light and Shade. Cities and saves were never affected.
+
+### A shorter Performance tab (settings upgrade checked outside the game; not yet seen in the game)
+
+- The tab has **5 switches instead of 12**. Props, trees and buildings have one switch each: **Prop batching + instancing**,
+  **Tree instancing + culling** and **Building fast path + cache**. **IMT markings past 1 km** (now **Far IMT fillers**, above) and
+  **Shadow caster culling** stay.
+- Nothing changes in your game at the update. If you had only some of the old switches on, they stay that way until you use the new one.
+- The three measuring tools (**Frame-time hitch probe**, **Hitch stack sampler**, **Allocation probe**) are no longer on the tab. The first two are
+  gone from the mod; the allocation probe can still be switched on in the settings file. One left on is switched off.
+
+### Old measuring code removed (checked outside the game; not yet seen in the game)
+
+- The code that timed the game's frames, its loading and other mods' loading is gone, and so are its hooks into the game. Nothing you see changes.
+
 ## 0.1.5 (alpha) — 2026-12-22
 
 ### SMAA + AMD FSR 3.1 on Mac and Linux (checked in the Unity editor on OpenGL; not tried in the game on a Mac or a Linux PC)

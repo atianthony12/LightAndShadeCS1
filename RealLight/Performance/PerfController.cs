@@ -22,8 +22,7 @@ namespace RealLight.Performance
             PerfSettings.Init();
             PerfPatcher.LogSharedMethods();
 
-            gameObject.AddComponent<FrameRecorder>();
-            gameObject.AddComponent<InstancingTest>();
+            gameObject.AddComponent<InstancingCheck>();
             PropBatcher.Allowed = true;
             PropInstancer.Allowed = true;
             Log.Msg("props instanced: " + (PropInstancer.Enabled ? "ON" : "off") + " in this city (on the graphics card, one draw a kind)");
@@ -38,15 +37,13 @@ namespace RealLight.Performance
             ShadowBudget.Apply();
             Log.Msg("shadows: budget " + (ShadowBudget.Enabled ? "ON" : "off") + " in this city; " + QualitySettings.shadowCascades + " cascades, shadow distance " +
                     QualitySettings.shadowDistance.ToString("F0") + " m");
+            DetailGate.CityOpened();
             ImtFar.Begin();
-            PropCensus.Begin();
         }
 
         private void Update()
         {
-            LoadTimeline.Tick();
             PropCompare.Tick();
-            PropCensus.Tick();
             Follow();
         }
 
@@ -64,36 +61,26 @@ namespace RealLight.Performance
                 PropInstancer.SetEnabled(Settings.InstanceProps.value, "the Performance tab");
             if (Settings.ShadowBudget != null && Settings.ShadowBudget.value != ShadowBudget.Enabled)
                 ShadowBudget.SetEnabled(Settings.ShadowBudget.value, "the Performance tab");
+            ShadowBudget.Apply();
             if (Settings.TreeLoop != null && Settings.TreeLoop.value != TreeLoop.Enabled)
                 TreeLoop.SetEnabled(Settings.TreeLoop.value, "the Performance tab");
             if (Settings.GpuTrees != null && Settings.GpuTrees.value != GpuTrees.Enabled)
                 GpuTrees.SetEnabled(Settings.GpuTrees.value, "the Performance tab");
             if (Settings.FarMarkings != null && Settings.FarMarkings.value != ImtFar.Enabled)
                 ImtFar.SetEnabled(Settings.FarMarkings.value, "the Performance tab");
-            StutterProbe.Follow(Settings.StutterProbe != null && Settings.StutterProbe.value);
-            StutterProbe.FollowSampler(Settings.StutterSampler != null && Settings.StutterSampler.value);
-            AllocProbe.Follow(Settings.AllocProbe != null && Settings.AllocProbe.value, "from the Performance tab", Log.Msg);
+            AllocProbe.Follow(Settings.AllocProbe != null && Settings.AllocProbe.value, "from LightAndShade.xml", Log.Msg);
         }
 
-        /// <summary>Loader.OnLevelUnloading, before the controller goes: whatever a running test took away comes back.</summary>
+        /// <summary>Loader.OnLevelUnloading, before the controller goes.</summary>
         public static void CityClosing()
         {
-            StutterProbe.Stop("the city closed");
-            CulpritTest.Stop("the city closed");
-            LoadTimeline.Abandon();
-            PropCensus.Clear();
             BuildingProps.Clear();
-            RenderProbe.Clear();
             PropBatcher.Clear();
-            if (NetProbe.Attached)
-                NetProbe.Detach();
+            DetailGate.CityClosed();
         }
 
         private void OnDestroy()
         {
-            StutterProbe.Stop("the mod's controller went");
-            CulpritTest.Stop("the mod's controller went");
-            InstancingTest.StopTimed("the mod's controller went");
             PropBatcher.Allowed = false;
             PropInstancer.Allowed = false;
             PropInstancer.Clear();
@@ -104,16 +91,6 @@ namespace RealLight.Performance
             TreeInstancer.Clear();
             ShadowBudget.Release();
             ImtFar.Clear();
-            try
-            {
-                // Its own branch: ScriptProbe's Harmony code is compiled only when Harmony is there.
-                if (ScriptProbe.Running)
-                    ScriptProbe.Stop("the mod's controller went");
-            }
-            catch (System.Exception e)
-            {
-                Log.Warn("scripts: could not be stopped: " + e.Message);
-            }
 
             if (Instance == this)
                 Instance = null;

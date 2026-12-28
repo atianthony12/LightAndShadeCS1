@@ -37,5 +37,14 @@ namespace RealLight.Performance
         {
             return height + Mathf.Min(4f * pixelAt1M * (distance + 0.5f * across), MostGrowth);
         }
+
+        /// <summary>
+        /// The same for a filler we draw ourselves on a road in low detail (<c>ImtFarFillers</c>): at least 3 m, as that road
+        /// is not at the height of the real one to the centimetre.
+        /// </summary>
+        public static float FarHeight(float height, float distance, float across, float pixelAt1M)
+        {
+            return Mathf.Max(3f, Height(height, distance, across, pixelAt1M));
+        }
     }
 }

@@ -15,19 +15,21 @@ multiple visual mods like RenderIt! and Lumina.
   across the street, with soft corners and bounced light.
 - **Contact shadows** under props, cars and balconies.
 - **A physical sky**: real sunsets, twilight and a moon with its phases. Reflections and the
-  distance haze come from the same sky. **Horizon softness** controls how the sea fades into
-  the sky by day. It starts at 10% in both looks.
+  distance haze come from the same sky. **Horizon softness** sets how wide the blend is
+  where the sea fades into the sky by day.
 - **Real stars and the Milky Way**: the real night sky, fewer stars under a bright moon or a
   polluted city sky, with a light pollution slider.
 - **Better materials** and sun glints on roads and buildings.
+- **Texture and color in full sun**: sunlit walls, paving and roads no longer wash out to one pale tone.
 - **Enhanced car headlights**, tail and brake lights, and better street lamps with their own shadows.
+- **Small light halos** around lamps and vehicles' lights, the ones from Volumetric Weather, for players without that mod.
 - **Its own picture**: contrast, color, anti-aliasing, sharpening and a soft glare. No LUT needed.
 - **SMAA + FSR 3.1** smooths edges at full resolution on Windows (DirectX 11), Mac (Metal) and
   Linux (OpenGL 4.3 or later). It uses about 600 MB more graphics memory at 4K. Select
   **SMAA + Temporal** in Quick settings to save memory.
 - **Two looks** to pick from: Natural (the default) and Cinematic. A look sets every light setting;
   the **Quality tier** (Low, Medium, High, Ultra (hidden)) sets the costly ones.
-- **A Performance tab** that draws props and trees with fewer calls.
+- **A Performance tab** that draws props and trees with fewer calls, and can show far roads and buildings in low detail sooner (off by default).
 
 ## How to use
 
@@ -76,9 +78,9 @@ This repository is the public copy of a private development repository. The priv
 shared, because the legal status of sharing shaders based on the game's own is unknown. This copy
 is published from it at each release and holds all the C# code, Light and Shade's own shaders and the
 built shader bundles (the same bytes as in the Workshop release), so the mod builds from it as
-released. The shaders that stand in for the game's own (its building, prop, vehicle, tree and lamp
-shaders and its color LUT lookup) are here only inside those built bundles; two shaders that mix
-Light and Shade's code with the game's (the lamps', the sky LUT's) are left out whole for now.
+released. The shaders that stand in for the game's own (its building, prop, vehicle, tree, lamp
+and light halo shaders and its color LUT lookup) are here only inside those built bundles; three shaders that mix
+Light and Shade's code with the game's (the lamps', the light halos', the sky LUT's) are left out whole for now.
 
 ## Building
 

@@ -91,7 +91,7 @@ namespace RealLight.Lighting
             Shader.SetGlobalVector(IdShadow, new Vector4(shadows ? 1f : 0f, (float)Math.Cos(Lamps.ShadowMostAngle * Math.PI / 180.0), Lamps.ShadowSteps, (float)Lamps.LeafExtinction));
             Shader.SetGlobalFloat(IdSpill, (float)(1.0 - Math.Max(0.0, Math.Min(1.0, spill))));
             Shader.SetGlobalVector(IdWide, new Vector4(shadows ? (float)Math.Max(0.0, Math.Min(1.0, wide)) : 0f, turn ? 1f : 0f, Lamps.WideSteps, (float)Lamps.WideEdge));
-            Shader.SetGlobalVector(IdWideMore, new Vector4((float)Math.Max(0.0, nightUp), (float)Math.Max(0.0, nightSide), (float)Math.Max(0.0, nightDown), (float)Lamps.WideSoft));
+            Shader.SetGlobalVector(IdWideMore, new Vector4((float)Math.Max(0.0, nightUp), (float)Math.Max(0.0, nightSide), (float)Math.Max(0.0, nightDown), (float)(LampDepth.Drawn ? Lamps.MapSoft : Lamps.WideSoft)));
             // Headlights' shadow (2026-12-02): x its strength (0 none: today's picture), y the stop, z the caster's least distance ahead
             // of the lamp along its beam, w the penumbra's disc (turned only while the TAA averages, as the street lamps': _RLLampWide.y).
             double headShown = shadows ? Math.Max(0.0, Math.Min(1.0, head)) : 0.0;
@@ -108,6 +108,12 @@ namespace RealLight.Lighting
 
         // The headlights' shadow last logged (-1: not yet).
         private double _headLogged = -1.0;
+
+        /// <summary>True while RealLight/Lamps draws any of the game's lamps.</summary>
+        public bool Any
+        {
+            get { return _single.On || _group.On; }
+        }
 
         /// <summary>True while RealLight/Lamps is on the material of the lamps drawn one by one (vehicles' among them).</summary>
         public bool OneByOne
@@ -156,9 +162,9 @@ namespace RealLight.Lighting
                    " degrees, its centre x" + Lamps.BeamGain(Math.Cos(Math.PI / 6.0), Lamps.InnerCos(Math.Cos(Math.PI / 6.0), edge)).ToString("F2") + "), spot shadows " +
                    (shadows ? "on (spots up to " + Lamps.ShadowMostAngle.ToString("F0") + " degrees, " + Lamps.ShadowSteps + " steps; trees' own pixels from every lamp, leaves taking " +
                                 Lamps.LeafExtinction.ToString("F2") + " a metre" +
-                                (wide > 0.0 ? "; every other lamp but vehicles' at " + (Math.Min(1.0, wide) * 100).ToString("F0") + "%, " + Lamps.WideSteps + " steps, faded under " + Lamps.WideFadeFull.ToString("F1") + " px a metre at the lamp on a " + Lamps.WideLines.ToString("F0") +
+                                (wide > 0.0 ? "; every other lamp but vehicles' at " + (Math.Min(1.0, wide) * 100).ToString("F0") + "%, " + (LampDepth.Drawn ? "by the depth's blocks" : Lamps.WideSteps + " steps") + ", faded under " + Lamps.WideFadeFull.ToString("F1") + " px a metre at the lamp on a " + Lamps.WideLines.ToString("F0") +
                                              "-line screen and where the lamp adds under " + (Lamps.WideCullFull * 100).ToString("F0") + "% of the night's shade (none walked under " +
-                                             (Lamps.WideCullFrom * 100).ToString("F0") + "%), its penumbra a " + Lamps.WideSoft.ToString("F2") + " m disc under the TAA" : "") +
+                                             (Lamps.WideCullFrom * 100).ToString("F0") + "%), its penumbra a " + (LampDepth.Drawn ? Lamps.MapSoft.ToString("F2") + " m disc, worked out" : Lamps.WideSoft.ToString("F2") + " m disc under the TAA") : "") +
                                 (head > 0.0 ? "; headlights at " + (Math.Min(1.0, head) * 100).ToString("F0") + "% (stop " + Lamps.HeadStop.ToString("F1") + " m, casters " +
                                               Lamps.HeadFace.ToString("F1") + " m ahead of the lamp)" : "") + ")" : "off") +
                    ", spill " + (spill * 100).ToString("F0") + "% of their leak outside the beam, light style " +

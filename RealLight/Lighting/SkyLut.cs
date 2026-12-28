@@ -41,6 +41,11 @@ namespace RealLight.Lighting
         private static readonly int IdCoverOn = Shader.PropertyToID("_RLCoverOn");
         private static readonly int IdCoverPicture = Shader.PropertyToID("_RLCoverPicture");
 
+        private static readonly int IdVeil = Shader.PropertyToID("_RLHorizonVeil");
+
+        /// <summary>Where the haze Volumetric Weather lays over the horizon's sky is read (<see cref="CloudCover.ReadHaze"/>); null: none.</summary>
+        public CloudCover Clouds;
+
         private bool _raysHooked;
 
         // The see-through layers' coverage (RealLight/SkyCover): saved and zeroed before the
@@ -151,6 +156,7 @@ namespace RealLight.Lighting
             Vector3 r2 = camera.ViewportToWorldPoint(new Vector3(0f, 1f, far)) - eye;
             Shader.SetGlobalVector(IdRays[2], new Vector4(r2.x, r2.y, r2.z, eye.y));
             Shader.SetGlobalVector(IdRays[3], camera.ViewportToWorldPoint(new Vector3(1f, 1f, far)) - eye);
+            Shader.SetGlobalVector(IdVeil, Clouds != null ? Clouds.ReadHaze(eye.y) : Vector4.zero);
         }
 
         /// <summary>
@@ -280,6 +286,10 @@ namespace RealLight.Lighting
             _coverSave = new CommandBuffer { name = "RealLight sky cover (save)" };
             _coverSave.Blit(BuiltinRenderTextureType.CameraTarget, _savedAlpha, _coverMaterial, 0);
             _coverSave.Blit(_savedAlpha, BuiltinRenderTextureType.CameraTarget, _coverMaterial, 1);
+            // The haze Volumetric Weather lays over the empty sky at the horizon, on what was blended into that sky too.
+            // (The Mac and Linux bundles have the pass from the next release's build on.)
+            if (_coverMaterial.passCount > 3)
+                _coverSave.Blit(_savedAlpha, BuiltinRenderTextureType.CameraTarget, _coverMaterial, 3);
             _coverRead = new CommandBuffer { name = "RealLight sky cover (read)" };
             _coverRead.Blit(BuiltinRenderTextureType.CameraTarget, _cover, _coverMaterial, 0);
             _coverRead.Blit(_savedAlpha, BuiltinRenderTextureType.CameraTarget, _coverMaterial, 2);

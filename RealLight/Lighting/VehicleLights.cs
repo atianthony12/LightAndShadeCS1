@@ -252,7 +252,7 @@ namespace RealLight.Lighting
                 return;
             }
 
-            float mark = LampScale.MarkVehicles ? LampScale.VehicleMark : 0f;
+            bool marked = LampScale.MarkVehicles;
             bool ground = _type != NoType;
             bool spot = type == LightType.Spot;
             float facing = ground ? Vector3.Dot(dir, _forward) : 0f;
@@ -300,7 +300,8 @@ namespace RealLight.Lighting
                             _highs++;
                     }
 
-                    spotLeaking += mark;
+                    if (marked)
+                        spotLeaking = LampScale.Marked(spotLeaking, (_type & Road) != NoType);
                     return;
                 }
 
@@ -308,13 +309,15 @@ namespace RealLight.Lighting
                     // Its range with the others' (the shader takes one reach for all vehicles, its falloff the game's range's).
                     intensity *= (float)VehicleLamps.SirenScale(LampScale.Car, Singleton<RenderManager>.instance.lightSystem.DayLightIntensity);
                     range *= CarReach;
-                    spotLeaking += mark;
+                    if (marked)
+                        spotLeaking = LampScale.Marked(spotLeaking, false);
                     return;
 
                 default:
                     intensity *= LampScale.Car;
                     range *= CarReach;
-                    spotLeaking += mark;
+                    if (marked)
+                        spotLeaking = LampScale.Marked(spotLeaking, false);
                     return;
             }
         }

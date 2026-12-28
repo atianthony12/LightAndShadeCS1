@@ -288,6 +288,111 @@ namespace RealLight.Lighting
             return table;
         }
 
+        // ---- the day tone (the row DayTone, 2026-12-27) ----------------------------------------------
+        //
+        // Cinematic by day, on everything but the sky, over the same light and materials as Natural: a trace of lavender in the
+        // darker midtones (a shaded street), warm ivory in the bright ones (sunlit stone), blacks and whites neutral, and the
+        // midtones' colours a little further apart. Each level balanced to a grey's own luminance, so nothing gets lighter or
+        // darker. What is cool of itself is not warmed (DayCool: a window full of sky, blue paint, white in the shade): the warm and
+        // the cool stand further apart instead. Strong colours keep themselves (DayPure: a sign, a car, foliage half), and so does what stands near the top
+        // of the screen's range (DayPeak: a white stays white, no channel clips).
+
+        // By the screen's code (sRGB, of the luminance): a grey's shift per channel (stops) and how much more of its own tint is kept.
+        private static readonly double[] DayAt = { 0, 32, 72, 120, 165, 210, 235, 246, 255 };
+        private static readonly double[] DayR = { 0, 0, 0.03, 0.05, 0.065, 0.065, 0.03, 0.012, 0 };
+        private static readonly double[] DayG = { 0, -0.04, -0.07, -0.04, 0.005, 0, 0, 0, 0 };
+        private static readonly double[] DayB = { 0, 0.20, 0.31, 0.16, -0.09, -0.16, -0.075, -0.02, 0 };
+        private static readonly double[] DayKeep = { 0, 0, 0.06, 0.12, 0.12, 0.04, 0, 0, 0 };
+
+        /// <summary>Degrees: none of the day tone up to the first (dusk, dawn and the golden light are the look's own), all of it from the second.</summary>
+        public const double DayFrom = 8.0, DayFull = 20.0;
+
+        /// <summary>Cloud cover (0..1): the day tone whole up to the first, <see cref="DayOvercast"/> of it from the second.</summary>
+        public const double DayFairCover = 0.6, DayHeavyCover = 0.85, DayOvercast = 0.25;
+
+        /// <summary>A colour's purity ((most - least) / most) from which it starts to keep itself, and from which it does whole.</summary>
+        public const double DayPureFrom = 0.35, DayPureTo = 0.85;
+
+        /// <summary>How much bluer than red (over the brightest channel) a colour is by which none of the warmth reaches it.</summary>
+        public const double DayCool = 0.15;
+
+        /// <summary>The brightest channel (display linear) from which the day tone lets go, and by which it has.</summary>
+        public const double DayPeakFrom = 0.90, DayPeakTo = 1.0;
+
+        /// <summary>The day tone's strength: the row (0..2) by the sun's height (degrees) and the cloud cover (0..1).</summary>
+        public static double DayStrength(double row, double elevationDeg, double cover)
+        {
+            if (!(row > 0.0))
+                return 0.0;
+            return Math.Min(2.0, row) * Smooth(DayFrom, DayFull, elevationDeg) * (1.0 - (1.0 - DayOvercast) * Smooth(DayFairCover, DayHeavyCover, cover));
+        }
+
+        /// <summary>The day tone's table at a strength, in <see cref="GroundTable"/>'s form; all 0 at strength 0.</summary>
+        public static float[] DayTable(double strength)
+        {
+            var table = new float[Size * 4];
+            if (!(strength > 0.0))
+                return table;
+            for (int i = 0; i < Size; i++)
+            {
+                double y = Math.Pow(2.0, From + (To - From) * i / (Size - 1));
+                double code = 255.0 * (y <= 0.0031308 ? 12.92 * y : 1.055 * Math.Pow(y, 1.0 / 2.4) - 0.055);
+                double r = strength * At(DayAt, DayR, code), g = strength * At(DayAt, DayG, code), b = strength * At(DayAt, DayB, code);
+                double balance = Math.Log(0.2126 * Math.Pow(2.0, r) + 0.7152 * Math.Pow(2.0, g) + 0.0722 * Math.Pow(2.0, b), 2.0);
+                table[i * 4] = (float)(r - balance);
+                table[i * 4 + 1] = (float)(g - balance);
+                table[i * 4 + 2] = (float)(b - balance);
+                table[i * 4 + 3] = (float)(strength * At(DayAt, DayKeep, code));
+            }
+
+            return table;
+        }
+
+        /// <summary>How much of the day tone a display-linear colour takes: 1 but for strong colours and near the top of the range.</summary>
+        public static double DayTakes(Rgb c)
+        {
+            double most = Math.Max(c.R, Math.Max(c.G, c.B)), least = Math.Min(c.R, Math.Min(c.G, c.B));
+            double pure = (most - least) / Math.Max(most, 1e-5);
+            return (1.0 - Smooth(DayPureFrom, DayPureTo, pure)) * (1.0 - Smooth(DayPeakFrom, DayPeakTo, most));
+        }
+
+        /// <summary>A display-linear colour through the day tone, as RealLight/Tone draws it.</summary>
+        public static Rgb ApplyDay(Rgb c, float[] table)
+        {
+            double y = c.Luminance, r, g, b, keep;
+            Look(y, table, out r, out g, out b, out keep);
+            double most = Math.Max(c.R, Math.Max(c.G, c.B));
+            double left = 1.0 - Smooth(0.0, DayCool, (c.B - c.R) / Math.Max(most, 1e-5)) * Math.Max(0.0, Math.Min(1.0, (r - b) / 0.1));
+            double ly = Math.Max(y, 1e-7);
+            var o = new Rgb(c.R * Math.Pow(2.0, r * left + keep * Tint(c.R, ly)), c.G * Math.Pow(2.0, g * left + keep * Tint(c.G, ly)), c.B * Math.Pow(2.0, b * left + keep * Tint(c.B, ly)));
+            o = o.Luminance > 1e-12 ? o * (y / o.Luminance) : o;
+            double w = DayTakes(c);
+            return new Rgb(c.R + (o.R - c.R) * w, c.G + (o.G - c.G) * w, c.B + (o.B - c.B) * w);
+        }
+
+        private static double At(double[] at, double[] values, double x)
+        {
+            for (int k = 1; k < at.Length; k++)
+            {
+                if (x <= at[k])
+                    return values[k - 1] + (values[k] - values[k - 1]) * (x - at[k - 1]) / (at[k] - at[k - 1]);
+            }
+
+            return values[values.Length - 1];
+        }
+
+        /// <summary>The table at a luminance, linear between its entries.</summary>
+        private static void Look(double y, float[] table, out double r, out double g, out double b, out double keep)
+        {
+            double x = Math.Max(0.0, Math.Min(1.0, (Math.Log(Math.Max(y, 1e-6), 2.0) - From) / (To - From))) * (Size - 1);
+            int i = Math.Min((int)Math.Floor(x), Size - 2);
+            double f = x - i;
+            r = table[i * 4] + (table[(i + 1) * 4] - table[i * 4]) * f;
+            g = table[i * 4 + 1] + (table[(i + 1) * 4 + 1] - table[i * 4 + 1]) * f;
+            b = table[i * 4 + 2] + (table[(i + 1) * 4 + 2] - table[i * 4 + 2]) * f;
+            keep = table[i * 4 + 3] + (table[(i + 1) * 4 + 3] - table[i * 4 + 3]) * f;
+        }
+
         private static double Tint(double channel, double y)
         {
             return Math.Max(-TintLimit, Math.Min(TintLimit, Math.Log(Math.Max(channel, 1e-7) / y, 2.0)));

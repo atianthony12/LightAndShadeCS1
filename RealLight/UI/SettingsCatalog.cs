@@ -23,6 +23,9 @@ namespace RealLight.UI
         /// <summary>A line of text the UI keeps up to date. The panel only.</summary>
         Status,
 
+        /// <summary>A paragraph that explains the rows under it: its text is the row's Note, no label. The panel only.</summary>
+        Text,
+
         /// <summary>
         /// A choice over <see cref="Row.ChoiceValues"/>: in the panel a row of buttons, or a list when the
         /// names don't fit (Vanilla: a slider of names); a dropdown on the options page.
@@ -263,7 +266,8 @@ namespace RealLight.UI
             if (Kind == RowKind.Status)
                 yield break;
 
-            yield return Name + ".Label";
+            if (Kind != RowKind.Text)
+                yield return Name + ".Label";
 
             // No ".Tooltip" for a row: the alpha has none (2026-12-02, the author's call). A choice's warning is one (below).
 
@@ -715,6 +719,11 @@ namespace RealLight.UI
         private static string Kilometres(float value)
         {
             return Localization.Get("Unit.Kilometres", value.ToString("F0"));
+        }
+
+        private static string Metres(float value)
+        {
+            return Localization.Get("Unit.Metres", value.ToString("F0"));
         }
 
         private static string KilometresFine(float value)
@@ -1398,7 +1407,7 @@ namespace RealLight.UI
                 Kind = RowKind.Choice,
                 Int = Settings.Look,
                 DefaultInt = Settings.Defaults.Look,
-                // Natural and Cinematic only since 2026-11-22 (the others retired: Settings.LookVivid's remarks).
+                // The others were retired 2026-11-22 (Settings.LookVivid's remarks).
                 ChoiceValues = new[] { Settings.LookNatural, Settings.LookCinematic, Settings.LookCustom },
                 ChoiceKeys = new[] { "Look.Natural", "Look.Cinematic", "Look.Custom" },
                 Enabled = LightOn,
@@ -1739,6 +1748,18 @@ namespace RealLight.UI
                 Enabled = PixelShadeOn,
                 AfterChange = State("the shade by pixel's size",
                                     () => Settings.ShadeByPixelSize.value == Settings.PixelSizeHalf ? "half" : "full"),
+            });
+
+            Add(new Row
+            {
+                Kind = RowKind.Choice,
+                Panel = PanelPage.Light,
+                Int = Settings.ShadeByPixelSlices,
+                DefaultInt = Settings.Defaults.ShadeByPixelSlices,
+                ChoiceValues = new[] { Settings.PixelSlicesLight, Settings.PixelSlicesAll },
+                ChoiceKeys = new[] { "ShadeByPixelSlices.Two", "ShadeByPixelSlices.Four" },
+                Enabled = PixelShadeOn,
+                AfterChange = State("the shade by pixel's slices", () => Settings.ShadeByPixelSlices.value.ToString()),
             });
 
             Add(new Row
@@ -2121,6 +2142,17 @@ namespace RealLight.UI
                 AfterChange = State("headlights' shadows", () => Settings.HeadlightShadows != null ? (Settings.HeadlightShadows.value * 100f).ToString("F0") + "%" : "?"),
             });
 
+            // Grey while Volumetric Weather draws the halos (its own rows set them then).
+            Add(new Row
+            {
+                Kind = RowKind.Toggle,
+                Panel = PanelPage.Light,
+                Bool = Settings.SmallHalos,
+                DefaultBool = Settings.Defaults.SmallHalos,
+                Enabled = () => LightOn() && !HaloLight.AnotherModDraws,
+                AfterChange = State("small light halos", OnOff(Settings.SmallHalos)),
+            });
+
             Add(new Row
             {
                 Kind = RowKind.Percent,
@@ -2462,81 +2494,119 @@ namespace RealLight.UI
         /// </summary>
         /// <summary>
         /// Panel -> Performance (2026-11-22): the game drawn with fewer calls (Performance/). Switches
-        /// only, all on; in no look and no quality preset. Performance/PerfController follows them in
+        /// only; in no look and no quality preset. Performance/PerfController follows them in
         /// a city; a switch whose hook is missing is greyed, as it could do nothing.
         /// </summary>
         private static void BuildPerformance()
         {
+            // How far things are drawn in full detail (2026-12-27): the preset, its three distances, and what is done with
+            // Intersection Marking Tool's markings past them. First, as what helps a big city most, with what each choice does and costs
+            // above it (the author, 2026-12-27).
             Add(new Row
             {
-                Kind = RowKind.Toggle,
+                Kind = RowKind.Text,
                 Panel = PanelPage.Performance,
-                Bool = Settings.BatchProps,
-                DefaultBool = Settings.Defaults.BatchProps,
-                Enabled = () => Performance.PropBatcher.Replaced > 0 && Performance.RenderProbe.Replaced > 0,
-                AfterChange = Said("props in batches", OnOff(Settings.BatchProps)),
+                Id = "DetailDistanceHelp",
+                HasNote = true,
+            });
+
+            Add(new Row
+            {
+                Kind = RowKind.Choice,
+                Panel = PanelPage.Performance,
+                Int = Settings.DetailDistance,
+                DefaultInt = Settings.Defaults.DetailDistance,
+                ChoiceValues = new[]
+                {
+                    Performance.DetailDistance.GameDefault, Performance.DetailDistance.Near, Performance.DetailDistance.Balanced,
+                    Performance.DetailDistance.Maximum, Performance.DetailDistance.Custom,
+                },
+                ChoiceKeys = new[] { "DetailDistance.Game", "DetailDistance.Near", "DetailDistance.Balanced", "DetailDistance.Maximum", "DetailDistance.Custom" },
+                Enabled = () => Performance.DetailDistance.Hooked,
+                AfterChange = () =>
+                {
+                    Performance.DetailDistance.Apply();
+                    Log.Msg("setting: the full detail distance = " + Performance.DetailDistance.Describe());
+                },
+            });
+
+            Add(new Row
+            {
+                Kind = RowKind.Value,
+                Panel = PanelPage.Performance,
+                Float = Settings.DetailBuildings,
+                DefaultFloat = Settings.Defaults.DetailBuildings,
+                Min = 250f, Max = 1000f, Step = 50f,
+                Format = Metres,
+                Enabled = () => Performance.DetailDistance.Hooked,
+                AfterChange = Performance.DetailDistance.Sync,
+            });
+
+            Add(new Row
+            {
+                Kind = RowKind.Value,
+                Panel = PanelPage.Performance,
+                Float = Settings.DetailRoads,
+                DefaultFloat = Settings.Defaults.DetailRoads,
+                Min = 250f, Max = 1000f, Step = 50f,
+                Format = Metres,
+                Enabled = () => Performance.DetailDistance.Hooked,
+                AfterChange = Performance.DetailDistance.Sync,
+            });
+
+            Add(new Row
+            {
+                Kind = RowKind.Value,
+                Panel = PanelPage.Performance,
+                Float = Settings.DetailMarkings,
+                DefaultFloat = Settings.Defaults.DetailMarkings,
+                Min = 50f, Max = 1000f, Step = 50f,
+                Format = Metres,
+                Enabled = () => Performance.DetailDistance.Hooked && Performance.ImtFar.CanLimit,
+                AfterChange = Performance.DetailDistance.Sync,
             });
 
             Add(new Row
             {
                 Kind = RowKind.Toggle,
                 Panel = PanelPage.Performance,
-                Bool = Settings.InstanceProps,
-                DefaultBool = Settings.Defaults.InstanceProps,
-                Enabled = () => Performance.PropBatcher.Replaced > 0 && Performance.RenderProbe.Replaced > 0,
-                AfterChange = Said("props on the graphics card", OnOff(Settings.InstanceProps)),
+                Bool = Settings.FarMarkings,
+                DefaultBool = Settings.Defaults.FarMarkings,
+                Enabled = () => Performance.DetailDistance.On && Performance.ImtFar.Hooked && Performance.ImtFar.Found,
+                AfterChange = Said("far IMT fillers and street lights", OnOff(Settings.FarMarkings)),
+            });
+
+            // One switch a kind of thing since 2026-12-27 (the author: "a lot of options are obsolete or can be grouped
+            // together"): each sets the parts it stands for (PerfSettings.PartsOf), which are rows without a UI (BuildHidden).
+            // No heading on this tab: a folded one would hide it from a player who has the panel's groups saved.
+            Add(new Row
+            {
+                Kind = RowKind.Toggle,
+                Panel = PanelPage.Performance,
+                Bool = Settings.FasterProps,
+                DefaultBool = Settings.Defaults.FasterProps,
+                Enabled = () => Performance.PropBatcher.Replaced > 0 && Performance.RenderLoop.Hooked,
+                AfterChange = SaidOfParts("faster props", Settings.FasterProps),
             });
 
             Add(new Row
             {
                 Kind = RowKind.Toggle,
                 Panel = PanelPage.Performance,
-                Bool = Settings.InstanceTrees,
-                DefaultBool = Settings.Defaults.InstanceTrees,
-                Enabled = () => Performance.TreeInstancer.Replaced > 0 && Performance.RenderProbe.Replaced > 0,
-                AfterChange = Said("trees in batches", OnOff(Settings.InstanceTrees)),
+                Bool = Settings.FasterTrees,
+                DefaultBool = Settings.Defaults.FasterTrees,
+                Enabled = () => Performance.RenderLoop.Hooked,
+                AfterChange = SaidOfParts("faster trees", Settings.FasterTrees),
             });
 
             Add(new Row
             {
                 Kind = RowKind.Toggle,
                 Panel = PanelPage.Performance,
-                Bool = Settings.GpuTrees,
-                DefaultBool = Settings.Defaults.GpuTrees,
-                Enabled = () => Performance.RenderProbe.Replaced > 0,
-                AfterChange = Said("trees on the graphics card", OnOff(Settings.GpuTrees)),
-            });
-
-            Add(new Row
-            {
-                Kind = RowKind.Toggle,
-                Panel = PanelPage.Performance,
-                Bool = Settings.TreeLoop,
-                DefaultBool = Settings.Defaults.TreeLoop,
-                Enabled = () => Performance.RenderProbe.Replaced > 0,
-                AfterChange = Said("trees on every core", OnOff(Settings.TreeLoop)),
-            });
-
-            // Buildings, step 1 (2026-12-02): far buildings without the game's per-building work.
-            Add(new Row
-            {
-                Kind = RowKind.Toggle,
-                Panel = PanelPage.Performance,
-                Bool = Settings.FastBuildings,
-                DefaultBool = Settings.Defaults.FastBuildings,
-                Enabled = () => Performance.FarBuildings.Replaced > 0,
-                AfterChange = Said("faster far buildings", OnOff(Settings.FastBuildings)),
-            });
-
-            // Buildings' props (2026-12-02): each building's list worked out once, then redrawn from it.
-            Add(new Row
-            {
-                Kind = RowKind.Toggle,
-                Panel = PanelPage.Performance,
-                Bool = Settings.FastBuildingProps,
-                DefaultBool = Settings.Defaults.FastBuildingProps,
-                Enabled = () => Performance.BuildingProps.Hooked,
-                AfterChange = Said("faster building props", OnOff(Settings.FastBuildingProps)),
+                Bool = Settings.FasterBuildings,
+                DefaultBool = Settings.Defaults.FasterBuildings,
+                Enabled = () => Performance.FarBuildings.Replaced > 0 || Performance.BuildingProps.Hooked,
+                AfterChange = SaidOfParts("faster buildings", Settings.FasterBuildings),
             });
 
             Add(new Row
@@ -2550,46 +2620,34 @@ namespace RealLight.UI
 
             Add(new Row
             {
-                Kind = RowKind.Toggle,
+                Kind = RowKind.Text,
                 Panel = PanelPage.Performance,
-                Bool = Settings.FarMarkings,
-                DefaultBool = Settings.Defaults.FarMarkings,
-                Enabled = () => Performance.ImtFar.Hooked && Performance.ImtFar.Found,
-                AfterChange = Said("far road markings", OnOff(Settings.FarMarkings)),
+                Id = "ShadowCascadesHelp",
+                HasNote = true,
             });
 
-            // The stutter probe (2026-12-03): "stutter:" lines in LightAndShade.log; the sampler only while the probe runs.
+            // Shadow caster culling sets 2 by itself: gray then.
             Add(new Row
             {
-                Kind = RowKind.Toggle,
+                Kind = RowKind.Choice,
                 Panel = PanelPage.Performance,
-                Bool = Settings.StutterProbe,
-                DefaultBool = Settings.Defaults.StutterProbe,
-                Enabled = () => Performance.StutterNative.Available,
-                AfterChange = Said("the stutter probe", OnOff(Settings.StutterProbe)),
+                Int = Settings.ShadowCascades,
+                DefaultInt = Settings.Defaults.ShadowCascades,
+                ChoiceValues = new[] { 0, 2 },
+                ChoiceKeys = new[] { "ShadowCascades.Game", "ShadowCascades.Two" },
+                Enabled = () => !Settings.ShadowBudget.value,
+                AfterChange = Said("the shadow cascades", () => Settings.ShadowCascades.value == 0 ? "Game default" : Settings.ShadowCascades.value.ToString()),
             });
+        }
 
-            Add(new Row
+        /// <summary>A Performance switch over several parts: they follow it, and the log says so.</summary>
+        private static Action SaidOfParts(string what, BoolSetting group)
+        {
+            return () =>
             {
-                Kind = RowKind.Toggle,
-                Panel = PanelPage.Performance,
-                Bool = Settings.StutterSampler,
-                DefaultBool = Settings.Defaults.StutterSampler,
-                Enabled = () => Performance.StutterNative.Available && Settings.StutterProbe.value,
-                AfterChange = Said("the stutter probe's stack sampler", OnOff(Settings.StutterSampler)),
-            });
-
-            // The allocation probe (2026-12-06): "alloc:" lines every 10 s, by type, thread and allocating code. Best
-            // switched on BEFORE the game starts (armed at the mod's start: code compiled earlier is partly unseen).
-            Add(new Row
-            {
-                Kind = RowKind.Toggle,
-                Panel = PanelPage.Performance,
-                Bool = Settings.AllocProbe,
-                DefaultBool = Settings.Defaults.AllocProbe,
-                Enabled = () => Performance.StutterNative.Available,
-                AfterChange = Said("the allocation probe", OnOff(Settings.AllocProbe)),
-            });
+                Performance.PerfSettings.SetParts(group);
+                Log.Msg("setting: " + what + " = " + OnOff(group)() + " (" + Performance.PerfSettings.DescribeParts(group) + ")");
+            };
         }
 
         /// <summary>A Performance switch's hook: said in the log; Performance/PerfController follows the switch.</summary>
@@ -2989,8 +3047,8 @@ namespace RealLight.UI
             {
                 Kind = RowKind.Percent,
                 Panel = PanelPage.Sky,
-                Float = Settings.HorizonSoftness,
-                DefaultFloat = Settings.Defaults.HorizonSoftness,
+                Float = Settings.HorizonBlend,
+                DefaultFloat = Settings.Defaults.HorizonBlend,
                 Min = 0f, Max = 300f, Step = 5f,
                 Enabled = BelowOn,
                 AfterChange = Changed,
@@ -3151,6 +3209,30 @@ namespace RealLight.UI
                 DefaultFloat = Settings.Defaults.DuskTone,
                 Min = 0f, Max = 200f, Step = 5f,
                 Enabled = ToneOn,
+                AfterChange = Changed,
+            });
+
+            // The same by day (Tone.DayTable), Cinematic's.
+            Add(new Row
+            {
+                Kind = RowKind.Percent,
+                Panel = PanelPage.Picture,
+                Float = Settings.DayTone,
+                DefaultFloat = Settings.Defaults.DayTone,
+                Min = 0f, Max = 200f, Step = 5f,
+                Enabled = ToneOn,
+                AfterChange = Changed,
+            });
+
+            // The sunlit surfaces' texture and colour (Lighting/Sunlit.cs); it reads the shade by pixel's copy of the light.
+            Add(new Row
+            {
+                Kind = RowKind.Percent,
+                Panel = PanelPage.Picture,
+                Float = Settings.SunlitDetail,
+                DefaultFloat = Settings.Defaults.SunlitDetail,
+                Min = 0f, Max = 200f, Step = 5f,
+                Enabled = () => LightOn() && (Settings.ShadeByPixel == null || Settings.ShadeByPixel.value),
                 AfterChange = Changed,
             });
 
@@ -3453,6 +3535,74 @@ namespace RealLight.UI
                 Min = 1f, Max = 100f, Step = 0.01f, // Zoom.CameraZoom.MaxZoom
                 Format = Steps,
                 AfterChange = Zoom.ZoomController.FieldOfViewChanged,
+            });
+
+            // The parts of the Performance tab's switches (2026-12-27; rows of their own there before): set by them, and in
+            // the file for an A/B of one part. PerfSettings.PartsOf lists which belong together.
+            Add(new Row
+            {
+                Kind = RowKind.Toggle,
+                Bool = Settings.BatchProps,
+                DefaultBool = Settings.Defaults.BatchProps,
+                AfterChange = Said("props in batches", OnOff(Settings.BatchProps)),
+            });
+
+            Add(new Row
+            {
+                Kind = RowKind.Toggle,
+                Bool = Settings.InstanceProps,
+                DefaultBool = Settings.Defaults.InstanceProps,
+                AfterChange = Said("props on the graphics card", OnOff(Settings.InstanceProps)),
+            });
+
+            Add(new Row
+            {
+                Kind = RowKind.Toggle,
+                Bool = Settings.InstanceTrees,
+                DefaultBool = Settings.Defaults.InstanceTrees,
+                AfterChange = Said("trees in batches", OnOff(Settings.InstanceTrees)),
+            });
+
+            Add(new Row
+            {
+                Kind = RowKind.Toggle,
+                Bool = Settings.GpuTrees,
+                DefaultBool = Settings.Defaults.GpuTrees,
+                AfterChange = Said("trees on the graphics card", OnOff(Settings.GpuTrees)),
+            });
+
+            Add(new Row
+            {
+                Kind = RowKind.Toggle,
+                Bool = Settings.TreeLoop,
+                DefaultBool = Settings.Defaults.TreeLoop,
+                AfterChange = Said("trees on every core", OnOff(Settings.TreeLoop)),
+            });
+
+            Add(new Row
+            {
+                Kind = RowKind.Toggle,
+                Bool = Settings.FastBuildings,
+                DefaultBool = Settings.Defaults.FastBuildings,
+                AfterChange = Said("faster far buildings", OnOff(Settings.FastBuildings)),
+            });
+
+            Add(new Row
+            {
+                Kind = RowKind.Toggle,
+                Bool = Settings.FastBuildingProps,
+                DefaultBool = Settings.Defaults.FastBuildingProps,
+                AfterChange = Said("faster building props", OnOff(Settings.FastBuildingProps)),
+            });
+
+            // The allocation probe (a row on the Performance tab until 2026-12-27): its "alloc:" lines are the author's, switched
+            // on in the file. Every other measurement is Frame Doctor's.
+            Add(new Row
+            {
+                Kind = RowKind.Toggle,
+                Bool = Settings.AllocProbe,
+                DefaultBool = Settings.Defaults.AllocProbe,
+                AfterChange = Said("the allocation probe", OnOff(Settings.AllocProbe)),
             });
 
             // The author's DLSS 5 capture (Ctrl+F10): no row, read at a city's load (Loader.cs).

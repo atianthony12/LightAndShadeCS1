@@ -140,6 +140,11 @@ namespace RealLight.Performance
         /// </summary>
         public static void Render(ref Building data, RenderManager.CameraInfo cameraInfo, ushort buildingID, int layerMask)
         {
+            // A full detail distance is set (DetailGate): its cell of the map may be drawn as the merged mesh now, which then
+            // holds this building. Before all else, or it would be queued here and drawn a second time.
+            if (FarMeshes.Active && DetailGate.TakesBuilding(ref data, cameraInfo, buildingID, layerMask))
+                return;
+
             if (!_skipping)
             {
                 data.RenderInstance(cameraInfo, buildingID, layerMask);
@@ -475,9 +480,6 @@ namespace RealLight.Performance
         private static void Switch(bool on)
         {
             Report();
-            Snapshot window = FrameRecorder.Latest;
-            if (window != null)
-                Log.Msg("far buildings: before switching " + (on ? "ON" : "OFF") + ", " + Describe(window));
             Enabled = on;
             _checkedPatches = false;
             _standDown = null;
@@ -489,28 +491,6 @@ namespace RealLight.Performance
             _compareFirst = null;
             Log.Msg("far buildings: " + (on ? "ON" : "OFF") + " (" + Replaced + " calls in the walk swapped)" +
                     (on ? ", the first " + CompareCount + " far buildings drawn the game's way to check the look" : ""));
-        }
-
-        /// <summary>The window's numbers the A/B is read by, the buildings' draws among them (they must not change).</summary>
-        public static string Describe(Snapshot s)
-        {
-            double camera = 0;
-            foreach (CameraTime c in s.Cameras)
-            {
-                if (c.Name == "Main Camera")
-                    camera = c.Ms;
-            }
-
-            string buildings = "buildings not timed";
-            foreach (SystemTime t in s.Systems)
-            {
-                if (t.Name == "Buildings")
-                    buildings = "buildings' code " + Snapshot.F(t.Ms, 2) + " ms, their draws " + Snapshot.F(t.DefaultCalls, 0) + " near + " + Snapshot.F(t.LodCalls, 0) +
-                                " LOD packs holding " + Snapshot.F(t.BatchedCalls, 0);
-            }
-
-            return Snapshot.F(s.Fps, 1) + " fps, " + Snapshot.F(s.FrameMs, 1) + " ms a frame (main camera " + Snapshot.F(camera, 1) + ", render code " +
-                   Snapshot.F(s.RenderMs, 1) + ", " + buildings + ", wait " + Snapshot.F(s.WaitMs, 1) + ", scripts " + Snapshot.F(s.ScriptsMs, 1) + ")";
         }
 
         private static void Report()

@@ -16,9 +16,9 @@ namespace RealLight
         /// <summary>
         /// The release a player has: raised once per Workshop upload, with its own section in
         /// CHANGELOG.md. Also the first three parts of the assembly version
-        /// (Properties/AssemblyInfo.cs). Nothing is released yet.
+        /// (Properties/AssemblyInfo.cs).
         /// </summary>
-        public const string Version = "0.1.5";
+        public const string Version = "0.1.6";
 
         /// <summary>The mods list's name: with the alpha's tag while it lasts (UI/Alpha.cs).</summary>
         public string Name => DisplayName + " " + Version + (UI.Alpha.On ? " [" + UI.Alpha.Tag + "]" : "");
@@ -35,10 +35,8 @@ namespace RealLight
             Settings.Init();
             SettingsXml.StartSaver(); // again after a disable/enable, when Init has nothing left to do
 
-            // The Performance tab's features: their switches, the load timeline's clock and the
-            // memory sampler (a thread, once a second) start here, before any city loads.
+            // The Performance tab's features: their switches, before any city loads.
             Performance.PerfSettings.Init();
-            Performance.LoadTimeline.ModEnabled();
             StartAllocProbe();
 
             Patcher.EnsureHarmony();
@@ -65,13 +63,12 @@ namespace RealLight
                 Log.Error("Removing the performance patches threw.", e);
             }
 
-            Performance.MemorySampler.Stop();
             Performance.AllocProbe.Follow(false, "the mod disabled", Log.Msg);
             SettingsXml.Shutdown();
         }
 
         /// <summary>
-        /// The allocation probe (Performance/AllocProbe.cs), armed HERE when its row is on: the JIT gives code compiled
+        /// The allocation probe (Performance/AllocProbe.cs), armed HERE when it is on in the file: the JIT gives code compiled
         /// before arming an allocator that never reports, so the earlier, the more it sees (a city's code compiles at
         /// the load). Its lines go to the log file only.
         /// </summary>
@@ -79,12 +76,7 @@ namespace RealLight
         {
             try
             {
-                uint main = Performance.StutterNative.Available ? Performance.StutterNative.ThreadId() : 0;
                 Performance.AllocProbe.Output = Log.Quiet;
-                Performance.AllocProbe.ThreadRole = id =>
-                    id == main ? "MAIN" :
-                    id == Performance.StutterProbe.SimThreadId ? "SIMULATION" :
-                    id == Performance.StackSampler.OwnThreadId ? "the hitch sampler" : null;
                 if (Settings.AllocProbe != null && Settings.AllocProbe.value)
                     Performance.AllocProbe.Follow(true, "at the mod's start", Log.Msg);
             }

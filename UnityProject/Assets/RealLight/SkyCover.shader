@@ -8,6 +8,9 @@
 // after sees a change. Probed in Unity 5.6 (2026-10-02): CameraTarget reads and writes the HDR
 // buffer at BeforeForwardAlpha / AfterForwardAlpha (CurrentActive cannot be read there), the
 // coverage lines up with the depth texture, the picture comes out unchanged.
+// Between them (pass 3) the haze Volumetric Weather lays over the empty sky at the horizon goes over what was
+// blended into that sky (Horizon.shader) by the same weight: it counts as coverage there as it does on the sky, so both sides
+// of the line where the map ends take the same light and the same curve.
 Shader "RealLight/SkyCover"
 {
     Properties
@@ -75,6 +78,37 @@ Shader "RealLight/SkyCover"
             #pragma vertex vert_img
             #pragma fragment Restore
             #pragma target 3.5
+            ENDCG
+        }
+
+        // 3: Volumetric Weather's haze on what is blended into the sky at the horizon (premultiplied over, its share in the alpha).
+        Pass
+        {
+            ZTest Always Cull Off ZWrite Off
+            Blend One OneMinusSrcAlpha
+
+            CGPROGRAM
+            #pragma vertex VeilVertex
+            #pragma fragment Veil
+            #pragma target 3.5
+            #include "LutBypass.cginc"
+
+            // rgb: its light x its share, a: its share (CloudCover.ReadHaze).
+            float4 _RLHorizonVeil;
+
+            // Nothing drawn while there is none.
+            v2f_img VeilVertex(appdata_img v)
+            {
+                v2f_img o = vert_img(v);
+                o.pos *= _RLHorizonVeil.a * _RLSkyLutBypass * _RLEdgeFade.y > 0.0 ? 1.0 : 0.0;
+                return o;
+            }
+
+            float4 Veil(v2f_img i) : SV_Target
+            {
+                float depth = Linear01Depth(SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture, i.uv));
+                return depth <= 0.9999 ? _RLHorizonVeil * (_RLSkyLutBypass * RLEdgeFaded(i.uv, depth)) : 0.0;
+            }
             ENDCG
         }
     }

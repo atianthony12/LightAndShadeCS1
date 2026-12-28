@@ -55,6 +55,37 @@ namespace RealLight.Lighting
         }
 
         /// <summary>
+        /// ... and in the wet (2026-12-28, a player: "Sky override option causes roads and foliage to turn white in rain").
+        /// Roads and terrain reflect the cube only when wet, and they lie level: they get more light than a wall, and the
+        /// game multiplies their reflection by (1 + all of it), so the wall's gain drew a wet road up to several times as bright as
+        /// the sky it mirrors. As the ground gets wet the gain goes over to 1 / (1 + the light on level ground), and a
+        /// level surface reflects the cube's light x strength, as a wall does when dry. Never above the wall's; dry, the wall's
+        /// exactly. Light and Shade's materials divide the gain out again, so it changes nothing in them.
+        /// </summary>
+        /// <param name="wallShade">The shade on a wall.</param>
+        /// <param name="levelLight">The sky's light and the sun's on level ground.</param>
+        /// <param name="wetness">The ground's wetness (WeatherManager.m_groundWetness), 0..1.</param>
+        public static Rgb Gain(Rgb wallShade, Rgb levelLight, double wetness, double strength)
+        {
+            double w = wetness > 0.0 ? Math.Min(1.0, wetness) : 0.0;
+            return Gain(new Rgb(Wetter(wallShade.R, levelLight.R, w), Wetter(wallShade.G, levelLight.G, w), Wetter(wallShade.B, levelLight.B, w)), strength);
+        }
+
+        private static double Wetter(double wall, double level, double wetness)
+        {
+            return wall + Math.Max(0.0, level - wall) * wetness;
+        }
+
+        /// <summary>
+        /// The light on level ground for <see cref="Gain(Rgb, Rgb, double, double)"/>: the sky's, and the drawn sun's by its
+        /// height; where the clouds' shadows are drawn (Volumetric Weather) the share of it they let through, on average.
+        /// </summary>
+        public static Rgb LevelLight(Rgb up, Rgb sun, double sunDirY, bool cloudShadowsDrawn, double beamGain)
+        {
+            double share = Math.Max(0.0, Math.Min(1.0, sunDirY)) * (cloudShadowsDrawn ? Math.Max(0.0, Math.Min(1.0, beamGain)) : 1.0);
+            return new Rgb(up.R + sun.R * share, up.G + sun.G * share, up.B + sun.B * share);
+        }
+        /// <summary>
         /// The city below the horizon: a wall across the street (LightFrame's WallColour x WallAlbedo)
         /// lit by the sun on a wall averaged round the compass (cos h / pi) where the opposite row
         /// leaves it lit (WallSunlit), and by the shade on a wall.

@@ -13,6 +13,8 @@ namespace RealLight.UI
     /// (2026-11-22, the author kept two looks, Natural and this one -- named Cinematic 2026-11-23 -- and retired Vivid, Soft, the old
     /// Cinematic (3) and Real, their numbers kept and never reused; a file holding one reads as the look its rows match, else
     /// Custom, its values kept: <see cref="FromRetired"/>.)
+    /// The sunlit surfaces' detail (SunlitDetail, 2026-12-27) is both looks' since 2026-12-28; until then it had a look of its own
+    /// beside Natural, Natural Sunlit (9), never released.
     /// (The sky's colour and brightness rows went on 2026-11-14: the sky is the model's own in every look.)
     /// Picking one sets them; changing any of them by hand shows Custom (<see cref="Sync"/>, after every
     /// change in either UI). (<see cref="Presets"/>'s pattern.)
@@ -82,6 +84,7 @@ namespace RealLight.UI
                 yield return Cinematic(Settings.AirHaze,       Cine.AirHaze);
                 yield return Cinematic(Settings.AirStart,      Cine.AirStart);
                 // the reference's own rows (2026-11-19)
+                yield return Cinematic(Settings.DayTone,       Cine.DayTone);
                 yield return Cinematic(Settings.DuskLight,     Cine.DuskLight);
                 yield return Cinematic(Settings.LightStyle,    Cine.LightStyle);
                 yield return Cinematic(Settings.BlueHour,      Cine.BlueHour);
@@ -201,6 +204,10 @@ namespace RealLight.UI
             // sunlit : shaded on screen 2.2 : 1 (the reference 1.57; Natural 13.9 : 1) from the clear sun 50%, the light in the
             // shade 240% and its blue 20% (Cinematic012 keeps them for the move of an untouched 0.1.2 Cinematic).
 
+            // Its own day over that base (2026-12-27, Tone.DayTable): lavender in the darker midtones, ivory in the bright ones.
+            // Fitted with the sunlit surfaces' detail on (Natural's).
+            public const float DayTone = 1f;
+
             // The far air: a shaded facade (Y 0.12 near) 1.9 times as bright 4 km away, .25/.29/.46 (Cinematic
             // x2, .286/.323/.392), the visibility left as it is.
             public const float AirHaze = 1.5f;
@@ -265,7 +272,7 @@ namespace RealLight.UI
                 return false;
             int was = Settings.Look.value;
             Settings.Look.value = Current();
-            Log.Msg("settings: the look " + was + " is retired (only Natural and Cinematic since 2026-11-22) -- reads " + Name(Settings.Look.value) +
+            Log.Msg("settings: the look " + was + " is retired (since 2026-11-22) -- reads " + Name(Settings.Look.value) +
                     ", every row kept as the file has it");
             return true;
         }
@@ -550,7 +557,7 @@ namespace RealLight.UI
             }
         }
 
-        /// <summary>Cinematic in 0.1.3 (and 0.1.2), where it differs from today's: the night sky's rows (2026-12-20, 0.1.4).</summary>
+        /// <summary>Cinematic in 0.1.3 (and 0.1.2), where it differs from today's: the night sky's rows (2026-12-20, 0.1.4), and its day (0.1.6).</summary>
         private static IEnumerable<KeyValuePair<FloatSetting, float>> Cinematic013
         {
             get
@@ -559,6 +566,20 @@ namespace RealLight.UI
                 yield return Was(Settings.CityDomeSpread, 0.5f);
                 yield return Was(Settings.StarBrightness, 1.75f);
                 yield return Was(Settings.StarTwinkle, 1f);
+                foreach (KeyValuePair<FloatSetting, float> o in Cinematic015)
+                    yield return o;
+            }
+        }
+
+        /// <summary>
+        /// Cinematic in 0.1.4 and 0.1.5, where it differs from today's: no day tone (2026-12-27; the row did not exist). Nor did the
+        /// sunlit detail, but both looks have that one: a file without it is <see cref="KeepsOldDaylight"/>'s to answer.
+        /// </summary>
+        private static IEnumerable<KeyValuePair<FloatSetting, float>> Cinematic015
+        {
+            get
+            {
+                yield return Was(Settings.DayTone, 0f);
             }
         }
 
@@ -671,6 +692,31 @@ namespace RealLight.UI
             if ((look != Settings.LookNatural && look != Settings.LookCinematic) || (profile != null && profile != Profiles.IdOf(look)))
                 return new List<Row>();
             return MoveLook(look, look == Settings.LookCinematic ? Cinematic013 : new KeyValuePair<FloatSetting, float>[0], new KeyValuePair<BoolSetting, bool>[0], Choices013, "0.1.4's", Name(look));
+        }
+
+        /// <summary>
+        /// A file from before the day tone (SettingsXml's load, no DayTone): when its profile is the built-in Cinematic and every
+        /// other row the look owns holds today's value, it takes the day tone. A tuned look keeps its day as it was.
+        /// </summary>
+        public static List<Row> MoveToDayTone()
+        {
+            if (Settings.Profile != null && Settings.Profile.value != Profiles.CinematicId)
+                return new List<Row>();
+            return MoveLook(Settings.LookCinematic, Cinematic015, new KeyValuePair<BoolSetting, bool>[0], new KeyValuePair<IntSetting, int>[0], "0.1.6's", "Cinematic");
+        }
+
+        /// <summary>
+        /// A settings file from before the sunlit detail (SettingsXml's load, no SunlitDetail; the row then stands at its default,
+        /// Natural's): whether this player keeps the daylight they had, the row at 0. A player with Natural picked takes the new
+        /// Natural, their own changes to it kept, and so does one whose rows are a look's (an untouched Cinematic). One with a
+        /// profile of their own picked, with none, or with a Cinematic they tuned keeps their day.
+        /// </summary>
+        public static bool KeepsOldDaylight()
+        {
+            string profile = Settings.Profile == null ? string.Empty : Settings.Profile.value;
+            if (profile == Profiles.NaturalId)
+                return false;
+            return (profile.Length > 0 && !Profiles.IsBuiltIn(profile)) || Current() == Settings.LookCustom;
         }
 
         private static List<Row> MoveLook(int look, IEnumerable<KeyValuePair<FloatSetting, float>> table,

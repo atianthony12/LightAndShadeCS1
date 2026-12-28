@@ -143,7 +143,6 @@ namespace RealLight.Performance
         /// <summary>Both pictures of one kind; true when they are the same. A failure is logged with its particulars.</summary>
         private static bool Compare(PropInfo info)
         {
-            StutterProbe.Note(StutterProbe.Ev.PropCompare);
             Mesh mesh = info.m_mesh;
             Material material = info.m_material;
             Shader shader = PerfShaders.Get(PerfShaders.PropInstance);

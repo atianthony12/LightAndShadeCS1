@@ -34,7 +34,7 @@ namespace RealLight.Performance
     /// whichever space MaterialPropertyBlock keeps it: decided from the first untinted trees (it must
     /// equal the kind's colour x brightness either as it is or made linear) and logged.
     ///
-    /// The trees taken during the render loop (RenderManager.LateUpdate, between RenderProbe's prefix
+    /// The trees taken during the render loop (RenderManager.LateUpdate, between RenderLoop's prefix
     /// and postfix) are drawn at its end, one indirect draw per kind, each kind's trees uploaded to its
     /// own buffer once a frame (a buffer filled twice in a frame would hand both draws the second
     /// filling: the draws only happen when the cameras render). Main thread only.
@@ -153,16 +153,13 @@ namespace RealLight.Performance
                 _compareAt = Time.realtimeSinceStartup + 20f;
         }
 
-        /// <summary>On or off, live (the panel's button, the key). Logs the last window first: the A/B.</summary>
+        /// <summary>On or off, live (the Performance tab).</summary>
         public static void SetEnabled(bool on, string why)
         {
             if (on == _enabled)
                 return;
 
             Report();
-            Snapshot last = FrameRecorder.Latest;
-            if (last != null)
-                Log.Msg("trees: before switching " + (on ? "ON" : "OFF") + ", " + Describe(last));
 
             _enabled = on;
             if (on && _failed)
@@ -188,7 +185,7 @@ namespace RealLight.Performance
 
         /// <summary>
         /// True once, a few seconds after instancing was switched on (at most once a minute): time for
-        /// TreeCompare over the kinds seen so far. InstancingTest asks every frame.
+        /// TreeCompare over the kinds seen so far. InstancingCheck asks every frame.
         /// </summary>
         public static bool TakeCompareRequest()
         {
@@ -215,26 +212,6 @@ namespace RealLight.Performance
         public static Shader CompareShader
         {
             get { return GetShader(); }
-        }
-
-        /// <summary>A window's numbers that tell the A/B: the frame, the cameras, the trees' own time.</summary>
-        public static string Describe(Snapshot s)
-        {
-            double camera = 0, trees = 0;
-            foreach (CameraTime c in s.Cameras)
-            {
-                if (c.Name == "Main Camera")
-                    camera = c.Ms;
-            }
-
-            foreach (SystemTime t in s.Systems)
-            {
-                if (t.Name == "Trees")
-                    trees = t.Ms;
-            }
-
-            return Snapshot.F(s.Fps, 1) + " fps, " + Snapshot.F(s.FrameMs, 1) + " ms a frame (main camera " + Snapshot.F(camera, 1) + ", render code " +
-                   Snapshot.F(s.RenderMs, 1) + ", trees' code " + Snapshot.F(trees, 2) + ", wait " + Snapshot.F(s.WaitMs, 1) + ", scripts " + Snapshot.F(s.ScriptsMs, 1) + ")";
         }
 
         // ---------------------------------------------------------------- Harmony
@@ -380,7 +357,7 @@ namespace RealLight.Performance
 
         // ---------------------------------------------------------------- the frame
 
-        /// <summary>The render loop begins (RenderProbe's prefix).</summary>
+        /// <summary>The render loop begins (RenderLoop's prefix).</summary>
         public static void BeginLoop()
         {
             if (Used.Count > 0)
@@ -415,7 +392,7 @@ namespace RealLight.Performance
             }
         }
 
-        /// <summary>The render loop ends (RenderProbe's postfix): every kind's trees, one draw each.</summary>
+        /// <summary>The render loop ends (RenderLoop's postfix): every kind's trees, one draw each.</summary>
         public static void EndLoop()
         {
             if (Used.Count == 0)

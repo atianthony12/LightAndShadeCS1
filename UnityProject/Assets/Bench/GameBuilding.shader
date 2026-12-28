@@ -19,6 +19,9 @@ Shader "Hidden/RealLightBench/GameBuilding"
         // The normals' alpha: 1 as every game surface writes it (the specular power, max(..., 1)),
         // 0 as the game's trees do (Custom/Trees/Default and Group, dumped 2026-10-25).
         _NormalAlpha ("Normals alpha", Float) = 1
+        // 2026-12-25: a bumpy surface, as the game's paving and soil write it: the normal tilted by up to this, anew every
+        // 1.5 cm of the world (LampBench.RunCut).
+        _Bumps ("Bumps", Float) = 0
     }
 
     SubShader
@@ -40,20 +43,28 @@ Shader "Hidden/RealLightBench/GameBuilding"
             {
                 float4 pos : SV_POSITION;
                 float3 normal : TEXCOORD0;
+                float3 world : TEXCOORD1;
             };
 
-            float _NormalAlpha;
+            float _NormalAlpha, _Bumps;
 
             v2f vert(appdata_base v)
             {
                 v2f o;
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.normal = UnityObjectToWorldNormal(v.normal);
+                o.world = mul(unity_ObjectToWorld, v.vertex).xyz;
                 return o;
             }
 
             float4 frag(v2f i) : SV_Target
             {
+                if (_Bumps > 0.0)
+                {
+                    float3 h = frac((floor(i.world / 0.015) + 0.5) * float3(0.1031, 0.1030, 0.0973));
+                    h += dot(h, h.yxz + 33.33);
+                    i.normal += _Bumps * (2.0 * frac((h.xxy + h.yxx) * h.zyx) - 1.0);
+                }
                 return float4(normalize(i.normal) * 0.5 + 0.5, _NormalAlpha);
             }
             ENDCG

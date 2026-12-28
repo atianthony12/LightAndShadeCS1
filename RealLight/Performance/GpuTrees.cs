@@ -149,9 +149,6 @@ namespace RealLight.Performance
                 return;
 
             Report();
-            RealLight.Performance.Snapshot window = FrameRecorder.Latest;
-            if (window != null)
-                Log.Msg("gpu trees: before switching " + (on ? "ON" : "OFF") + ", " + TreeInstancer.Describe(window));
             Enabled = on;
             if (on)
                 _failed = false;
@@ -163,7 +160,7 @@ namespace RealLight.Performance
         /// <summary>True when this frame's trees can be drawn from the GPU: on, the resources made, a table uploaded.</summary>
         public static bool Ready
         {
-            get { return Enabled && Allowed && !_failed && !_resourcesFailed && _current != null && RenderProbe.Replaced > 0; }
+            get { return Enabled && Allowed && !_failed && !_resourcesFailed && _current != null && RenderLoop.Hooked; }
         }
 
         // ---------------------------------------------------------------- each frame

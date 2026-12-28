@@ -142,6 +142,9 @@
   <String key="ShadeByPixelSize.Label">Resolución GTAO/GI</String>
   <String key="ShadeByPixelSize.Full">1/1</String>
   <String key="ShadeByPixelSize.Half">1/2 (bilateral conjunto)</String>
+  <String key="ShadeByPixelSlices.Label">Cortes GTAO/GI</String>
+  <String key="ShadeByPixelSlices.Two">2</String>
+  <String key="ShadeByPixelSlices.Four">4</String>
   <String key="ShadeByPixelFast.Label">GTAO: pirámide de prof. (exp.)</String>
   <String key="BounceColour.Label">SSIL (radiancia reproyectada)</String>
   <String key="CitySky.Label">Oclusión del cielo por alturas</String>
@@ -198,6 +201,7 @@
   <String key="LampShadows.Label">Sombras SS de focos</String>
   <String key="StreetLampShadows.Label">Sombras SS puntual/foco ancho</String>
   <String key="HeadlightShadows.Label">Sombras SS de faros</String>
+  <String key="SmallHalos.Label">Halos de luz pequeños</String>
 
   <String key="Group.Shadows">Sombras</String>
 
@@ -271,7 +275,7 @@
   <String key="SkyBelowLook.Haze">Suelo + bruma</String>
   <String key="SkyBelowLook.Sky">Extensión del cielo</String>
   <String key="EdgeFade.Label">Fundido en el borde del mapa</String>
-  <String key="HorizonSoftness.Label">Suavidad del horizonte</String>
+  <String key="HorizonBlend.Label">Suavidad del horizonte</String>
 
   <String key="Group.Reflections">Reflejos</String>
 
@@ -295,6 +299,8 @@
   <String key="ToneStrength.Label">Fuerza de la curva tonal</String>
   <String key="ToneColour.Label">Gradación split-tone</String>
   <String key="DuskTone.Label">Split-tone nocturno</String>
+  <String key="DayTone.Label">Split-tone diurno</String>
+  <String key="SunlitDetail.Label">Detalle en zonas soleadas</String>
   <String key="Definition.Label">Contraste local (escala fina)</String>
   <String key="DefinitionTrees.Label">Contraste local en follaje</String>
   <String key="ColouredLights.Label">Conservar croma emisivo</String>
@@ -357,6 +363,20 @@
 
   <!-- ==================== Panel: Performance ==================== -->
 
+  <String key="DetailDistance.Label">Distancia de detalle completo</String>
+  <String key="DetailDistance.Game">La del juego</String>
+  <String key="DetailDistance.Near">Cercana</String>
+  <String key="DetailDistance.Balanced">Equilibrada</String>
+  <String key="DetailDistance.Maximum">Máxima velocidad</String>
+  <String key="DetailDistance.Custom">Personalizado</String>
+  <String key="DetailBuildings.Label">Edificios: detalle completo</String>
+  <String key="DetailRoads.Label">Vías: detalle completo</String>
+  <String key="DetailMarkings.Label">Marcas IMT: detalle completo</String>
+  <String key="FarMarkings.Label">Rellenos IMT lejanos</String>
+  <String key="DetailDistanceHelp.Note">Más allá de esta distancia, los edificios, las vías y las marcas de Intersection Marking Tool (IMT) se dibujan con menos detalle. Eso da más FPS en ciudades grandes, sobre todo con la cámara alejada. De cerca, o si el límite es la tarjeta gráfica, espera poco o nada.\n\nLa del juego: el mod no cambia nada aquí.\nCercana: solo las vías y las marcas IMT lejanas.\nEquilibrada: también los edificios, y más cerca. Empieza por esta.\nMáxima velocidad: la que da más FPS, pero verás cambios al acercar o alejar la cámara.\nPersonalizado: tus propias distancias, con los controles de abajo.\n\nLas líneas, los pasos de peatones y los props de IMT desaparecen a partir de su distancia. Los rellenos y las farolas siguen visibles, salvo que desactives "Rellenos IMT lejanos".</String>
+  <String key="FasterProps.Label">Lotes + instancing de extras</String>
+  <String key="FasterTrees.Label">Instancing + culling árboles</String>
+  <String key="FasterBuildings.Label">Vía rápida + caché edificios</String>
   <String key="BatchProps.Label">Lotes de extras (16/draw)</String>
   <String key="InstanceProps.Label">Instancing indirecto de extras</String>
   <String key="InstanceTrees.Label">Instancing GPU de árboles</String>
@@ -365,9 +385,10 @@
   <String key="FastBuildings.Label">Vía rápida edificios lejanos</String>
   <String key="FastBuildingProps.Label">Caché de extras de edificios</String>
   <String key="ShadowBudget.Label">Culling de emisores de sombra</String>
-  <String key="FarMarkings.Label">Marcas IMT más allá de 1 km</String>
-  <String key="StutterProbe.Label">Sonda de tirones de frame</String>
-  <String key="StutterSampler.Label">Muestreo de pila de tirones</String>
+  <String key="ShadowCascades.Label">Cascadas de sombra</String>
+  <String key="ShadowCascades.Game">Las del juego</String>
+  <String key="ShadowCascades.Two">2 cascadas</String>
+  <String key="ShadowCascadesHelp.Note">Cascadas de sombra: el juego dibuja las sombras del sol varias veces, una por cada tramo de distancia, normalmente cuatro. Con 2 las dibuja la mitad de veces y ahorra CPU: de 2 a 4 ms por fotograma en una ciudad densa. A cambio, las sombras cercanas son más borrosas y toscas, y ya no ganan nitidez al acercar la cámara. Las del juego no cambia nada. Culling de emisores de sombra ya incluye esto.</String>
   <String key="AllocProbe.Label">Sonda de asignaciones</String>
 
   <!-- ==================== Panel: Unlock ==================== -->
@@ -460,6 +481,7 @@
 
   <String key="Unit.Percent">{0}%</String>
   <String key="Unit.Stops">{0} EV</String>
+  <String key="Unit.Metres">{0} m</String>
   <String key="Unit.Kilometres">{0} km</String>
   <String key="Unit.Seconds">{0} s</String>
   <String key="Unit.Degrees">{0}°</String>

@@ -24,7 +24,7 @@ namespace RealLight.UI
     ///             city's shadows past their distance and its light shafts, glare, both kinds of materials) and takes the
     ///             textures' anisotropic filtering to 4x; keeps what makes the light Light and Shade's: the sun, the shade by
     ///             direction, the sky, the haze, the tone and the picture.
-    ///   Medium -- Low plus the shade by pixel (half size), contact shadows, the city's shadows, the glare and the materials
+    ///   Medium -- Low plus the shade by pixel (half size, half the rays since 2026-12-23), contact shadows, the city's shadows, the glare and the materials
     ///             (not by pixel); filtering 8x. Left out: every lamp's shadow, the city's light shafts and the materials
     ///             by pixel, the dearest of the rest by the 10-26 benchmark's order.
     ///   High   -- every feature, the shade by pixel at half size, filtering 16x: every row's default (Natural + High is
@@ -68,6 +68,9 @@ namespace RealLight.UI
                         //                                    Low    Medium High   Ultra
                         Switch(Settings.ShadeByPixel,         false, true,  true,  true),
                         new Entry { Int = Settings.ShadeByPixelSize, Values = new[] { Settings.PixelSizeHalf, Settings.PixelSizeHalf, Settings.PixelSizeHalf, Settings.PixelSizeFull } },
+                        // Its slices (2026-12-23; timed in the editor 12-24: 2 to 4 ms less at 4K): Medium cost as much as High by day (the shade by pixel is ~8 of Low's ~10 ms
+                        // at 4K, 12-12), so Medium traces half the rays; the noise is the anti-aliasing's to average.
+                        new Entry { Int = Settings.ShadeByPixelSlices, Values = new[] { Settings.PixelSlicesLight, Settings.PixelSlicesLight, Settings.PixelSlicesAll, Settings.PixelSlicesAll } },
                         Switch(Settings.ContactShadows,       false, true,  true,  true),
                         Switch(Settings.LampShadows,          false, false, true,  true),
                         Switch(Settings.CityShadows,          false, true,  true,  true),

@@ -24,6 +24,9 @@ namespace RealLight.UI
         private const float HeadingHeight = 24f;
         private const float NoteHeight = 32f;
 
+        /// <summary>A paragraph's text size, and the room round it (RowKind.Text).</summary>
+        private const float TextScale = 0.75f, TextMargin = 8f;
+
         /// <summary>A folding heading's room above and below its strip, between groups.</summary>
         private const float FoldMarginTop = 8f;
         private const float FoldMarginBottom = 4f;
@@ -112,6 +115,7 @@ namespace RealLight.UI
             public KeyRow Key;
             public string KeyShown;
             public UILabel Status;
+            public float TextHeight;
             public UIButton Reset;
 
             // The Presets tab's profile bar (UI/ProfileBar.cs).
@@ -166,13 +170,13 @@ namespace RealLight.UI
                 float top = y;
                 Control control = Build(page, row, y);
                 _controls.Add(control);
-                y += _ui.RowHeight;
+                y += row.Kind == RowKind.Text ? control.TextHeight : _ui.RowHeight;
 
                 // The profile bar's message line under it.
                 if (row.Kind == RowKind.ProfileBar)
                     y += NoteHeight;
 
-                if (row.Note != null)
+                if (row.Note != null && row.Kind != RowKind.Text)
                 {
                     UILabel note = _ui.AddNote(page, row.Note, y - 4f, NoteHeight, _ui.Theme.Warning);
                     control.Parts.Add(note);
@@ -466,6 +470,7 @@ namespace RealLight.UI
             switch (kind)
             {
                 case RowKind.Status:
+                case RowKind.Text:
                 case RowKind.Button:
                     return false;
                 case RowKind.ProfileBar:
@@ -706,6 +711,19 @@ namespace RealLight.UI
                     if (row.StatusColour.HasValue)
                         control.Status.textColor = row.StatusColour.Value;
                     break;
+
+                case RowKind.Text:
+                {
+                    // As tall as its lines are in this language, with room above and below.
+                    float width = page.width - TextMargin;
+                    float height = Mathf.Ceil(_ui.MeasureWrapped(row.Note, TextScale, width)) + 4f;
+                    UILabel text = _ui.AddLabel(page, row.Note, new Vector3(0f, y + TextMargin), TextScale);
+                    text.autoSize = false;
+                    text.wordWrap = true;
+                    text.size = new Vector2(width, height);
+                    control.TextHeight = height + 2f * TextMargin;
+                    break;
+                }
 
                 case RowKind.Button:
                 {

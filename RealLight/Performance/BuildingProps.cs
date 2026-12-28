@@ -249,7 +249,6 @@ namespace RealLight.Performance
                         return true;
                     }
 
-                    StutterProbe.Note(StutterProbe.Ev.PropList);
                     var list = new Entry[count];
                     Array.Copy(_scratch, list, count);
                     Keep(buildingID, info, ref data, ref instance, Held, list, count);
@@ -779,9 +778,6 @@ namespace RealLight.Performance
         private static void Switch(bool on)
         {
             Report();
-            Snapshot window = FrameRecorder.Latest;
-            if (window != null)
-                Log.Msg("building props: before switching " + (on ? "ON" : "OFF") + ", " + FarBuildings.Describe(window));
             Enabled = on;
             Forget();
             _standDown = null;

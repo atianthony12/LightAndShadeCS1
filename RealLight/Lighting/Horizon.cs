@@ -83,32 +83,35 @@ namespace RealLight.Lighting
         }
 
         /// <summary>
-        /// The softer horizon (the row "Horizon softness", 2026-12-20, the author with a Cities: Skylines 2 sea: "the
-        /// horizon is like a linear gradient, can we try to make ours the same?"). Measured in that picture, in linear
-        /// light, the sky's share of the sea goes as 1 - exp(-k / a), a the angle under the horizon line, k 2.4% of
-        /// the picture's height (within 10% from 0.5% to 14% under it): Koschmieder's law for a level sea, whose
-        /// distance goes as 1 / a. Ours stands from the line the map's edge makes, not the true horizon's: with r the
-        /// share of the way to the edge, r / (1 - r) is that 1 / a, all of the sky at the edge whatever the view. By r^4 /
-        /// (1 - r), so the city keeps its colours (the author's haze is 0%): the tonemapper lifts a little of the sky's light far
-        /// over a dark wall (r^3 x 2.5, as first built, took one 3 km away from code 40 to 89; this to 42, from 300 m up, the
-        /// edge 10 km away). As shown, the sea is half the sky's at 3.5% of the picture's height under the line from 600 m
-        /// up, as in that picture, and at 2% from 300 m. Less of it near (<see cref="SoftNear"/>: a camera close to the edge, a player building there)
-        /// and looking down (<see cref="SoftSteep"/>: the line is far above); the last <see cref="SoftCut"/> taken
-        /// off, so what is near is left to the bit.
+        /// The softer horizon (the row "Horizon softness"; the author, 2026-12-20, with a Cities: Skylines 2 sea: "the
+        /// horizon is like a linear gradient, can we try to make ours the same?"): the sea blended into the sky in a band
+        /// under the line where the map ends, exp(-(a / width)^2) with a the angle under that line: all sky at the line and
+        /// level there, so the eye finds no edge, half at 0.48 degree (1.6% of the picture's height at 30 degrees of view; the
+        /// CS2 picture's sea is half the sky's at 3.5%), a tenth at 0.86 (2.8%: as far into the map as 0.1.5's 10% from 450 m up, less from higher).
+        /// By the angle, not by the share of the way to the map's edge as until 0.1.5: that band was under 1% of the picture
+        /// from high up (a line again) and over 15% from lower down at the same setting (the author, 2026-12-25: "higher
+        /// values are causing the map edge to really diminish"). Never further in from the edge than <see cref="SoftReach"/>.
+        /// Tangents: the ray's own, down / s, against the edge's, height / S, s / S the share of the way. Less of it near
+        /// (<see cref="SoftNear"/>: a camera close to the edge, a player building there; the edge fade ends the map there); the
+        /// last <see cref="SoftCut"/> taken off, so what is near is left to the bit.
         /// </summary>
-        public const double SoftStrength = 1.0;
+        public const double SoftWidth = 0.01;
+
+        /// <summary>
+        /// Metres of the sea's surface in from the map's edge, along the ray, at which none of it is left, whatever the row (the author,
+        /// 2026-12-25, from low over the water: "Horizon band softness is now affecting everything at this camera level": from 60 m up the
+        /// angle alone took 5 to 9 km of sea, the bay in front of a city with it). From low the band is thinner for it, a few lines.
+        /// </summary>
+        public const double SoftReach = 3000.0;
 
         /// <summary>Metres: nearer than this the softness goes with the fourth power of the distance.</summary>
         public const double SoftNear = 3000.0;
 
-        /// <summary>The sine looked down at which the softness is halved (5.7 degrees).</summary>
-        public const double SoftSteep = 0.1;
-
         public const double SoftCut = 0.005;
 
         /// <summary>
-        /// Under the sea's level the point is taken on that level (the depth has the seabed), up to this share of the bed's way
-        /// to the edge; from there it goes over to the bed itself, all sky at its edge, where what is drawn ends.
+        /// The line is the sea's end (the depth has the seabed), up to this share of the bed's way to the edge; from there it
+        /// goes over to the bed's own, all sky at its edge, where what is drawn ends.
         /// </summary>
         public const double SoftBed = 0.85;
 
@@ -121,7 +124,7 @@ namespace RealLight.Lighting
         public const double SoftHigh = 15.0;
 
         /// <summary>
-        /// How far a point is hazed into the sky below the horizon, 0..1 (HorizonSoft.cginc does the same): the camera at
+        /// How far a point is blended into the sky below the horizon, 0..1 (HorizonSoft.cginc does the same): the camera at
         /// (eyeX, eyeZ), height above the sea, the point (x, y, z) from it, metres.
         /// </summary>
         public static double SoftWeight(double eyeX, double eyeZ, double height, double x, double y, double z, double softness)
@@ -131,18 +134,48 @@ namespace RealLight.Lighting
             double r = Math.Min(1.0, Math.Max(Math.Abs(x) / roomX, Math.Abs(z) / roomZ));
             double h = Math.Max(1.0, height);
             double land = SmoothStep(SoftLow, SoftHigh, h + y);
-            double surface = h / Math.Max(-y, h);
-            r *= surface + (1.0 - surface) * SmoothStep(SoftBed, 1.0, r);
-            x *= surface;
-            y *= surface;
-            z *= surface;
-            double square = Math.Max(1.0, x * x + y * y + z * z);
-            double away = Math.Min(1.0, square / (SoftNear * SoftNear));
-            away *= away;
+            double square = Math.Max(1.0, x * x + z * z);
             double down = Math.Max(0.0, -y);
-            double level = 1.0 / (1.0 + down * down / (square * SoftSteep * SoftSteep));
-            double tau = SoftStrength * Math.Max(0.0, softness) * r * r * r * r / Math.Max(1e-5, 1.0 - r) * away * level;
-            return Math.Max(0.0, Math.Min(1.0, (1.0 - Math.Exp(-tau) - SoftCut) / (1.0 - SoftCut))) * (1.0 - land);
+            double surface = h / Math.Max(down, h);
+            double bed = surface + (1.0 - surface) * SmoothStep(SoftBed, 1.0, r);
+            double edge = r * bed * Math.Max(down, h);
+            double under = Math.Max(0.0, down - edge) * Math.Sqrt(square) / (square + down * edge);
+            double a = under / (SoftWidth * Math.Max(1e-3, softness));
+            double reach = 1.0 - SmoothStep(0.0, SoftReach, Math.Sqrt(square) * Math.Max(0.0, 1.0 / Math.Max(1e-4, r) - bed));
+            double away = Math.Min(1.0, (x * x + y * y + z * z) * surface * surface / (SoftNear * SoftNear));
+            double w = Math.Max(0.0, Math.Min(1.0, (Math.Exp(-Math.Min(80.0, a * a)) * away * away * reach - SoftCut) / (1.0 - SoftCut)));
+            return softness < 1e-6 ? 0.0 : w * (1.0 - land);
+        }
+
+        /// <summary>
+        /// How much of Volumetric Weather's haze lies over the sky at and under the horizon, 0..1, seen from `under` metres below
+        /// its clouds' base (its CloudRaymarchPass.cginc, the haze from below, for rays up to 2 degrees over the horizon;
+        /// _HorizonHaze's x and y). It is laid on the empty sky alone: the sea blended into that sky without it ended on a line
+        /// (the author, 2026-12-25: 211 / 224 / 246 over it, 191 / 221 / 255 under it). From the clouds' height up its haze
+        /// starts past the map's edge, at nothing: none here.
+        /// </summary>
+        public static double CloudVeil(double strength, double deck, double under)
+        {
+            return Math.Max(0.0, Math.Min(1.0, strength * SmoothStep(0.0, 280.0, under) * (0.35 + 0.65 * deck)));
+        }
+
+        /// <summary>The cover up to which that haze stays dark on Natural's nights, and from where it is Volumetric Weather's own again.</summary>
+        public const double DarkHazeTo = 0.40, HazeAsItIsFrom = 0.85;
+
+        /// <summary>
+        /// How much of its light Volumetric Weather's haze keeps on Natural's nights, 0..1 (1 = as it is). It is there from a cover
+        /// of 20% up, in its clouds' light, moon and all: a grey band over Natural's near-black horizon under a nearly open sky
+        /// (the author, 2026-12-28, at 15%). Dark, the far clouds still go into the air, but a night's. As it is: with the sun over
+        /// <see cref="RealSky.AtmosphereFadeFrom"/> (day, sunset and twilight), under Cinematic's sky (<paramref name="skyStyle"/> 1),
+        /// under a closed sky, and from the clouds' height up, where Volumetric Weather darkens it itself (<paramref name="under"/>:
+        /// metres under their base).
+        /// </summary>
+        public static double NightHazeLeft(double cover, double sunDeg, double skyStyle, double under)
+        {
+            double night = 1.0 - SmoothStep(RealSky.AtmosphereNight, RealSky.AtmosphereFadeFrom, sunDeg);
+            double natural = 1.0 - Math.Max(0.0, Math.Min(1.0, skyStyle));
+            double open = 1.0 - SmoothStep(DarkHazeTo, HazeAsItIsFrom, cover);
+            return 1.0 - night * natural * open * SmoothStep(0.0, 280.0, under);
         }
 
         public static double SmoothStep(double a, double b, double x)
@@ -199,8 +232,8 @@ namespace RealLight.Lighting
             /// <summary>How far in from the map's edge it fades into the distance, metres.</summary>
             public double EdgeFade = 1000.0;
 
-            /// <summary>The softer horizon (<see cref="SoftWeight"/>): 1 as measured, 0 none.</summary>
-            public double Softness = 0.1;
+            /// <summary>The softer horizon (<see cref="SoftWeight"/>): 1 its usual width, 0 none.</summary>
+            public double Softness = 1.0;
 
             /// <summary>
             /// Sea level in world metres. The camera can move after Refresh sets <see cref="Height"/>.

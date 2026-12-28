@@ -69,6 +69,9 @@ namespace RealLight
         /// <summary>Real materials: a dielectric's reflection of the sky and the sun on every surface, after the final pass.</summary>
         public const string Materials = "RealLight/Materials";
 
+        /// <summary>Sunlit detail: part of the sun's lead over the shade taken back before the picture's curve, after the final pass.</summary>
+        public const string Sunlit = "RealLight/Sunlit";
+
         /// <summary>One atmosphere: Bruneton's precomputed scattering tables, built on the GPU.</summary>
         public const string Atmosphere = "RealLight/Atmosphere";
 
@@ -80,6 +83,12 @@ namespace RealLight
 
         /// <summary>The sun's own glare: its glow, rays and lens ghosts on the finished picture (Lighting/SunGlarePass.cs).</summary>
         public const string SunGlare = "RealLight/SunGlare";
+
+        /// <summary>What stands in each block of the picture, for the street lamps' shadows (Lighting/LampDepth.cs).</summary>
+        public const string LampDepth = "RealLight/LampDepth";
+
+        /// <summary>The halos round the game's lights, under the game's own shader's name (Lighting/HaloLight.cs).</summary>
+        public const string LightHalo = "Custom/Lights/GroupVolume";
 
         /// <summary>The stars and the Milky Way (Lighting/StarOverlay.cs, StarSky.cs).</summary>
         public const string Stars = "RealLight/Stars";

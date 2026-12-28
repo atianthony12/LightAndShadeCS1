@@ -41,7 +41,8 @@ param(
 . (Join-Path $PSScriptRoot "unity-api.ps1")
 
 $managed = "C:\Program Files (x86)\Steam\steamapps\common\Cities_Skylines\Cities_Data\Managed"
-$project = Join-Path $PSScriptRoot "..\UnityProject"
+# $env:LAMP_BENCH_PROJECT: a copy of UnityProject (one editor a project: copies run side by side; never time two at once).
+$project = if ($env:LAMP_BENCH_PROJECT) { $env:LAMP_BENCH_PROJECT } else { Join-Path $PSScriptRoot "..\UnityProject" }
 [void][System.Reflection.Assembly]::LoadFrom("$managed\UnityEngine.dll")
 $asm = [System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($Dll))
 $lampsType = $asm.GetType('RealLight.Lighting.Lamps', $true)
@@ -78,11 +79,13 @@ $cases = @(
     @{ Name = 'realspill'; Fade = 1; Colour = 1.0; Bright = 1.0; Snow = 0; Beam = 0.75; Spill = 0.25 },
     @{ Name = 'groupspill'; Fade = 1; Colour = 1.0; Bright = 1.0; Snow = 0; Group = 1; Beam = 0.75; Spill = 0.001 },
     @{ Name = 'carspill'; Fade = 1; Colour = 1.0; Bright = 1.0; Snow = 0; Beam = 0.75; Spill = 0.25; Vehicle = 1 },
+    @{ Name = 'roadbeam'; Fade = 1; Colour = 1.0; Bright = 1.0; Snow = 0; Beam = 0.8; Vehicle = 3 },
     @{ Name = 'carreach'; Fade = 1; Colour = 1.0; Bright = 1.0; Snow = 0; Beam = 0.75; Reach = 2.0; Vehicle = 1 },
     @{ Name = 'tail'; Fade = 1; Colour = 1.0; Bright = 1.0; Snow = 0; Vehicle = 2 }
 )
 $shadowSteps = [int]$lampsType.GetField('ShadowSteps').GetRawConstantValue()
 $vehicleMark = [double]$asm.GetType('RealLight.Lighting.LampScale', $true).GetField('VehicleMark').GetRawConstantValue()
+$roadMark = [double]$asm.GetType('RealLight.Lighting.LampScale', $true).GetField('RoadHeadMark').GetRawConstantValue()
 $tailMark = [double]$asm.GetType('RealLight.Lighting.LampScale', $true).GetField('TailMark').GetRawConstantValue()
 $lines = New-Object System.Collections.Generic.List[string]
 $lines.Add(("lamps {0} {1}" -f $source.ToString('R', $inv), $gain.ToString('R', $inv)))
@@ -95,7 +98,7 @@ foreach ($c in $cases) {
     if (-not $c.Shadow) { $c.Shadow = 0 }
     if (-not $c.Vehicle) { $c.Vehicle = 0 }
     if (-not $c.Spill) { $c.Spill = 1.0 }
-    $lines.Add(("case {0} {1} {2} {3} {4} {5} {6} {7} {8} {9} {10}" -f $c.Name, $c.Fade, $c.Colour.ToString($inv), $c.Bright.ToString($inv), $c.Snow, $c.Reach.ToString($inv), $c.Group, $c.Beam.ToString($inv), ($c.Shadow * $shadowSteps), $(if ($c.Vehicle -eq 2) { $tailMark } else { $c.Vehicle * $vehicleMark }).ToString($inv), $c.Spill.ToString($inv)))
+    $lines.Add(("case {0} {1} {2} {3} {4} {5} {6} {7} {8} {9} {10}" -f $c.Name, $c.Fade, $c.Colour.ToString($inv), $c.Bright.ToString($inv), $c.Snow, $c.Reach.ToString($inv), $c.Group, $c.Beam.ToString($inv), ($c.Shadow * $shadowSteps), $(if ($c.Vehicle -eq 3) { $roadMark } elseif ($c.Vehicle -eq 2) { $tailMark } else { $c.Vehicle * $vehicleMark }).ToString($inv), $c.Spill.ToString($inv)))
 }
 # Shadows from every street lamp (2026-11-19): 0, 50 and 100%, as vehicles' lights, and the walk's budget 8 and 32
 # steps against the mod's (Lamps.WideSteps), the narrow spots' angle as the mod sets it (Lamps.ShadowMostAngle).
@@ -106,8 +109,10 @@ foreach ($wc in @(@('w0', 0.0, 0, $wideSteps), @('w50', 0.5, 0, $wideSteps), @('
     $lines.Add(('wide {0} {1} {2} {3} {4} {5}' -f $wc[0], $wc[1].ToString($inv), ([double]$wc[2]).ToString($inv), $wc[3], $wideEdge.ToString('R', $inv), $narrowCos.ToString('R', $inv)))
 }
 # 2026-11-23: the row as the mod draws it -- culled against a night's shade (the author's log of 2026-11-23: up / side / down
-# lum 0.719 / 0.445 / 0.170) and its walk's end turned over Lamps.WideSoft (n100); and the cull alone (c100).
-$wideSoft = [double]$lampsType.GetField('WideSoft').GetRawConstantValue()
+# lum 0.719 / 0.445 / 0.170) and its walk's end turned over Lamps.MapSoft, by steps WideSoft (n100); and the cull alone (c100).
+$mapped = $env:REALLIGHT_UNITY_API -notlike 'GL*' -and -not $env:LAMP_BENCH_OLD
+$wideSoft = [double]$lampsType.GetField($(if ($mapped) { 'MapSoft' } else { 'WideSoft' })).GetRawConstantValue()
+if ($env:LAMP_BENCH_SOFT) { $wideSoft = [double]::Parse($env:LAMP_BENCH_SOFT, $inv) }
 foreach ($wc in @(@('n100', $wideSoft), @('c100', 0.0))) {
     $lines.Add(('wide {0} 1 0 {1} {2} {3} 0.719 0.445 0.170 {4}' -f $wc[0], $wideSteps, $wideEdge.ToString('R', $inv), $narrowCos.ToString('R', $inv), ([double]$wc[1]).ToString('R', $inv)))
 }
@@ -125,9 +130,9 @@ foreach ($wc in @(@('n100', $wideSoft), @('c100', 0.0))) {
 $headStop = [double]$lampsType.GetField('HeadStop').GetRawConstantValue()
 $headFace = [double]$lampsType.GetField('HeadFace').GetRawConstantValue()
 $headSoft = [double]$lampsType.GetField('HeadSoft').GetRawConstantValue()
-foreach ($hc in @(@('h0', 0.0, $vehicleMark, $headStop, $headFace, $headSoft, '0 0 0'), @('h100', 1.0, $vehicleMark, $headStop, $headFace, $headSoft, '0.719 0.445 0.170'),
-                  @('h100hard', 1.0, $vehicleMark, $headStop, $headFace, 0.0, '0 0 0'), @('h100plain', 1.0, $vehicleMark, 0.25, -1000.0, 0.0, '0 0 0'),
-                  @('h100stoponly', 1.0, $vehicleMark, $headStop, -1000.0, 0.0, '0 0 0'), @('h100faceonly', 1.0, $vehicleMark, 0.25, $headFace, 0.0, '0 0 0'),
+foreach ($hc in @(@('h0', 0.0, $roadMark, $headStop, $headFace, $headSoft, '0 0 0'), @('h100', 1.0, $roadMark, $headStop, $headFace, $headSoft, '0.719 0.445 0.170'),
+                  @('h100hard', 1.0, $roadMark, $headStop, $headFace, 0.0, '0 0 0'), @('h100plain', 1.0, $roadMark, 0.25, -1000.0, 0.0, '0 0 0'),
+                  @('h100stoponly', 1.0, $roadMark, $headStop, -1000.0, 0.0, '0 0 0'), @('h100faceonly', 1.0, $roadMark, 0.25, $headFace, 0.0, '0 0 0'),
                   @('hstreet', 1.0, 0.0, $headStop, $headFace, $headSoft, '0 0 0'), @('htail', 1.0, $tailMark, $headStop, $headFace, $headSoft, '0 0 0'))) {
     $lines.Add(('head {0} {1} {2} {3} {4} {5} {6} {7} {8}' -f $hc[0], ([double]$hc[1]).ToString($inv), ([double]$hc[2]).ToString($inv), ([double]$hc[3]).ToString('R', $inv),
                 ([double]$hc[4]).ToString('R', $inv), ([double]$hc[5]).ToString('R', $inv), $wideSteps, $wideEdge.ToString('R', $inv), $hc[6]))
@@ -139,10 +144,12 @@ if (-not $NoWash) {
         $lines.Add(('wash {0} {1} {2} {3} {4}' -f $wc[0], $wc[1], $wc[2], $wc[3], $wc[4]))
     }
 }
-# $env:LAMP_BENCH_ONLY = "w100,n100": only those street-lamp cases (no lamp cases, headlights or wash): a quick look at one change.
+# $env:LAMP_BENCH_ONLY = "w100,n100,h100": only those street-lamp and headlight cases (no lamp cases or wash): a quick look at one change
+# (the checks of the cases left out FAIL as missing). $env:LAMP_BENCH_PARTS, _OLD, _SHOTS, _COUNT, _SOFT: LampBench.cs. Before a release also
+# LAMP_BENCH_SIZE=3840x2160 with LAMP_BENCH_JITTER=1 and LAMP_BENCH_ONLY=n100,w100 (the TAA's jitter; over 1620 lines the depth's blocks are 8 px).
 if ($env:LAMP_BENCH_ONLY) {
     $only = $env:LAMP_BENCH_ONLY.Split(',')
-    $kept = @($lines | Where-Object { $_ -match '^(lamps|leaf|style) ' -or ($_ -match '^wide (\S+) ' -and $only -contains $Matches[1]) })
+    $kept = @($lines | Where-Object { $_ -match '^(lamps|leaf|style) ' -or ($_ -match '^(?:wide|head) (\S+) ' -and $only -contains $Matches[1]) })
     $lines = New-Object System.Collections.Generic.List[string]
     foreach ($l in $kept) { $lines.Add($l) }
 }
@@ -192,10 +199,15 @@ foreach ($line in ($got | Where-Object { $_ -notlike '#*' -and $_ -ne 'done' -an
         if ($behind -and $li -eq 2) { continue }
         if ($x -ge 0.9 * $c.Reach) { $edge = $true }
         # Within 2 degrees of a spot's rim: the light rises from 0 inside a pixel or two there.
-        if ($cosw -lt 1.0 -and [math]::Abs([math]::Acos([math]::Max(-1.0, [math]::Min(1.0, -$spot))) - [math]::Acos(-$cosw)) -lt 0.035) { $coneEdge = $true }
+        $outer = -$cosw
+        if ($c.Vehicle -eq 3 -and $cosw -lt 0) { $outer = [math]::Max(0.0, 1.0 - 1.68 * (1.0 + $cosw)) }
+        if ($cosw -lt 1.0 -and [math]::Abs([math]::Acos([math]::Max(-1.0, [math]::Min(1.0, -$spot))) - [math]::Acos($outer)) -lt 0.035) { $coneEdge = $true }
         $lampPeak = [math]::Max($lampPeak, [math]::Max($q[5], [math]::Max($q[6], $q[7])))
         # Lamps.Cone (edge 0: the game's smoothstep from the axis to the edge, as decoded).
         $cone = if ($c.Beam -gt 0) { $lampsType::Cone(-$spot, -$cosw, $c.Beam) } else { Smooth01 (($spot - $cosw) / (-$cosw - 1.0)) }
+        if ($c.Vehicle -eq 3 -and $cosw -lt 0) {
+            $cone = $lampsType::Cone(-$spot, $outer, 0.25 * $c.Beam) * (1.0 + $cosw) / (1.0 - $outer)
+        }
         $back = Smooth01 (($spot - 1.0) / -2.0)
         # Spotlight spill (Lamps.Spill, every spot on the bench, not vehicles'): the beam and the leak as one.
         if ($c.Spill -lt 1.0 -and $c.Vehicle -ne 1 -and $cosw -lt 1.0) {
@@ -240,6 +252,7 @@ foreach ($c in $cases) {
         }
         $peak = [math]::Max($r.W[0], [math]::Max($r.W[1], $r.W[2]))
         if ($peak -lt 1e-3) {
+            if ($Detail -and ($r.M | Measure-Object -Maximum).Maximum -gt 2e-3) { Write-Host "stray $($c.Name) $($r.View) $($r.Point) got $($r.M) want $($r.W)" }
             if ([math]::Max($r.M[0], [math]::Max($r.M[1], $r.M[2])) -gt 2e-3) { $darkBad++ }
             continue
         }
@@ -394,6 +407,54 @@ foreach ($v in 'point', 'spot') {
     $f = $wideRows["w100 $v"]
     if ($f) { Check "street lamps at 100%, $v view: the palm's trunk casts its shadow (inside under 50%) and darkens no ground behind it as seen (false under 4%)" ($f.Trunk -lt 0.5 -and $f.TrunkN -gt 100 -and $f.False -lt 0.04) ("trunk inside {0:F3} ({1}), false {2:P1}" -f $f.Trunk, $f.TrunkN, $f.False) }
 }
+if ($mapped -and (!$env:LAMP_BENCH_PARTS -or 'palm' -in $env:LAMP_BENCH_PARTS.Split(','))) {
+    $edges = @($got | Where-Object { $_ -like 'widepalm * RealLight/Lamps' })
+    Check "close palm: two edges from each camera" ($edges.Count -eq 4) "$($edges.Count) edges"
+    foreach ($line in $edges) {
+        $q = $line.Split(' ')
+        Check "palm edge at height $($q[1]), side $($q[2]): under 3 px RMS, shadow present" ((D $q[3]) -lt 3 -and (D $q[4]) -gt 20) "$($q[3]) px RMS, $($q[4]) px from axis"
+    }
+}
+# 2026-12-25, the author's pictures (a trunk's shadow cut into bars, a pole's torn along its edge): a street with a lamp on an arm, a sign
+# post, a tree and bumpy ground (LampBench.RunCut, against rays): light left inside each shadow, lit ground darkened, and (almost) nothing moving
+# from frame to frame. Before: the sign 0.38..0.42, the crown 0.22..0.23, lit 1.1..2.4%, frames 0.006 apart, 0.10..0.19 with the jitter (now 0.001). (The trunk from above is
+# not held: the crown hides half of it from the camera, and the depth knows only what the camera sees.)
+if ($mapped) {
+    $cutMost = @{ tree = @{ pole = 0.05; trunk = 0.12; crown = 0.16 }; pole = @{ pole = 0.02 }; above = @{ pole = 0.05; sign = 0.20; crown = 0.18 } }
+    foreach ($l in ($got | Where-Object { $_ -match '^widecut (w100|n100) 0 ' })) {
+        $q = $l.Split('|'); $h = $q[0].Trim().Split(' '); $good = $true; $cells = @()
+        foreach ($p in $q[1..($q.Count - 1)]) {
+            $w = $p.Trim().Split(' ')
+            if ($cutMost[$h[3]].ContainsKey($w[0])) { $v = D $w[2]; $cells += ("{0} {1:F3}" -f $w[0], $v); if ($v -ge $cutMost[$h[3]][$w[0]] -or (D $w[1]) -lt 10) { $good = $false } }
+            if ($w[0] -eq 'lit') { $v = D $w[2]; $cells += ("lit ground darkened {0:P1}" -f $v); if ($v -ge 0.025) { $good = $false } }
+            if ($w[0] -eq 'frame') { $v = D $w[1]; $cells += ("from frame to frame {0:E1}" -f $v); if ($v -ge $(if ($env:LAMP_BENCH_JITTER -eq "1") { 5e-3 } else { 1e-3 })) { $good = $false } }
+        }
+        Check "street lamps, the street, $($h[1]), $($h[3]) view: the shadows whole, their edges clean and still" $good ($cells -join ', ')
+    }
+}
+# 2026-12-25, the author: a lamp inside a tree, its shadow "grainy, flicky, and shredded": every leaflet a thing, all or nothing by pixel
+# (specks 0.26 where the ray-cast shadow has 0.04, 0.17 from frame to frame under the jitter). Leaves are a depth of shade since: as even
+# as the truth, as dark on the whole. (Where each blotch lies is not held: it is by leaves the camera does not see.)
+if ($mapped) {
+    foreach ($l in ($got | Where-Object { $_ -match '^wideleaf \S+ 0 ' })) {
+        $q = $l.Split('|'); $h = $q[0].Trim().Split(' '); $m = $q[1].Trim().Split(' '); $s = $q[3].Trim().Split(' '); $f = $q[4].Trim().Split(' ')
+        $speck = D $s[1]; $true1 = D $s[2]; $mean = D $m[1]; $mean1 = D $m[2]; $frame = D $f[1]
+        Check "street lamps, a lamp inside a tree, $($h[3]) view: its leaves' shade as even as the ray-cast shadow, still, as dark within 0.15" `
+            ((D $m[0]) -gt 1000 -and $speck -lt 1.6 * $true1 -and [Math]::Abs($mean - $mean1) -lt 0.15 -and $frame -lt 0.045) `
+            ("specks {0:F3} (the truth {1:F3}), from frame to frame {2:F3}, light left {3:F3} (the truth {4:F3})" -f $speck, $true1, $frame, $mean, $mean1)
+    }
+}
+# 2026-12-24: with the depth's blocks (Lamps.shader LampLitMap; Direct3D 11 only, every other API walks by steps as before): nothing thin
+# passed over, from the views a player has too: from beside the lamp with its head out of the picture (zoom), with the lamp behind the
+# camera (behind), from low over the street (low). By steps: inside 0.31 / 0.32 / 0.85 / 0.17 / 0.27, the pole's own shadow 0.97 lit in zoom.
+if ($mapped) {
+    foreach ($want in @(@('point', 0.10, 0.03), @('spot', 0.15, 0.03), @('zoom', 0.10, 0.07), @('behind', 0.10, 0.03), @('low', 0.10, 0.03))) {
+        $f = $wideRows["w100 $($want[0])"]
+        if (-not $f) { Check "street lamps by the depth's blocks, $($want[0]) view: readings" $false "missing"; continue }
+        Check ("street lamps by the depth's blocks, {0} view: under {1:P0} of the light left in the casters' shadows, the lamp's own pole's under 12%, under {2:P0} of the lit ground darkened" -f $want[0], $want[1], $want[2]) `
+            ($f.In -lt $want[1] -and $f.Pole -lt 0.12 -and $f.PoleN -gt 100 -and $f.False -lt $want[2] -and -not $f.Stale) ("inside {0:F3}, pole {1:F3} ({2}), false {3:P1}" -f $f.In, $f.Pole, $f.PoleN, $f.False)
+    }
+}
 # 2026-11-23: the street lamps' fade, lines and cull in Lamps.shader as Lamps.cs has them.
 $lampsText = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot "..\UnityProject\Assets\RealLight\Lamps.shader"))
 $tied = @()
@@ -419,6 +480,8 @@ Write-Host "  along two shadows (point lamp): case view line | points | mean sha
 $lineRows = @{}
 foreach ($l in ($got | Where-Object { $_ -like 'wideline *' })) {
     $q = $l.Split(' ')
+    # Some views have no visible points on this line. 4..3 would parse the line name as a number.
+    if ($q.Count -lt 6) { continue }
     $pts = @($q[4..($q.Count - 1)] | ForEach-Object { $p = $_.Split(':'); [pscustomobject]@{ Z = (D $p[0]); Mean = (D $p[1]); Stray = (D $p[2]) } })
     if ($pts.Count -lt 2) { continue }
     $rise = 0.0; for ($i = 1; $i -lt $pts.Count; $i++) { $rise = [Math]::Max($rise, [Math]::Abs($pts[$i].Mean - $pts[$i - 1].Mean)) }
@@ -432,6 +495,8 @@ foreach ($l in ($got | Where-Object { $_ -like 'wideline *' })) {
 $pl = $lineRows["w100 point pole"]
 if ($pl) { Check "street lamps at 100%, point view: the lamp's own pole's shadow kept along the ground behind it (mean share under 25%)" ($pl.Mean -lt 0.25 -and $pl.N -ge 30) ("mean {0:F3} over {1} points ({2:F3}..{3:F3})" -f $pl.Mean, $pl.N, $pl.Min, $pl.Max) }
 else { Check "street lamps at 100%, point view: the lamp's own pole's shadow" $false "no wideline" }
+# 2026-12-24: whole and still with the depth's blocks: no gap along it, no point that comes and goes by the frame (the grain the author saw).
+if ($mapped -and $pl) { Check "street lamps by the depth's blocks: the lamp's own pole's shadow without a gap (under 10% at any point) and still (no point off its mean by over 5%)" ($pl.Max -lt 0.10 -and $pl.StrayMost -lt 0.05) ("most {0:F3}, stray most {1:F3}" -f $pl.Max, $pl.StrayMost) }
 if ($env:LAMP_BENCH_LINES) {
     foreach ($row in ($lineRows.Values | Sort-Object Case, View, Line)) {
         Write-Host ("    {0} {1} {2}: {3}" -f $row.Case, $row.View, $row.Line, (($row.Points | ForEach-Object { "{0:F2}={1:F2}" -f $_.Z, $_.Mean }) -join ' '))

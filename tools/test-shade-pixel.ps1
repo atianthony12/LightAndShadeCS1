@@ -20,6 +20,7 @@
 #   - at half size (the Medium preset), every view probe within 3% of the full size's (4% under
 #     2 degrees, under the dusk's light);
 #   - the faster gather's depth pyramid: within 2.5% of the gather without it (4% two levels coarser);
+#   - the lighter gather (half the rays, the Medium preset): within 4% of the full one, 8% as shipped;
 #   - Creases in sunlight: at 0 nothing moves; at 100% a crease on the facade darkens, open ground
 #     does not (the open roof by a few percent at a low sun).
 # The view camera has the game's clip planes (near 1.25 m, far 20 km): its depth's precision. The
@@ -184,6 +185,22 @@ $m = MipWorst $hf '_mipshalf'
 Check "depth pyramid at half size: every view probe within 2.5% of half size without it" ($m[0] -lt 0.025) ("worst {0:P1} ({1})" -f $m[0], $m[1])
 $m = MipWorst $t '_mips2'
 Check "depth pyramid two levels coarser: every view probe within 4% of the gather without it" ($m[0] -lt 0.04) ("worst {0:P1} ({1})" -f $m[0], $m[1])
+
+# The lighter gather (ShadeByPixelSlices 2, the Medium preset; bench -IndirectLight): half the rays, at half size, against
+# all of them at half size: alone, and with what the mod ships with (bent normals, the city's heights, the pyramid).
+# Measured 2026-12-24: alone worst 3.1% (pm+00.0 v-street), mean 0.3%; as shipped worst 6.5% (am+00.0 v-back-low, darker), mean
+# 1.3%: with fewer directions the city's share over the screen's is found a little larger in deep shade.
+$shipped = @('-Bent', '1', '-BentVariant', '1', '-OverhangDepth', '3', '-City', '-CitySky', '1', '-CityShadows', '1', '-DepthMips')
+$log = & powershell -NoProfile -ExecutionPolicy Bypass -File $bench @common -Indirect on -IndirectHalf -IndirectLight -Tag _light 2>&1
+Check "bench, half the rays" ($LASTEXITCODE -eq 0) (($log | Where-Object { $_ -like '*the engine against*' }) -replace '^\S+\s+', '')
+$log = & powershell -NoProfile -ExecutionPolicy Bypass -File $bench @common -Indirect on -IndirectHalf @shipped -Tag _ship 2>&1
+Check "bench, as shipped" ($LASTEXITCODE -eq 0) (($log | Where-Object { $_ -like '*the engine against*' }) -replace '^\S+\s+', '')
+$log = & powershell -NoProfile -ExecutionPolicy Bypass -File $bench @common -Indirect on -IndirectHalf -IndirectLight @shipped -Tag _shiplight 2>&1
+Check "bench, half the rays, as shipped" ($LASTEXITCODE -eq 0) (($log | Where-Object { $_ -like '*the engine against*' }) -replace '^\S+\s+', '')
+$m = MipWorst $hf '_light'
+Check "half the rays: every view probe within 4% of all of them, and not the same picture" ($m[0] -lt 0.04 -and $m[0] -gt 0.0) ("worst {0:P1} ({1})" -f $m[0], $m[1])
+$m = MipWorst (Import-Csv (Join-Path $Out "colour_ship-views.tsv") -Delimiter "`t") '_shiplight'
+Check "half the rays, as shipped: every view probe within 8% of all of them, and not the same picture" ($m[0] -lt 0.08 -and $m[0] -gt 0.0) ("worst {0:P1} ({1})" -f $m[0], $m[1])
 
 # Creases in sunlight (the row SunCreases, bench -SunCreases; _RLGatherSun): with the facade (a recess
 # under an overhang, letters off a sunlit wall). At 0 every view probe as with no switch at all; at 100%

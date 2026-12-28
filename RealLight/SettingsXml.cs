@@ -558,7 +558,7 @@ namespace RealLight
         /// What a profile's file holds for the rows a look owns (LookPresets.Owns), as the looks hold values (a slider's
         /// own value, clamped to its range; a switch 0 or 1; a choice its number), read WITHOUT putting anything in.
         /// A row the file lacks is not in it (an older file: such a row is left alone when the profile is picked, and
-        /// never counts as unsaved). Rows it holds that no look owns (an old preset's quality-tier rows) are not in it.
+        /// never counts as unsaved), but the day tone: 0. Rows it holds that no look owns (an old preset's quality-tier rows) are not in it.
         /// Null, and why, if the text is not a settings file.
         /// </summary>
         public static Dictionary<Row, float> ProfileValuesOf(string text, out string error)
@@ -583,9 +583,17 @@ namespace RealLight
                 float raw;
                 if (values.TryGetValue(row.Name, out value) && TryRaw(row, value, out raw))
                     kept[row] = raw;
+                else if (IsDayRow(row) && !values.ContainsKey(row.Name))
+                    kept[row] = 0f; // a profile from before the row holds none (Apply puts 0 in)
             }
 
             return kept;
+        }
+
+        /// <summary>The two rows of 2026-12-27's day, the day tone and the sunlit detail: a profile without one was saved before it, and keeps its day.</summary>
+        private static bool IsDayRow(Row row)
+        {
+            return row.Float != null && (row.Float == Settings.DayTone || row.Float == Settings.SunlitDetail);
         }
 
         /// <summary>A file's text for one row as the looks hold the value; false when it would be ignored on a read.</summary>
@@ -818,6 +826,19 @@ namespace RealLight
                 MarkDirty();
             }
 
+            // But the day's two rows (IsDayRow): left as they are, a visit to Cinematic (100%) would stay in every older profile
+            // picked after it.
+            foreach (Row row in SettingsCatalog.Rows)
+            {
+                if (which == null || !IsDayRow(row) || row.Float.value == 0f || !result.Missing.Remove(row.Name))
+                    continue;
+                row.Float.value = 0f;
+                result.ChangeList.Add(row.Name + " (none in a profile from before it) " + ValueText(row));
+                if (changedRows != null)
+                    changedRows.Add(row);
+                MarkDirty();
+            }
+
             // A row the quality tier covers that the file did not hold (2026-12-09: TextureAniso, new) takes the stored tier's
             // value when the stored Performance is a tier (Presets.FillMissingFromTier), so a Low player stays Low rather than
             // reading Custom for a row they never saw; on Custom it keeps its default. Never for a profile (which != null:
@@ -843,6 +864,49 @@ namespace RealLight
                 result.ChangeList.Add("AntialiasingMode (from the retired Antialiasing " + oldAa + ") " + Settings.AntialiasingMode.value);
                 if (which == null)
                     MarkDirty();
+            }
+
+            // 2026-12-25: "Horizon softness" became the width of a band instead of a strength (Horizon.SoftWeight): the old numbers say
+            // nothing about it (10% was the default), so a file or profile with the old row takes the new default; 0% stays 0%.
+            string oldSoft;
+            double oldSoftness;
+            if (Settings.HorizonBlend != null && result.Missing.Contains("HorizonBlend") && values.TryGetValue("HorizonSoftness", out oldSoft) &&
+                SettingsXmlFormat.TryParseNumber(oldSoft, out oldSoftness))
+            {
+                result.Missing.Remove("HorizonBlend");
+                Settings.HorizonBlend.value = oldSoftness > 0.0 ? Settings.Defaults.HorizonBlend : 0f;
+                result.ChangeList.Add("HorizonBlend (from the retired HorizonSoftness " + oldSoft + ") " + Settings.HorizonBlend.value);
+                if (which == null)
+                    MarkDirty();
+            }
+
+            // The Performance tab's switches over several parts (2026-12-27, PerfSettings.Align). A file without them is from
+            // before the allocation probe left the tab: left on, it is switched off once, as nothing in the panel could.
+            if (which == null && Settings.FasterProps != null)
+            {
+                bool before = result.Missing.Contains("FasterProps");
+                foreach (BoolSetting group in new[] { Settings.FasterProps, Settings.FasterTrees, Settings.FasterBuildings })
+                {
+                    bool missing = result.Missing.Remove(group.name);
+                    if (Performance.PerfSettings.Align(group, missing))
+                        result.ChangeList.Add(group.name + (missing ? " (from its parts) " : " (its parts follow it) ") + (group.value ? "true" : "false") +
+                                              ": " + Performance.PerfSettings.DescribeParts(group));
+                    if (missing)
+                        MarkDirty();
+                }
+
+                if (before && Settings.AllocProbe.value)
+                {
+                    Settings.AllocProbe.value = false;
+                    result.ChangeList.Add("AllocProbe (no longer on the Performance tab) true -> false");
+                }
+            }
+
+            // The Full detail distance and its three sliders agree (2026-12-27). A file from before them reads as Game default.
+            if (which == null && Settings.DetailDistance != null && Performance.DetailDistance.Align(result.Missing.Contains("DetailDistance")))
+            {
+                result.ChangeList.Add("DetailDistance (with its distances) " + Performance.DetailDistance.Describe());
+                MarkDirty();
             }
 
             // A retired look (2026-11-22: only Natural and Cinematic) reads as the look its rows match, else Custom; no
@@ -940,6 +1004,20 @@ namespace RealLight
                 MarkDirty();
             }
 
+            // A file from before the day tone (2026-12-27): an untouched built-in Cinematic takes it, anyone else
+            // keeps their day. After the moves above, which bring an older untouched Cinematic to today's with both in it.
+            if (which == null && result.Missing.Contains("DayTone"))
+            {
+                foreach (Row row in LookPresets.MoveToDayTone())
+                {
+                    result.Missing.Remove(row.Name);
+                    result.ChangeList.Add(row.Name + " (Cinematic's day) " + ValueText(row));
+                    if (changedRows != null)
+                        changedRows.Add(row);
+                    MarkDirty();
+                }
+            }
+
             // Any file from before 0.1.4 (no FsrForAll): SMAA + FSR 3.1 for everyone, once, whatever the look, profile or
             // anti-aliasing picked before (the author, 2026-12-21: "SMAA + FSR should become the default for everyone"; the
             // anti-aliasing is no look's or profile's row since, MyPresets.IsAntialiasing). The player can pick another after.
@@ -970,9 +1048,29 @@ namespace RealLight
             if (result.Missing.Remove("Profile") && Settings.Profile != null && Settings.Look != null)
             {
                 // On Custom, a file of the player's own that holds exactly these values is the pick instead (0.1.1's
-                // "Load" left the panel on Custom).
+                // "Load" left the panel on Custom). Such a file holds no sunlit detail either: compared at 0, as a profile without it reads.
+                if (Profiles.IdOf(Settings.Look.value) == null && result.Missing.Contains("SunlitDetail") && Settings.SunlitDetail != null)
+                    Settings.SunlitDetail.value = 0f;
                 Settings.Profile.value = Profiles.IdOf(Settings.Look.value) ?? Profiles.FileMatchingNow() ?? string.Empty;
                 result.ChangeList.Add("Profile (the look last shown) '" + Settings.Profile.value + "'");
+                MarkDirty();
+            }
+
+            // A file from before the sunlit detail (0.1.5 and older): the row stands at its default, Natural's 100% (the author,
+            // 2026-12-28: "update Natural"). Who does not follow Natural or an untouched look keeps the day they had. After the
+            // looks' moves and the pick above, which say who that is.
+            if (startup && which == null && result.Missing.Remove("SunlitDetail") && Settings.SunlitDetail != null)
+            {
+                bool keeps = LookPresets.KeepsOldDaylight();
+                if (keeps)
+                {
+                    Settings.SunlitDetail.value = 0f;
+                    LookPresets.Sync();
+                }
+
+                Log.Msg("setting: the sunlit surfaces' detail, new since this file: " +
+                        (keeps ? "0%, the daylight as it was (a profile or a look of the player's own)" : "100%, the look's"));
+                result.ChangeList.Add("SunlitDetail " + (keeps ? "(the day kept) 0" : "(the look's) 100"));
                 MarkDirty();
             }
 
@@ -1011,6 +1109,10 @@ namespace RealLight
             "DebugTaaJitter", "DebugTaaBypass", "DebugFrameHeld", "DebugJitterAfterCull", "DebugLampNoise",
             // 2026-12-09: the Quick settings' anti-aliasing switch became the choice AntialiasingMode (read once above).
             "Antialiasing",
+            // 2026-12-25: a strength until 0.1.5, HorizonBlend's width since (read once above).
+            "HorizonSoftness",
+            // 2026-12-27: the hitch probe and its stack sampler are Frame Doctor's now.
+            "StutterProbe", "StutterSampler",
         };
 
         /// <summary>Stores one value written as text. Returns what went wrong, or null.</summary>

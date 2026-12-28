@@ -141,6 +141,9 @@
   <String key="ShadeByPixelSize.Label">GTAO/GI 分辨率</String>
   <String key="ShadeByPixelSize.Full">1/1</String>
   <String key="ShadeByPixelSize.Half">1/2（联合双边）</String>
+  <String key="ShadeByPixelSlices.Label">GTAO/GI 切片数</String>
+  <String key="ShadeByPixelSlices.Two">2</String>
+  <String key="ShadeByPixelSlices.Four">4</String>
   <String key="ShadeByPixelFast.Label">GTAO 深度金字塔（实验）</String>
   <String key="BounceColour.Label">SSIL（重投影辐射度）</String>
   <String key="CitySky.Label">高度场天空遮蔽</String>
@@ -197,6 +200,7 @@
   <String key="LampShadows.Label">聚光灯屏幕空间阴影</String>
   <String key="StreetLampShadows.Label">点光/广角聚光屏幕空间阴影</String>
   <String key="HeadlightShadows.Label">前照灯屏幕空间阴影</String>
+  <String key="SmallHalos.Label">小型灯光光晕</String>
 
   <String key="Group.Shadows">阴影</String>
 
@@ -270,7 +274,7 @@
   <String key="SkyBelowLook.Haze">地面 + 薄雾</String>
   <String key="SkyBelowLook.Sky">天空延伸</String>
   <String key="EdgeFade.Label">地图边缘淡出距离</String>
-  <String key="HorizonSoftness.Label">地平线柔和度</String>
+  <String key="HorizonBlend.Label">地平线柔和度</String>
 
   <String key="Group.Reflections">反射</String>
 
@@ -294,6 +298,8 @@
   <String key="ToneStrength.Label">色调曲线强度</String>
   <String key="ToneColour.Label">分离色调调色</String>
   <String key="DuskTone.Label">夜间分离色调</String>
+  <String key="DayTone.Label">日间分离色调</String>
+  <String key="SunlitDetail.Label">阳光下的表面细节</String>
   <String key="Definition.Label">局部对比度（小尺度）</String>
   <String key="DefinitionTrees.Label">植被局部对比度</String>
   <String key="ColouredLights.Label">保留自发光色度</String>
@@ -356,6 +362,20 @@
 
   <!-- ==================== Panel: Performance ==================== -->
 
+  <String key="DetailDistance.Label">完整细节距离</String>
+  <String key="DetailDistance.Game">游戏默认</String>
+  <String key="DetailDistance.Near">近</String>
+  <String key="DetailDistance.Balanced">均衡</String>
+  <String key="DetailDistance.Maximum">最高速度</String>
+  <String key="DetailDistance.Custom">自定义</String>
+  <String key="DetailBuildings.Label">建筑：完整细节</String>
+  <String key="DetailRoads.Label">道路：完整细节</String>
+  <String key="DetailMarkings.Label">IMT 标线：完整细节</String>
+  <String key="FarMarkings.Label">远处的 IMT 填充</String>
+  <String key="DetailDistanceHelp.Note">超过这个距离，建筑、道路和 Intersection Marking Tool（IMT）标线会以较低细节绘制。这能在大城市中提高 FPS，镜头拉远时最明显。近距离观看，或者显卡是瓶颈时，提升很小甚至没有。\n\n游戏默认：本模组在这里不做任何改动。\n近：只简化远处的道路和 IMT 标线。\n均衡：建筑也会简化，而且距离更近。建议先试这一项。\n最高速度：FPS 提升最多，但缩放时能看出变化。\n自定义：用下面的滑块设置你自己的距离。\n\nIMT 的线条、人行横道和道具超过各自的距离后会消失。填充和路灯仍然可见，除非关闭“远处的 IMT 填充”。</String>
+  <String key="FasterProps.Label">道具合批与实例化</String>
+  <String key="FasterTrees.Label">树木实例化与剔除</String>
+  <String key="FasterBuildings.Label">建筑快速路径与缓存</String>
   <String key="BatchProps.Label">道具合批（16/次绘制）</String>
   <String key="InstanceProps.Label">道具间接实例化</String>
   <String key="InstanceTrees.Label">树木 GPU 实例化</String>
@@ -364,9 +384,10 @@
   <String key="FastBuildings.Label">远处建筑快速路径</String>
   <String key="FastBuildingProps.Label">建筑道具列表缓存</String>
   <String key="ShadowBudget.Label">阴影投射体剔除</String>
-  <String key="FarMarkings.Label">1 公里外的 IMT 标线</String>
-  <String key="StutterProbe.Label">帧时间卡顿探针</String>
-  <String key="StutterSampler.Label">卡顿调用栈采样</String>
+  <String key="ShadowCascades.Label">阴影级联</String>
+  <String key="ShadowCascades.Game">游戏默认</String>
+  <String key="ShadowCascades.Two">2 级</String>
+  <String key="ShadowCascadesHelp.Note">阴影级联：游戏会把太阳的阴影按距离分段各画一遍，通常是四段。设为 2 后只画两段，减轻 CPU 负担：在一座密集城市中每帧节省 2 到 4 毫秒。代价是近处的阴影更模糊、更粗糙，放大镜头时也不再变清晰。“游戏默认”不做任何改动。“阴影投射体剔除”已包含此项。</String>
   <String key="AllocProbe.Label">内存分配探针</String>
 
   <!-- ==================== Panel: Unlock ==================== -->
@@ -459,6 +480,7 @@
 
   <String key="Unit.Percent">{0}%</String>
   <String key="Unit.Stops">{0} EV</String>
+  <String key="Unit.Metres">{0} 米</String>
   <String key="Unit.Kilometres">{0} 公里</String>
   <String key="Unit.Seconds">{0} 秒</String>
   <String key="Unit.Degrees">{0}°</String>

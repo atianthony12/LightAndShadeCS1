@@ -20,7 +20,51 @@ using UnityEngine.Rendering;
 /// </summary>
 public static class LampBench
 {
-    private const int Width = 1024, Height = 768;
+    // LAMP_BENCH_SIZE=3840x2160: every picture at that size (2026-12-24: over 1620 lines the depth's blocks are 8 px).
+    private static readonly int Width = SizeOf(0, 1024), Height = SizeOf(1, 768);
+
+    private static int SizeOf(int index, int none)
+    {
+        string size = Environment.GetEnvironmentVariable("LAMP_BENCH_SIZE");
+        return string.IsNullOrEmpty(size) ? none : int.Parse(size.Split('x')[index], CultureInfo.InvariantCulture);
+    }
+
+    // LAMP_BENCH_JITTER=1: each frame (_RLFrame) moved by its own part of a pixel as Light and Shade's TAA moves it
+    // (TemporalAA.Perspective, in OnPreRender: after the culling, before the blocks and the lamps are drawn).
+    private static void Jitter(Camera cam)
+    {
+        if (cam.name != "camera")
+            return;
+        int k = (int)Shader.GetGlobalFloat("_RLFrame") + 1;
+        cam.ResetProjectionMatrix();
+        Matrix4x4 p = cam.projectionMatrix;
+        cam.nonJitteredProjectionMatrix = p;
+        p.m02 += 2f * (Halton(k, 2) - 0.5f) / cam.pixelWidth;
+        p.m12 += 2f * (Halton(k, 3) - 0.5f) / cam.pixelHeight;
+        cam.projectionMatrix = p;
+    }
+
+    private static void Unjitter(Camera cam)
+    {
+        if (cam.name == "camera")
+            cam.ResetProjectionMatrix();
+    }
+
+    private static string NotNumbers(Color[] pixels)
+    {
+        int n = 0, first = -1;
+        for (int k = 0; k < pixels.Length; k++)
+            if (float.IsNaN(pixels[k].g) || float.IsInfinity(pixels[k].g)) { n++; if (first < 0) first = k; }
+        return n == 0 ? "0" : n + " (first at " + first % Width + "," + first / Width + ")";
+    }
+
+    private static float Halton(int index, int radix)
+    {
+        float result = 0f, share = 1f / radix;
+        for (; index > 0; index /= radix, share /= radix)
+            result += index % radix * share;
+        return result;
+    }
 
     private struct Lamp
     {
@@ -33,6 +77,70 @@ public static class LampBench
     {
         public string Name;
         public Vector3 At, Normal;
+    }
+
+    // ---- The depth's blocks (2026-12-24, Lighting/LampDepth.cs: Build is a copy of its own) ----------------------
+    // Drawn at BeforeLighting for the size each render has (its onPreCull), as the mod does. LAMP_BENCH_OLD=1: none (LampLitWide).
+    private static Material _mapMaterial;
+    private static Mesh _mapQuad;
+    private static RenderTexture _map;
+    private static CommandBuffer _mapBuffer;
+    private static bool _mapOn;
+
+    private static bool Part(string name)
+    {
+        string parts = Environment.GetEnvironmentVariable("LAMP_BENCH_PARTS");
+        return string.IsNullOrEmpty(parts) || Array.IndexOf(parts.Split(','), name) >= 0;
+    }
+
+    private static void MapFor(Camera cam)
+    {
+        if (_mapBuffer == null || cam.name != "camera")
+            return;
+        _mapBuffer.Clear();
+        if (!_mapOn)
+        {
+            Shader.DisableKeyword("RL_LAMP_MAP");
+            return;
+        }
+        BuildMap(_mapBuffer, _mapMaterial, _mapQuad, _map, cam.pixelWidth, cam.pixelHeight);
+    }
+
+    private static void BuildMap(CommandBuffer cb, Material material, Mesh quad, RenderTexture map, int width, int height)
+    {
+        int block = height > 1620 ? 8 : 4;
+        int w1 = (width + block - 1) / block, h1 = (height + block - 1) / block;
+        int w2 = (w1 + 3) / 4, h2 = (h1 + 3) / 4;
+        int w = w1 + w2, h = h1;
+        if (map.width != w || map.height != h)
+        {
+            map.Release();
+            map.width = w;
+            map.height = h;
+            map.Create();
+        }
+        int one = Shader.PropertyToID("_RLLampDepth1"), two = Shader.PropertyToID("_RLLampDepth2");
+        int src = Shader.PropertyToID("_RLLampDepthSrc"), size = Shader.PropertyToID("_RLLampDepthSize");
+        cb.GetTemporaryRT(one, w1, h1, 0, FilterMode.Point, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear);
+        cb.GetTemporaryRT(two, w2, h2, 0, FilterMode.Point, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear);
+        cb.SetGlobalFloat("_RLLampBlock", block);
+        cb.SetGlobalVector(size, new Vector4(width, height, 0f, 0f));
+        cb.SetRenderTarget(one);
+        cb.DrawMesh(quad, Matrix4x4.identity, material, 0, 0);
+        cb.SetGlobalTexture(src, one);
+        cb.SetGlobalVector(size, new Vector4(w1, h1, 0f, 0f));
+        cb.SetRenderTarget(two);
+        cb.DrawMesh(quad, Matrix4x4.identity, material, 0, 1);
+        cb.SetGlobalTexture(one, one);
+        cb.SetGlobalTexture(two, two);
+        cb.SetGlobalVector("_RLLampDepthSizes", new Vector4(w1, h1, w2, h2));
+        cb.SetRenderTarget(map);
+        cb.DrawMesh(quad, Matrix4x4.identity, material, 0, 2);
+        cb.ReleaseTemporaryRT(one);
+        cb.ReleaseTemporaryRT(two);
+        cb.SetGlobalTexture("_RLLampDepthMap", map);
+        cb.SetGlobalVector("_RLLampDepth", new Vector4(block, w1, 0f, 0f));
+        cb.EnableShaderKeyword("RL_LAMP_MAP");
     }
 
     public static void Run()
@@ -173,6 +281,24 @@ public static class LampBench
             cam.fieldOfView = 60f;
             cam.targetTexture = target;
             cam.AddCommandBuffer(CameraEvent.AfterLighting, buffer);
+            Shader mapShader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/RealLight/LampDepth.shader");
+            if (mapShader == null || !mapShader.isSupported)
+                throw new Exception("LampDepth " + (mapShader != null));
+            _mapMaterial = new Material(mapShader);
+            _mapQuad = new Mesh { vertices = new[] { new Vector3(-1f, -1f, 0f), new Vector3(-1f, 1f, 0f), new Vector3(1f, 1f, 0f), new Vector3(1f, -1f, 0f) }, triangles = new[] { 0, 1, 2, 0, 2, 3 } };
+            _map = new RenderTexture(16, 16, 0, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear) { filterMode = FilterMode.Point };
+            _mapBuffer = new CommandBuffer { name = "RealLight lamp depth" };
+            _mapOn = Environment.GetEnvironmentVariable("LAMP_BENCH_OLD") != "1";
+            cam.AddCommandBuffer(CameraEvent.BeforeLighting, _mapBuffer);
+            var mapOff = new CommandBuffer { name = "RealLight lamp depth off" };
+            mapOff.DisableShaderKeyword("RL_LAMP_MAP");
+            cam.AddCommandBuffer(CameraEvent.BeforeFinalPass, mapOff);
+            Camera.onPreCull += MapFor;
+            if (Environment.GetEnvironmentVariable("LAMP_BENCH_JITTER") == "1")
+            {
+                Camera.onPreRender += Jitter;
+                Camera.onPostRender += Unjitter;
+            }
 
             var views = new[]
             {
@@ -202,12 +328,12 @@ public static class LampBench
                 Shader.SetGlobalFloat("_RLLampCarReach", reach * reach);
                 if (mark > 0f)
                     Shader.SetGlobalFloat("_RLLampReach", 49f);
-                if (mark >= 3.5f)
+                if (mark >= 3.5f && mark < 5.5f)
                     Shader.SetGlobalFloat("_RLLampCarReach", 49f);
                 // Batched as a placed lamp is: the game's range baked in the area's mesh, the shader draws the reach.
                 bool group = c.Length > 7 && c[7] == "1";
                 // Spot edge (Lamps.Cone), 0 the game's beam.
-                Shader.SetGlobalFloat("_RLLampBeam", mark >= 3.5f ? 0.75f : (c.Length > 8 ? F(c[8]) : 0f));
+                Shader.SetGlobalFloat("_RLLampBeam", mark >= 3.5f && mark < 5.5f ? 0.75f : (c.Length > 8 ? F(c[8]) : 0f));
                 // Spotlight shadows in that many steps (0 none), every spot (the ground spot's 60 degrees too:
                 // its ground must not shade itself), the ledge there with them.
                 float shadowSteps = c.Length > 9 ? F(c[9]) : 0f;
@@ -381,6 +507,11 @@ public static class LampBench
             new { Name = "point", Lamp = 0, From = new Vector3(-69f, 13f, 14f), To = new Vector3(-83f, 0f, 1f) },
             new { Name = "spot", Lamp = 1, From = new Vector3(-69f, 13f, 54f), To = new Vector3(-83f, 0f, 41f) },
             new { Name = "pointfar", Lamp = 0, From = new Vector3(-25f, 60f, 70f), To = new Vector3(-83f, 0f, 1f) },
+            // 2026-12-24 (the author: the shadow shrinks zoomed in): at the pole's foot, the lamp over the picture's top; the lamp
+            // behind the camera; low over the ground 12 m off, only the poles' lower halves in the picture.
+            new { Name = "zoom", Lamp = 0, From = new Vector3(-78f, 5f, -7f), To = new Vector3(-85f, -0.5f, -3f) },
+            new { Name = "behind", Lamp = 0, From = new Vector3(-83f, 9f, 5f), To = new Vector3(-85f, 0f, -4f) },
+            new { Name = "low", Lamp = 0, From = new Vector3(-73f, 3f, 5f), To = new Vector3(-85f, 0f, -2f) },
         };
 
         foreach (string[] w in wides)
@@ -392,6 +523,20 @@ public static class LampBench
             // 2026-11-23: the night's shade the walk is culled against and the lamp's disc (unset 0: no cull, no disc).
             Vector4 more = w.Length > 10 ? new Vector4(F(w[7]), F(w[8]), F(w[9]), F(w[10])) : Vector4.zero;
             Shader.SetGlobalVector("_RLLampWideMore", more);
+            if (_mapOn && w[1] == "n100" && Part("palm"))
+            {
+                RunPalm(output, white, bark, cam, buffer, mesh, material, block, target, read, wide);
+                Shader reference = Shader.Find("Hidden/RealLightBench/LampsAB1");
+                if (reference != null)
+                {
+                    var previous = new Material(reference);
+                    previous.shaderKeywords = material.shaderKeywords;
+                    RunPalm(output, white, bark, cam, buffer, mesh, previous, block, target, read, wide);
+                    UnityEngine.Object.DestroyImmediate(previous);
+                }
+                if (Environment.GetEnvironmentVariable("LAMP_BENCH_PARTS") == "palm")
+                    continue;
+            }
             foreach (var view in views)
             {
                 Aim(cam, view.From, view.To);
@@ -405,6 +550,21 @@ public static class LampBench
                 Color[] other = Draw(cam, buffer, mesh, material, block, lamps, true, target, read, 1f, mark);
                 Shader.SetGlobalFloat("_RLFrame", 0f);
                 output.AppendLine("widestat " + w[1] + " " + view.Name + " " + Stats(cam, Width, Height, dark, off, on, other, lamps[view.Lamp].Position));
+
+                if (strength > 0f && mark == 0f && Environment.GetEnvironmentVariable("LAMP_BENCH_JITTER") == "1")
+                {
+                    Shader.SetGlobalVector("_RLLampWide", Vector4.zero);
+                    Shader.SetGlobalFloat("_RLFrame", 5f);
+                    Color[] shifted = Draw(cam, buffer, mesh, material, block, lamps, true, target, read, 1f, mark);
+                    Shader.SetGlobalFloat("_RLFrame", 0f);
+                    Shader.SetGlobalVector("_RLLampWide", wide);
+                    int changed = 0;
+                    for (int k = 0; k < shifted.Length; k++) if (Mathf.Abs(shifted[k].g - off[k].g) > 1e-5f) changed++;
+                    output.AppendLine("widejitter " + w[1] + " " + view.Name + " " + changed + " of " + shifted.Length + " pixels differ between two frames without the row; not a number: dark " + NotNumbers(dark) + " off " + NotNumbers(off) + " on " + NotNumbers(on) + " off at another frame " + NotNumbers(shifted));
+                }
+
+                if (strength > 0f && mark == 0f && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("LAMP_BENCH_PARTS")) && Part("pics"))
+                    Pictures(cam, dark, off, on, lamps[view.Lamp].Position, "lamp-map-" + w[1] + "-" + view.Name + ".png");
 
                 // 2026-11-23: what the TAA shows -- eight frames of the turning walk averaged -- and the grain of one frame and
                 // of the eight (each receiver's ratio against its four neighbours 2 px off).
@@ -425,7 +585,7 @@ public static class LampBench
                     // 8 m its top is under the ray) and its own pole's, 1.2 m off it (z -1.5 .. -13): each point's light share in the
                     // eight frames' mean, and how far one frame strays from it (the largest of the eight). A shadow "cut up" shows as
                     // the mean rising and falling along it; one "moving" as the frames straying.
-                    if (view.Lamp == 0)
+                    if (view.Lamp == 0 && Part("lines"))
                     {
                         var frames = new Color[8][];
                         for (int f = 0; f < 8; f++)
@@ -464,7 +624,7 @@ public static class LampBench
 
                 // Dynamic Resolution (root CLAUDE.md): the same frame into a target smaller and one larger than
                 // the camera's, set at onPreCull and cleared after; rendered twice; a size change between frames.
-                if (view.Name == "point" && strength > 0f && mark == 0f)
+                if (view.Name == "point" && strength > 0f && mark == 0f && Part("dr"))
                 {
                     foreach (var probe in new[] { new { Name = "small", W = 768, H = 576, Twice = false, Before = 0 },
                                                   new { Name = "large", W = 1536, H = 1152, Twice = false, Before = 0 },
@@ -490,11 +650,16 @@ public static class LampBench
             // 2026-12-08 (the author: the shadow behind a street lamp's pole "ghosting ... constantly emitting blobs", a dotted
             // blob in a near, steep view): what the TAA SHOWS, not the frames' plain mean (the 11-23 and 12-06 rounds judged by
             // that). The mod's row (n100) through TaaStudy's copy of RealLight/Taa's solver.
-            if (w[1] == "n100")
+            if (w[1] == "n100" && Part("taa"))
             {
                 TaaStudy(output, w[1], "top", cam, new Vector3(-82f, 15f, -5f), new Vector3(-85f, 0f, -3f), buffer, mesh, material, block, lamps, target, read, mark, wide);
                 TaaStudy(output, w[1], "point", cam, views[0].From, views[0].To, buffer, mesh, material, block, lamps, target, read, mark, wide);
             }
+
+            if (strength > 0f && mark == 0f && Part("cut"))
+                RunCut(output, w[1], white, bark, lampsGlobal, leaf, cam, buffer, mesh, material, block, target, read, wide);
+            if (strength > 0f && mark == 0f && Part("inside") && w[1] == "n100")
+                RunInside(output, w[1], white, bark, cam, buffer, mesh, material, block, target, read, wide);
 
             // The tree under its street light (11-15): its canopy's pixels as without the row.
             Aim(cam, new Vector3(-60f, 7f, 12f), new Vector3(-60f, 3f, 0f));
@@ -521,8 +686,9 @@ public static class LampBench
             // 2026-11-23: THE COST. The point view with Lamp reach 200% (the game's default), the three lamps drawn 32 times in
             // one buffer (a street's overlapping volumes), each frame waited for by a 1-pixel read: ms a frame with the row
             // off and on (the bench's own GPU; the difference is the walk's).
-            if (strength > 0f && mark == 0f)
+            if (strength > 0f && mark == 0f && Part("cost"))
             {
+                Shader ab = Shader.Find("Hidden/RealLightBench/LampsAB");
                 Aim(cam, views[0].From, views[0].To);
                 Shader.SetGlobalFloat("_RLLampReach", 4f);
                 // Off and on in turn, eight rounds, the fastest of each (the editor's own work comes and goes); at the bench's
@@ -533,7 +699,8 @@ public static class LampBench
                 {
                     cam.targetTexture = rt;
                     float msOff = float.MaxValue, msOn = float.MaxValue;
-                    for (int round = 0; round < 8; round++)
+                    // (With an A/B shader there its own twelve rounds below have these too.)
+                    for (int round = 0; round < (ab != null ? 1 : 8); round++)
                     {
                         msOff = Mathf.Min(msOff, Timed(cam, buffer, mesh, material, block, lamps, rt, read, Vector4.zero));
                         msOn = Mathf.Min(msOn, Timed(cam, buffer, mesh, material, block, lamps, rt, read, wide));
@@ -550,7 +717,101 @@ public static class LampBench
                 // +-5 ms at 4K, and the first run after a shader's change pays for its compiling): a copy of another Lamps.shader
                 // put at Assets/Bench/LampsAB.shader with its name changed to "Hidden/RealLightBench/LampsAB" is timed beside
                 // the current one, round by round (off, current, the copy), the fastest of twelve each. Delete the copy after.
-                Shader ab = Shader.Find("Hidden/RealLightBench/LampsAB");
+                // Several copies at once ("Hidden/RealLightBench/LampsAB1" .. 9, the depth's blocks drawn for each), 4K only: round by
+                // round without the row, the current shader, then each.
+                var many = new List<Material>();
+                for (int k = 1; k <= 9; k++)
+                {
+                    Shader one = Shader.Find("Hidden/RealLightBench/LampsAB" + k);
+                    if (one == null) continue;
+                    many.Add(new Material(one));
+                    many[many.Count - 1].EnableKeyword("MULTI_INSTANCE");
+                }
+                if (many.Count > 0)
+                {
+                    Shader.SetGlobalFloat("_RLLampReach", 4f);
+                    // The open ground's views, then a street full of poles, boxes and walls seen low along it (2026-12-24: open ground
+                    // is the blocks' best case).
+                    foreach (var shot in new[] { new { Name = "point", From = views[0].From, To = views[0].To, W = 3840, H = 2160 },
+                                                 new { Name = "point1080", From = views[0].From, To = views[0].To, W = 1920, H = 1080 },
+                                                 new { Name = "zoom", From = views[3].From, To = views[3].To, W = 3840, H = 2160 },
+                                                 new { Name = "low", From = views[5].From, To = views[5].To, W = 3840, H = 2160 },
+                                                 new { Name = "street", From = new Vector3(-88f, 4f, -32f), To = new Vector3(-84f, 1f, 10f), W = 3840, H = 2160 },
+                                                 new { Name = "streettop", From = new Vector3(-60f, 25f, -25f), To = new Vector3(-85f, 0f, 5f), W = 3840, H = 2160 } })
+                    {
+                        string shots = Environment.GetEnvironmentVariable("LAMP_BENCH_SHOTS");
+                        if (!string.IsNullOrEmpty(shots) && Array.IndexOf(shots.Split(','), shot.Name) < 0)
+                            continue;
+                        var clutter = new List<GameObject>();
+                        if (shot.Name.StartsWith("street"))
+                            for (int k = 0; k < 90; k++)
+                            {
+                                float x = -95f + (k * 7 % 20), z = -28f + (k * 11 % 61);
+                                clutter.Add(k % 3 == 0 ? Box("clutter", white, new Vector3(x, 1.2f, z), new Vector3(1.8f, 2.4f, 1.2f))
+                                          : k % 3 == 1 ? Box("clutter", white, new Vector3(x, 3f, z), new Vector3(0.15f, 6f, 0.15f))
+                                          : Box("clutter", white, new Vector3(x, 0.8f, z), new Vector3(4.2f, 1.6f, 1.8f)));
+                            }
+                        var big = new RenderTexture(shot.W, shot.H, 24, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear);
+                        cam.targetTexture = big;
+                        Aim(cam, shot.From, shot.To);
+                        // LAMP_BENCH_COUNT: the copies write a number (/ 64) in the shade's place: its mean, its tenths and a picture.
+                        if (Environment.GetEnvironmentVariable("LAMP_BENCH_COUNT") == "1")
+                        {
+                            var bigRead = new Texture2D(shot.W, shot.H, TextureFormat.RGBAFloat, false, true);
+                            var single = new[] { lamps[0] };
+                            Shader.SetGlobalVector("_RLLampWide", Vector4.zero);
+                            Color[] cd = Draw(cam, buffer, mesh, material, block, single, false, big, bigRead, 2f, mark);
+                            Color[] cf = Draw(cam, buffer, mesh, material, block, single, true, big, bigRead, 2f, mark);
+                            Shader.SetGlobalVector("_RLLampWide", wide);
+                            for (int k = 0; k < many.Count; k++)
+                            {
+                                Color[] cn = Draw(cam, buffer, mesh, many[k], block, single, true, big, bigRead, 2f, mark);
+                                var values = new List<float>();
+                                var png = new Texture2D(shot.W / 3, shot.H / 3, TextureFormat.RGB24, false);
+                                for (int i = 0; i < cn.Length; i++)
+                                {
+                                    float base0 = cf[i].g - cd[i].g, v = base0 > 1e-3f ? 1f - (cn[i].g - cd[i].g) / base0 : 0f;
+                                    if (base0 > 1e-3f) values.Add(64f * v);
+                                    int x = i % shot.W, y = i / shot.W;
+                                    if (x % 3 == 0 && y % 3 == 0) png.SetPixel(x / 3, y / 3, base0 > 1e-3f ? new Color(v, v, v) * 2f : new Color(0f, 0f, 0.3f));
+                                }
+                                png.Apply(false);
+                                File.WriteAllBytes("lamp-count-" + shot.Name + "-" + (k + 1) + ".png", png.EncodeToPNG());
+                                UnityEngine.Object.DestroyImmediate(png);
+                                values.Sort();
+                                double sum = 0; foreach (float v in values) sum += v;
+                                var row = new StringBuilder("widecount " + shot.Name + " " + (k + 1) + " mean " + (sum / values.Count).ToString("0.00") + " tenths");
+                                for (int q = 1; q <= 10; q++) row.Append(" " + values[Math.Min(values.Count - 1, values.Count * q / 10)].ToString("0"));
+                                output.AppendLine(row.ToString());
+                            }
+                            UnityEngine.Object.DestroyImmediate(bigRead);
+                            cam.targetTexture = own;
+                            UnityEngine.Object.DestroyImmediate(big);
+                            foreach (GameObject one in clutter) UnityEngine.Object.DestroyImmediate(one);
+                            continue;
+                        }
+                        // The current shader, then each copy: without the row and with it, the fastest of seven rounds.
+                        var ms = new float[2 * (many.Count + 1)];
+                        for (int k = 0; k < ms.Length; k++) ms[k] = float.MaxValue;
+                        for (int round = 0; round < 7; round++)
+                            for (int k = 0; k < ms.Length; k++)
+                            {
+                                // (The blocks as the mod has them: none while no lamp's shadow is wanted.)
+                                bool mapOn = _mapOn;
+                                _mapOn = mapOn && k % 2 != 0;
+                                ms[k] = Mathf.Min(ms[k], Timed(cam, buffer, mesh, k < 2 ? material : many[k / 2 - 1], block, lamps, big, read, k % 2 == 0 ? Vector4.zero : wide));
+                                _mapOn = mapOn;
+                            }
+                        var text = new StringBuilder("widecostmany " + w[1] + " " + shot.Name);
+                        for (int k = 0; k < ms.Length; k += 2) text.Append("  " + ms[k].ToString("0.0") + " " + ms[k + 1].ToString("0.0"));
+                        output.AppendLine(text.ToString());
+                        cam.targetTexture = own;
+                        UnityEngine.Object.DestroyImmediate(big);
+                        foreach (GameObject one in clutter) UnityEngine.Object.DestroyImmediate(one);
+                    }
+                    Shader.SetGlobalFloat("_RLLampReach", 1f);
+                    foreach (Material m in many) UnityEngine.Object.DestroyImmediate(m);
+                }
                 if (ab != null)
                 {
                     var abMaterial = new Material(ab);
@@ -560,14 +821,22 @@ public static class LampBench
                     foreach (RenderTexture rt in new[] { target, new RenderTexture(3840, 2160, 24, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear) })
                     {
                         cam.targetTexture = rt;
-                        float msOff = float.MaxValue, msOn = float.MaxValue, msAb = float.MaxValue;
+                        // The depth's blocks (2026-12-24) are drawn for the current shader alone: their cost is in its time, not in
+                        // the others'; the fourth number is the lamps without the row, the blocks drawn all the same.
+                        bool mapOn = _mapOn;
+                        float msOff = float.MaxValue, msOn = float.MaxValue, msAb = float.MaxValue, msMap = float.MaxValue;
                         for (int round = 0; round < 12; round++)
                         {
+                            _mapOn = false;
                             msOff = Mathf.Min(msOff, Timed(cam, buffer, mesh, material, block, lamps, rt, read, Vector4.zero));
+                            _mapOn = mapOn;
+                            msMap = Mathf.Min(msMap, Timed(cam, buffer, mesh, material, block, lamps, rt, read, Vector4.zero));
                             msOn = Mathf.Min(msOn, Timed(cam, buffer, mesh, material, block, lamps, rt, read, wide));
+                            _mapOn = false;
                             msAb = Mathf.Min(msAb, Timed(cam, buffer, mesh, abMaterial, block, lamps, rt, read, wide));
+                            _mapOn = mapOn;
                         }
-                        abLine += " " + S(msOff) + " " + S(msOn) + " " + S(msAb);
+                        abLine += " " + S(msOff) + " " + S(msOn) + " " + S(msAb) + " " + S(msMap);
                         cam.targetTexture = own;
                         if (rt != target)
                             UnityEngine.Object.DestroyImmediate(rt);
@@ -583,6 +852,518 @@ public static class LampBench
         Shader.SetGlobalVector("_RLLampWideMore", Vector4.zero);
         foreach (GameObject g in made)
             UnityEngine.Object.DestroyImmediate(g);
+    }
+
+    /// <summary>A lamp's leak as LampScale.Marked hands it over: a marked one in whole 1024ths, a road headlight's a quarter more.</summary>
+    private static float MarkedLeak(float leak, float mark)
+    {
+        return (mark > 0f ? Mathf.Round(leak * 1024f) / 1024f : leak) + mark;
+    }
+
+    // A thick trunk next to a lamp. Both tangent lines on flat asphalt project to
+    // straight lines. Measure the edge positions in pixels against a local chord.
+    private static void RunPalm(StringBuilder output, Material white, Material bark, Camera cam, CommandBuffer buffer,
+                                Mesh mesh, Material material, MaterialPropertyBlock block, RenderTexture target, Texture2D read, Vector4 wide)
+    {
+        Vector3 root = new Vector3(-40f, 0.01f, -70f);
+        var road = Box("palm road", white, root - Vector3.up * 0.05f, new Vector3(36f, 0.1f, 36f));
+        var tree = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        tree.GetComponent<Renderer>().sharedMaterial = bark;
+        tree.transform.position = root + Vector3.up * 5f;
+        tree.transform.localScale = new Vector3(0.65f, 5f, 0.65f);
+        var lamps = new[] { new Lamp { Position = root + new Vector3(1.15f, 4.5f, -1.45f), Direction = Vector3.down, Range = 24f, Cos = 100000f, Colour = Color.white * 8f } };
+        float fov = cam.fieldOfView;
+        cam.fieldOfView = 30f;
+        foreach (float height in new[] { 10f, 15f })
+        {
+            Vector3 centre = root + new Vector3(-2f, 0f, 2.5f);
+            Aim(cam, centre + new Vector3(0f, height, -10f), centre);
+            Vector3 start = cam.WorldToViewportPoint(root);
+            Vector3 end = cam.WorldToViewportPoint(root + new Vector3(-4.6f, 0f, 5.8f));
+            Shader.SetGlobalVector("_RLLampWide", Vector4.zero);
+            Color[] dark = Draw(cam, buffer, mesh, material, block, lamps, false, target, read, 1f, 0f);
+            Color[] off = Draw(cam, buffer, mesh, material, block, lamps, true, target, read, 1f, 0f);
+            Shader.SetGlobalVector("_RLLampWide", wide);
+            Color[] lit = Draw(cam, buffer, mesh, material, block, lamps, true, target, read, 1f, 0f);
+            int span = Math.Max(5, Height / 120);
+            foreach (int side in new[] { -1, 1 })
+            {
+                var edge = new float[Height];
+                double error = 0, width = 0;
+                int rows = 0;
+                for (int y = Height * 4 / 10; y < Height * 6 / 10; y++)
+                {
+                    int axis = (int)(Width * Mathf.Lerp(start.x, end.x, ((y + 0.5f) / Height - start.y) / (end.y - start.y)));
+                    for (int x = axis; x > 0 && x < Width; x += side)
+                    {
+                        int i = y * Width + x;
+                        float open = off[i].g - dark[i].g;
+                        if (open < 0.001f || lit[i].g - dark[i].g >= 0.5f * open) break;
+                        edge[y]++;
+                    }
+                    width += edge[y];
+                    edge[y] += side * axis;
+                    if (y >= Height * 4 / 10 + 2 * span)
+                    {
+                        float delta = edge[y - span] - 0.5f * (edge[y] + edge[y - 2 * span]);
+                        error += delta * delta;
+                        rows++;
+                    }
+                }
+                output.AppendLine(string.Format(CultureInfo.InvariantCulture, "widepalm {0} {1} {2:F3} {3:F2} {4}", height, side,
+                                                Math.Sqrt(error / rows), width / (Height * 6 / 10 - Height * 4 / 10), material.shader.name));
+            }
+        }
+        cam.fieldOfView = fov;
+        UnityEngine.Object.DestroyImmediate(tree);
+        UnityEngine.Object.DestroyImmediate(road);
+    }
+
+    // ---- The author's street (2026-12-25): shadows cut into bars, torn edges ------------------------------------
+    // An 8 m lamp on a 2.5 m arm (its pole 0.18 m), a sign's post (0.06 m), a tree 8 m off (a trunk of 0.3 m, a crown of small leaves:
+    // the normals' alpha 0) and a wall behind it, over bumpy ground, seen at 30 degrees as in the game: at 4K the way to the lamp is over
+    // 1000 pixels long. The mean of eight frames against the ray-cast truth (nine points of the lamp's disc).
+    //   widecut <case> <shader> <view> | per caster: pixels wholly in its shadow, the light left there, its spread (0 even: bars or
+    //   holes make it) | edge: pixels partly in shadow, how far off the truth | lit: wholly lit pixels, the share darkened over 10%
+    private struct CutHit { public int Kind; public float Share; public bool Leaf; }
+
+    private static void RunCut(StringBuilder output, string name, Material white, Material bark, Vector4 lampsGlobal, float leaf, Camera cam,
+                               CommandBuffer buffer, Mesh mesh, Material material, MaterialPropertyBlock block, RenderTexture target, Texture2D read, Vector4 wide)
+    {
+        var made = new List<GameObject>();
+        var solids = new List<Bounds>();
+        var leaves = new List<Bounds>();
+        var bumpy = new Material(white);
+        bumpy.SetFloat("_Bumps", 0.35f);
+        var at = new Vector3(-40f, 8f, -70f);
+        Func<string, Material, Vector3, Vector3, Bounds> add = (n, m, p, s) => { made.Add(Box(n, m, p, s)); return new Bounds(p, s); };
+        // The ground of this street, 1 cm over the bench's.
+        add("cut ground", bumpy, new Vector3(-40f, -0.04f, -70f), new Vector3(44f, 0.1f, 44f));
+        float ground = 0.01f;
+        solids.Add(add("cut pole", white, new Vector3(at.x - 2.5f, 4.2f, at.z), new Vector3(0.18f, 8.4f, 0.18f)));
+        solids.Add(add("cut sign", white, new Vector3(at.x + 5f, 1.25f, at.z - 3f), new Vector3(0.06f, 2.5f, 0.06f)));
+        solids.Add(add("cut trunk", bark, new Vector3(at.x + 8f, 2f, at.z), new Vector3(0.3f, 4f, 0.3f)));
+        solids.Add(add("cut arm", white, new Vector3(at.x - 1.25f, 8.35f, at.z), new Vector3(2.5f, 0.1f, 0.1f)));
+        solids.Add(add("cut head", white, new Vector3(at.x, 8.2f, at.z), new Vector3(0.6f, 0.2f, 0.6f)));
+        var wall = new Bounds(new Vector3(at.x + 15.5f, 5f, at.z), new Vector3(1f, 10f, 30f));
+        add("cut wall", white, wall.center, wall.size);
+        var crown = new Bounds(new Vector3(at.x + 8f, 5.2f, at.z), Vector3.one * 4f);
+        var random = new System.Random(12);
+        while (leaves.Count < 420)
+        {
+            var p = new Vector3((float)random.NextDouble() * 2f - 1f, (float)random.NextDouble() * 2f - 1f, (float)random.NextDouble() * 2f - 1f);
+            if (p.sqrMagnitude < 1f)
+                leaves.Add(add("cut leaf", bark, crown.center + p * 1.85f, new Vector3(0.22f, 0.22f, 0.22f)));
+        }
+        var lamps = new[] { new Lamp { Position = at, Direction = Vector3.down, Range = 26f, Cos = 100000f, Leak = 0f, Colour = Color.white * 8f } };
+        Shader.SetGlobalVector("_RLLampWide", wide);
+        float fov = cam.fieldOfView;
+        cam.fieldOfView = 30f;
+
+        var shaders = new List<Material> { material };
+        for (int k = 1; k <= 9; k++)
+        {
+            Shader one = Shader.Find("Hidden/RealLightBench/LampsAB" + k);
+            if (one == null) continue;
+            var copy = new Material(one);
+            copy.EnableKeyword("MULTI_INSTANCE");
+            shaders.Add(copy);
+        }
+
+        foreach (var view in new[] { new { Name = "tree", From = new Vector3(-56f, 16f, -92f), To = new Vector3(-34f, 1f, -69f) },
+                                     new { Name = "pole", From = new Vector3(-46f, 15f, -83f), To = new Vector3(-43.5f, 1f, -70f) },
+                                     new { Name = "above", From = new Vector3(-48f, 26f, -84f), To = new Vector3(-36f, 1f, -69f) } })
+        {
+            string only = Environment.GetEnvironmentVariable("LAMP_BENCH_VIEW");
+            if (!string.IsNullOrEmpty(only) && Array.IndexOf(only.Split(','), view.Name) < 0)
+                continue;
+            Aim(cam, view.From, view.To);
+            Shader.SetGlobalFloat("_RLFrame", 0f);
+            Shader.SetGlobalVector("_RLLampWide", Vector4.zero);
+            Color[] dark = Draw(cam, buffer, mesh, material, block, lamps, false, target, read, 1f, 0f);
+            Color[] off = Draw(cam, buffer, mesh, material, block, lamps, true, target, read, 1f, 0f);
+            Shader.SetGlobalVector("_RLLampWide", wide);
+            // The truth, every fourth pixel: 0 pole 1 sign 2 trunk 3 crown.
+            const int Step = 4;
+            int tw = Width / Step, th = Height / Step;
+            var hits = new CutHit[tw * th];
+            for (int y = 0; y < th; y++)
+                for (int x = 0; x < tw; x++)
+                {
+                    var hit = new CutHit { Kind = -2 };
+                    Ray ray = cam.ViewportPointToRay(new Vector3((x * Step + 0.5f) / Width, (y * Step + 0.5f) / Height, 0f));
+                    float t = ray.direction.y < -1e-4f ? (ground - ray.origin.y) / ray.direction.y : 1e9f, tw1;
+                    if (wall.IntersectRay(ray, out tw1) && tw1 < t) t = tw1;
+                    Vector3 p = ray.origin + ray.direction * t;
+                    int k = y * Step * Width + x * Step;
+                    if (t < 1e8f && Mathf.Abs(p.x + 40f) < 21.9f && Mathf.Abs(p.z + 70f) < 21.9f && off[k].g - dark[k].g > 1e-3f
+                        && !Blocked(ray, t - 0.02f, solids) && !(crown.IntersectRay(ray) && Blocked(ray, t - 0.02f, leaves)) && (p - at).magnitude < 20f)
+                    {
+                        hit.Kind = -1;
+                        Vector3 l = (at - p).normalized, t1 = Vector3.Cross(l, Vector3.right).normalized, t2 = Vector3.Cross(l, t1);
+                        for (int s = 0; s < 9; s++)
+                        {
+                            float a = s * Mathf.PI / 4f, r = s == 8 ? 0f : 0.045f;
+                            Vector3 way = at + (t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a)) * r - p;
+                            var shadow = new Ray(p + l * 0.03f, way.normalized);
+                            int kind = -1;
+                            float d;
+                            for (int i = 0; i < 3 && kind < 0; i++)
+                                if (solids[i].IntersectRay(shadow, out d) && d < way.magnitude - 0.5f) kind = i;
+                            if (kind < 0 && crown.IntersectRay(shadow) && Blocked(shadow, way.magnitude - 0.5f, leaves)) kind = 3;
+                            if (kind >= 0) { hit.Kind = kind; hit.Share += 1f / 9f; }
+                        }
+                    }
+                    hits[y * tw + x] = hit;
+                }
+
+            for (int m = 0; m < shaders.Count; m++)
+            {
+                var lit = new float[tw * th];
+                float[] first = null;
+                for (int f = 0; f < 8; f++)
+                {
+                    Shader.SetGlobalFloat("_RLFrame", f);
+                    // (With the jitter the bumps under a pixel are others every frame: its light without the row at the same one.)
+                    if (f > 0 && Environment.GetEnvironmentVariable("LAMP_BENCH_JITTER") == "1")
+                    {
+                        Shader.SetGlobalVector("_RLLampWide", Vector4.zero);
+                        dark = Draw(cam, buffer, mesh, material, block, lamps, false, target, read, 1f, 0f);
+                        off = Draw(cam, buffer, mesh, material, block, lamps, true, target, read, 1f, 0f);
+                        Shader.SetGlobalVector("_RLLampWide", wide);
+                    }
+                    Color[] one = Draw(cam, buffer, mesh, shaders[m], block, lamps, true, target, read, 1f, 0f);
+                    for (int y = 0; y < th; y++)
+                        for (int x = 0; x < tw; x++)
+                        {
+                            int k = y * Step * Width + x * Step;
+                            CutHit hit = hits[y * tw + x];
+                            float open = off[k].g - dark[k].g;
+                            if (hit.Kind > -2) lit[y * tw + x] += 0.125f * (open > 1e-3f ? (one[k].g - dark[k].g) / open : 1f - hit.Share);
+                        }
+                    if (f == 0) first = (float[])lit.Clone();
+                }
+                Shader.SetGlobalFloat("_RLFrame", 0f);
+                var n = new int[6];
+                var sum = new double[6];
+                var square = new double[6];
+                double frame = 0.0;
+                for (int k = 0; k < lit.Length; k++)
+                {
+                    CutHit hit = hits[k];
+                    if (hit.Kind < -1) continue;
+                    int c = hit.Kind < 0 ? 5 : hit.Share > 0.99f ? hit.Kind : 4;
+                    double v = c == 4 ? Math.Abs(lit[k] - (1f - hit.Share)) : c == 5 ? (lit[k] < 0.9f ? 1.0 : 0.0) : lit[k];
+                    n[c]++; sum[c] += v; square[c] += v * v;
+                    frame += Math.Abs(8f * first[k] - lit[k]);
+                }
+                var text = new StringBuilder("widecut " + name + " " + m + " " + view.Name + " |");
+                string[] kinds = { "pole", "sign", "trunk", "crown", "edge", "lit" };
+                int all = 0;
+                for (int c = 0; c < 6; c++)
+                {
+                    all += n[c];
+                    double mean = n[c] > 0 ? sum[c] / n[c] : 0.0;
+                    text.Append(" " + kinds[c] + " " + n[c] + " " + S((float)mean));
+                    if (c < 4) text.Append(" " + S((float)Math.Sqrt(Math.Max(0.0, n[c] > 0 ? square[c] / n[c] - mean * mean : 0.0))));
+                    text.Append(" |");
+                }
+                output.AppendLine(text + " frame " + S((float)(frame / Math.Max(1, all))));
+                var png = new Texture2D(tw, th, TextureFormat.RGB24, false);
+                var pixels = new Color[tw * th];
+                for (int k = 0; k < pixels.Length; k++)
+                    pixels[k] = hits[k].Kind < -1 ? new Color(0f, 0f, 0.3f) : new Color(lit[k], lit[k], lit[k]);
+                png.SetPixels(pixels);
+                png.Apply(false);
+                File.WriteAllBytes("lamp-cut-" + name + "-" + view.Name + "-" + m + ".png", png.EncodeToPNG());
+                if (m == 0)
+                {
+                    for (int k = 0; k < pixels.Length; k++)
+                        if (hits[k].Kind > -2) pixels[k] = Color.white * (1f - hits[k].Share);
+                    png.SetPixels(pixels);
+                    png.Apply(false);
+                    File.WriteAllBytes("lamp-cut-" + name + "-" + view.Name + "-truth.png", png.EncodeToPNG());
+                }
+                UnityEngine.Object.DestroyImmediate(png);
+            }
+
+            // The cost here, the shaders by turns (the lamp drawn 32 times at reach 2): without the row, then each with it.
+            if (Environment.GetEnvironmentVariable("LAMP_BENCH_PARTS") != null && Part("cutcost"))
+            {
+                Shader.SetGlobalFloat("_RLLampReach", 4f);
+                var ms = new float[shaders.Count + 1];
+                for (int k = 0; k < ms.Length; k++) ms[k] = float.MaxValue;
+                for (int round = 0; round < 7; round++)
+                    for (int k = 0; k < ms.Length; k++)
+                        ms[k] = Mathf.Min(ms[k], Timed(cam, buffer, mesh, k == 0 ? material : shaders[k - 1], block, lamps, target, read, k == 0 ? Vector4.zero : wide));
+                Shader.SetGlobalFloat("_RLLampReach", 1f);
+                Shader.SetGlobalVector("_RLLampWide", wide);
+                var cost = new StringBuilder("widecutcost " + name + " " + view.Name);
+                foreach (float v in ms) cost.Append(" " + v.ToString("0.0", CultureInfo.InvariantCulture));
+                output.AppendLine(cost.ToString());
+            }
+        }
+
+        cam.fieldOfView = fov;
+        for (int k = 1; k < shaders.Count; k++) UnityEngine.Object.DestroyImmediate(shaders[k]);
+        foreach (GameObject g in made) UnityEngine.Object.DestroyImmediate(g);
+        UnityEngine.Object.DestroyImmediate(bumpy);
+    }
+
+    // ---- A lamp inside a tree (2026-12-25, the author: "grainy, flicky, and shredded") -------------------------------
+    // The lamp's head in a crown of feathered leaves (leaflets of 7 x 2.5 cm, a few pixels each at 4K), its pole and the trunk below:
+    // every way to it goes through leaves the camera sees as thin things with gaps. The truth: the leaves' shadows cast on the ground
+    // from 16 points of the lamp's disc (what is within 0.5 m of it left out, as the shader's own fixture).
+    //   wideleaf <case> <shader> <view> | pixels, mean light, the truth's | error: |the light - the truth| | specks: |a pixel - the mean of
+    //   the 5 x 5 samples round it| of one frame, the truth's | frame: |a frame - the mean of eight| | lit: wholly lit ones darkened over 10%
+    //   | pole: pixels in its shadow, the light left there
+    private static void RunInside(StringBuilder output, string name, Material white, Material bark, Camera cam, CommandBuffer buffer, Mesh mesh,
+                                  Material material, MaterialPropertyBlock block, RenderTexture target, Texture2D read, Vector4 wide)
+    {
+        var made = new List<GameObject>();
+        var solids = new List<Bounds>();
+        var bumpy = new Material(white);
+        bumpy.SetFloat("_Bumps", 0.35f);
+        var at = new Vector3(-40f, 6.5f, -70f);
+        const float Ground = 0.01f;
+        int Turns = Environment.GetEnvironmentVariable("LAMP_BENCH_TURNS") == null ? 8 : int.Parse(Environment.GetEnvironmentVariable("LAMP_BENCH_TURNS"));
+        Action<string, Material, Vector3, Vector3> add = (n, m, p, s) => { made.Add(Box(n, m, p, s)); solids.Add(new Bounds(p, s)); };
+        made.Add(Box("in ground", bumpy, new Vector3(-40f, -0.04f, -70f), new Vector3(44f, 0.1f, 44f)));
+        add("in pole", white, new Vector3(at.x - 0.6f, 3.4f, at.z), new Vector3(0.14f, 6.8f, 0.14f));
+        add("in head", white, new Vector3(at.x, 6.7f, at.z), new Vector3(0.5f, 0.2f, 0.4f));
+        add("in trunk", bark, new Vector3(at.x + 1.3f, 2.9f, at.z - 0.3f), new Vector3(0.22f, 5.8f, 0.22f));
+
+        // The leaves: fronds of 14 leaflets, hanging a little, thicker toward the crown's outside.
+        var random = new System.Random(5);
+        Func<float> r1 = () => (float)random.NextDouble() * 2f - 1f;
+        var centre = new Vector3(at.x + 0.7f, 6.1f, at.z - 0.3f);
+        var corners = new List<Vector3>(); // a leaflet: its corner, its two sides
+        for (int f = 0; f < 800; )
+        {
+            var p = new Vector3(r1(), r1(), r1());
+            if (p.sqrMagnitude > 1f || p.sqrMagnitude < 0.15f) continue;
+            f++;
+            Quaternion turn = Quaternion.Euler(25f * r1() + 15f, 180f * r1(), 25f * r1());
+            Vector3 stem = turn * Vector3.forward, side = turn * Vector3.right, root = centre + new Vector3(p.x * 2.4f, p.y * 1.5f, p.z * 2.4f);
+            for (int k = 0; k < 14; k++)
+            {
+                Vector3 along = (side * (k % 2 == 0 ? 1f : -1f) + stem * 0.4f).normalized;
+                corners.Add(root + stem * (0.04f * (k / 2) - 0.13f));
+                corners.Add(along * 0.07f);
+                corners.Add(Vector3.Cross(Vector3.Cross(along, stem), along).normalized * 0.025f);
+            }
+        }
+        var meshes = new List<Mesh>();
+        for (int from = 0; from < corners.Count; from += 3 * 8000)
+        {
+            var points = new List<Vector3>();
+            var normals = new List<Vector3>();
+            var triangles = new List<int>();
+            for (int k = from; k < Math.Min(corners.Count, from + 3 * 8000); k += 3)
+                for (int back = 0; back < 2; back++)
+                {
+                    Vector3 c = corners[k], u = corners[k + 1], v = corners[k + 2], n = Vector3.Cross(u, v).normalized * (back == 0 ? 1f : -1f);
+                    int i = points.Count;
+                    points.AddRange(new[] { c, c + u, c + u + v, c + v });
+                    normals.AddRange(new[] { n, n, n, n });
+                    triangles.AddRange(back == 0 ? new[] { i, i + 1, i + 2, i, i + 2, i + 3 } : new[] { i, i + 2, i + 1, i, i + 3, i + 2 });
+                }
+            var leaves = new Mesh();
+            leaves.SetVertices(points);
+            leaves.SetNormals(normals);
+            leaves.SetTriangles(triangles, 0);
+            leaves.uv = new Vector2[points.Count];
+            leaves.RecalculateTangents();
+            meshes.Add(leaves);
+            var tree = new GameObject("in leaves");
+            tree.AddComponent<MeshFilter>().sharedMesh = leaves;
+            tree.AddComponent<MeshRenderer>().sharedMaterial = bark;
+            made.Add(tree);
+        }
+
+        // The truth: 2 cm squares of the ground the leaves hide from each point of the disc.
+        const int Side = 1600, Points = 16;
+        const float Cell = 0.02f;
+        var hidden = new byte[Side * Side];
+        var stamp = new byte[Side * Side];
+        for (int s = 0; s < Points; s++)
+        {
+            float angle = 2.399963f * s, radius = 0.05f * Mathf.Sqrt((s + 0.5f) / Points);
+            Vector3 lampAt = at + new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
+            for (int k = 0; k < corners.Count; k += 3)
+            {
+                Vector3 c = corners[k], u = corners[k + 1], v = corners[k + 2];
+                if ((c - at).magnitude < 0.5f || c.y > at.y - 0.1f) continue;
+                float grown = (lampAt.y - Ground) / Mathf.Max(lampAt.y - c.y, 0.1f);
+                int nu = Mathf.CeilToInt(u.magnitude * grown / Cell * 1.5f) + 1, nv = Mathf.CeilToInt(v.magnitude * grown / Cell * 1.5f) + 1;
+                for (int a = 0; a < nu; a++)
+                    for (int b = 0; b < nv; b++)
+                    {
+                        Vector3 way = c + u * ((a + 0.5f) / nu) + v * ((b + 0.5f) / nv) - lampAt;
+                        if (way.y > -0.05f) continue;
+                        Vector3 g = lampAt + way * ((Ground - lampAt.y) / way.y) - at;
+                        int gx = Mathf.FloorToInt(g.x / Cell) + Side / 2, gz = Mathf.FloorToInt(g.z / Cell) + Side / 2;
+                        if (gx < 0 || gz < 0 || gx >= Side || gz >= Side || stamp[gz * Side + gx] == s + 1) continue;
+                        stamp[gz * Side + gx] = (byte)(s + 1);
+                        hidden[gz * Side + gx]++;
+                    }
+            }
+        }
+
+        var lamps = new[] { new Lamp { Position = at, Direction = Vector3.down, Range = 26f, Cos = 100000f, Leak = 0f, Colour = Color.white * 8f } };
+        float fov = cam.fieldOfView;
+        cam.fieldOfView = 30f;
+        var shaders = new List<Material> { material };
+        for (int k = 1; k <= 9; k++)
+        {
+            Shader one = Shader.Find("Hidden/RealLightBench/LampsAB" + k);
+            if (one == null) continue;
+            var copy = new Material(one);
+            copy.EnableKeyword("MULTI_INSTANCE");
+            shaders.Add(copy);
+        }
+
+        foreach (var view in new[] { new { Name = "inside", From = new Vector3(-56f, 21f, -96f), To = new Vector3(-38f, 1.5f, -71f) },
+                                     new { Name = "insidenear", From = new Vector3(-51f, 12f, -84f), To = new Vector3(-38.5f, 2f, -70f) } })
+        {
+            string only = Environment.GetEnvironmentVariable("LAMP_BENCH_VIEW");
+            if (!string.IsNullOrEmpty(only) && Array.IndexOf(only.Split(','), view.Name) < 0)
+                continue;
+            Aim(cam, view.From, view.To);
+            const int Step = 4;
+            int tw = Width / Step, th = Height / Step;
+            // The leaves on the picture (two pixels wider: the jitter).
+            var covered = new bool[tw * th];
+            Matrix4x4 vp = cam.projectionMatrix * cam.worldToCameraMatrix;
+            for (int k = 0; k < corners.Count; k += 3)
+                for (int a = 0; a <= 20; a++)
+                    for (int b = 0; b <= 8; b++)
+                    {
+                        Vector3 p = vp.MultiplyPoint(corners[k] + corners[k + 1] * (a / 20f) + corners[k + 2] * (b / 8f));
+                        float x = (p.x * 0.5f + 0.5f) * Width / Step, y = (p.y * 0.5f + 0.5f) * Height / Step;
+                        for (int c = 0; c < 4; c++)
+                        {
+                            int cx = Mathf.FloorToInt(x + (c % 2 == 0 ? -0.6f : 0.6f)), cy = Mathf.FloorToInt(y + (c < 2 ? -0.6f : 0.6f));
+                            if (cx >= 0 && cy >= 0 && cx < tw && cy < th) covered[cy * tw + cx] = true;
+                        }
+                    }
+            Shader.SetGlobalFloat("_RLFrame", 0f);
+            var truth = new float[tw * th];
+            var inPole = new bool[tw * th];
+            for (int y = 0; y < th; y++)
+                for (int x = 0; x < tw; x++)
+                {
+                    int k = y * tw + x;
+                    truth[k] = -1f;
+                    Ray ray = cam.ViewportPointToRay(new Vector3((x * Step + 0.5f) / Width, (y * Step + 0.5f) / Height, 0f));
+                    if (covered[k] || ray.direction.y > -1e-4f) continue;
+                    float t = (Ground - ray.origin.y) / ray.direction.y;
+                    Vector3 p = ray.origin + ray.direction * t, g = p - at;
+                    if (new Vector2(g.x, g.z).magnitude > 11f || Blocked(ray, t - 0.02f, solids)) continue;
+                    int gx = Mathf.FloorToInt(g.x / Cell) + Side / 2, gz = Mathf.FloorToInt(g.z / Cell) + Side / 2;
+                    float share = 1f - hidden[gz * Side + gx] / (float)Points;
+                    // (The pole's own shadow apart; the trunk's is the other tests' question.)
+                    float d;
+                    var shadow = new Ray(p, (at - p).normalized);
+                    if (solids[0].IntersectRay(shadow, out d)) { inPole[k] = true; share = 0f; }
+                    else if (solids[2].IntersectRay(shadow, out d)) continue;
+                    truth[k] = share;
+                }
+
+            Func<float[], float> specks = a =>
+            {
+                double sum = 0.0;
+                int n = 0;
+                for (int y = 2; y < th - 2; y++)
+                    for (int x = 2; x < tw - 2; x++)
+                    {
+                        if (truth[y * tw + x] < 0f || inPole[y * tw + x]) continue;
+                        float mean = 0f;
+                        int m = 0;
+                        for (int k = 0; k < 25; k++)
+                        {
+                            int q = (y + k / 5 - 2) * tw + x + k % 5 - 2;
+                            if (truth[q] >= 0f && !inPole[q]) { mean += a[q]; m++; }
+                        }
+                        sum += Math.Abs(a[y * tw + x] - mean / m);
+                        n++;
+                    }
+                return (float)(sum / Math.Max(1, n));
+            };
+            // The light without the row, a jittered frame each its own.
+            var darks = new float[Turns][];
+            var opens = new float[Turns][];
+            Shader.SetGlobalVector("_RLLampWide", Vector4.zero);
+            for (int f = 0; f < Turns; f++)
+            {
+                Shader.SetGlobalFloat("_RLFrame", f);
+                Color[] dark = Draw(cam, buffer, mesh, material, block, lamps, false, target, read, 1f, 0f);
+                darks[f] = new float[tw * th];
+                opens[f] = new float[tw * th];
+                for (int k = 0; k < tw * th; k++) darks[f][k] = dark[k / tw * Step * Width + k % tw * Step].g;
+                Color[] off = Draw(cam, buffer, mesh, material, block, lamps, true, target, read, 1f, 0f);
+                for (int k = 0; k < tw * th; k++) opens[f][k] = off[k / tw * Step * Width + k % tw * Step].g - darks[f][k];
+            }
+            Shader.SetGlobalVector("_RLLampWide", wide);
+            for (int k = 0; k < tw * th; k++)
+                for (int f = 0; f < Turns; f++)
+                    if (opens[f][k] < 1e-3f) truth[k] = -1f;
+            string truths = null;
+            for (int m = 0; m < shaders.Count; m++)
+            {
+                var frames = new float[Turns][];
+                var mean = new float[tw * th];
+                for (int f = 0; f < Turns; f++)
+                {
+                    Shader.SetGlobalFloat("_RLFrame", f);
+                    Color[] one = Draw(cam, buffer, mesh, shaders[m], block, lamps, true, target, read, 1f, 0f);
+                    frames[f] = new float[tw * th];
+                    for (int k = 0; k < tw * th; k++)
+                        if (truth[k] >= 0f)
+                        {
+                            frames[f][k] = (one[k / tw * Step * Width + k % tw * Step].g - darks[f][k]) / opens[f][k];
+                            mean[k] += 1f / Turns * frames[f][k];
+                        }
+                }
+                Shader.SetGlobalFloat("_RLFrame", 0f);
+                int n = 0, lit = 0, wrong = 0, poles = 0;
+                double poleLeft = 0.0;
+                double level = 0.0, real = 0.0, error = 0.0, moved = 0.0;
+                for (int k = 0; k < tw * th; k++)
+                {
+                    if (truth[k] < 0f) continue;
+                    if (inPole[k]) { poles++; poleLeft += mean[k]; continue; }
+                    n++;
+                    level += mean[k];
+                    real += truth[k];
+                    error += Math.Abs(mean[k] - truth[k]);
+                    for (int f = 0; f < Turns; f++) moved += 1.0 / Turns * Math.Abs(frames[f][k] - mean[k]);
+                    if (truth[k] > 0.999f) { lit++; if (mean[k] < 0.9f) wrong++; }
+                }
+                if (truths == null) truths = S(specks(truth));
+                n = Math.Max(1, n);
+                output.AppendLine("wideleaf " + name + " " + m + " " + view.Name + " | " + n + " " + S((float)(level / n)) + " " + S((float)(real / n)) + " | error " + S((float)(error / n)) +
+                                  " | specks " + S(specks(frames[0])) + " " + truths + " | frame " + S((float)(moved / n)) + " | lit " + lit + " " + S(lit > 0 ? wrong / (float)lit : 0f) + " | pole " + poles + " " + S(poles > 0 ? (float)(poleLeft / poles) : 0f));
+                foreach (string kind in m == 0 ? new[] { "truth", "0" } : new[] { m.ToString() })
+                {
+                    float[] from = kind == "truth" ? truth : frames[0];
+                    var pixels = new Color[tw * th];
+                    for (int k = 0; k < pixels.Length; k++)
+                        pixels[k] = truth[k] < 0f ? new Color(0f, 0f, 0.3f) : new Color(from[k], from[k], from[k]);
+                    var png = new Texture2D(tw, th, TextureFormat.RGB24, false);
+                    png.SetPixels(pixels);
+                    png.Apply(false);
+                    File.WriteAllBytes("lamp-cut-" + name + "-" + view.Name + "-" + kind + ".png", png.EncodeToPNG());
+                    UnityEngine.Object.DestroyImmediate(png);
+                }
+            }
+        }
+
+        cam.fieldOfView = fov;
+        for (int k = 1; k < shaders.Count; k++) UnityEngine.Object.DestroyImmediate(shaders[k]);
+        foreach (GameObject g in made) UnityEngine.Object.DestroyImmediate(g);
+        foreach (Mesh m in meshes) UnityEngine.Object.DestroyImmediate(m);
+        UnityEngine.Object.DestroyImmediate(bumpy);
     }
 
     /// <summary>
@@ -638,13 +1419,19 @@ public static class LampBench
         long clipped = 0, counted = 0, clippedVar = 0;
         var isReceiver = new bool[Width * Height];
         foreach (int i in receivers) isReceiver[i] = true;
+        int yFrom = receivers[0] / Width, yTo = receivers[receivers.Count - 1] / Width;
         for (int f = 0; f < Frames; f++)
         {
             Shader.SetGlobalFloat("_RLFrame", f & 63);
             Color[] one = Draw(cam, buffer, mesh, material, block, lamps, true, target, read, 1f, mark);
             for (int i = 0; i < pic.Length; i++) { float g = Mathf.Max(one[i].g, 0f) * k; pic[i] = g / (1f + g); }
             if (history == null) { history = (float[])pic.Clone(); historyVar = (float[])pic.Clone(); }
-            for (int y = 0; y < Height; y++)
+            // The rows on every core (2026-12-24: the same sums, each row its own), only those with receivers.
+            var historyNow = history; var historyVarNow = historyVar; var resultNow = result; var resultVarNow = resultVar;
+            bool count = f >= From;
+            Rows(yFrom, yTo, y =>
+            {
+                long clippedRow = 0, countedRow = 0, clippedVarRow = 0;
                 for (int x = 0; x < Width; x++)
                 {
                     int x0 = Mathf.Max(x - 1, 0), x1 = Mathf.Min(x + 1, Width - 1), y0 = Mathf.Max(y - 1, 0), y1 = Mathf.Min(y + 1, Height - 1);
@@ -655,12 +1442,12 @@ public static class LampBench
                     float tA = avg / (avg + 1f), tC = c / (c + 1f), tTl = tl / (tl + 1f), tBr = br / (br + 1f);
                     float nudge = 4f * Mathf.Abs(tA - tC);
                     float lo = Mathf.Min(tTl, tBr) - nudge, hi = Mathf.Max(tTl, tBr) + nudge;
-                    float h = history[y * Width + x];
+                    float h = historyNow[y * Width + x];
                     float tH = h / (h + 1f);
                     float tHc = Mathf.Clamp(tH, lo, hi);
-                    if (f >= From && isReceiver[y * Width + x]) { counted++; if (tHc != tH) clipped++; }
+                    if (count && isReceiver[y * Width + x]) { countedRow++; if (tHc != tH) clippedRow++; }
                     float t = Mathf.Lerp(tC, tHc, 0.99f);
-                    result[y * Width + x] = t / (1f - t);
+                    resultNow[y * Width + x] = t / (1f - t);
                     // The variant: a 3 x 3 neighbourhood's mean +- its spread (variance clipping, Salvi 2016), gamma 1.
                     float s1 = 0f, s2 = 0f;
                     for (int dy = -1; dy <= 1; dy++)
@@ -671,13 +1458,17 @@ public static class LampBench
                             s1 += v; s2 += v * v;
                         }
                     float mu = s1 / 9f, sigma = Mathf.Sqrt(Mathf.Max(s2 / 9f - mu * mu, 0f));
-                    float hv = historyVar[y * Width + x];
+                    float hv = historyVarNow[y * Width + x];
                     float tHv = hv / (hv + 1f);
                     float tHvc = Mathf.Clamp(tHv, mu - gamma * sigma, mu + gamma * sigma);
-                    if (f >= From && isReceiver[y * Width + x] && tHvc != tHv) clippedVar++;
+                    if (count && isReceiver[y * Width + x] && tHvc != tHv) clippedVarRow++;
                     float tv = Mathf.Lerp(tC, tHvc, 0.99f);
-                    resultVar[y * Width + x] = tv / (1f - tv);
+                    resultVarNow[y * Width + x] = tv / (1f - tv);
                 }
+                System.Threading.Interlocked.Add(ref clipped, clippedRow);
+                System.Threading.Interlocked.Add(ref counted, countedRow);
+                System.Threading.Interlocked.Add(ref clippedVar, clippedVarRow);
+            });
             float[] swap = history; history = result; result = swap;
             swap = historyVar; historyVar = resultVar; resultVar = swap;
             if (f >= From)
@@ -704,6 +1495,31 @@ public static class LampBench
             System.IO.File.WriteAllBytes(System.IO.Path.Combine(System.IO.Directory.GetCurrentDirectory(), "lamp-taa-" + viewName + shot.Tag + ".png"), png.EncodeToPNG());
         }
         UnityEngine.Object.DestroyImmediate(png);
+    }
+
+    /// <summary>The rows from..to (both in) over the machine's cores, back when all are done.</summary>
+    private static void Rows(int from, int to, Action<int> row)
+    {
+        int workers = Math.Max(1, Math.Min(8, Environment.ProcessorCount - 2)), left = workers, next = from - 1;
+        Exception failed = null;
+        using (var done = new System.Threading.ManualResetEvent(false))
+        {
+            for (int w = 0; w < workers; w++)
+                System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    try
+                    {
+                        for (int y = System.Threading.Interlocked.Increment(ref next); y <= to; y = System.Threading.Interlocked.Increment(ref next))
+                            row(y);
+                    }
+                    catch (Exception e) { failed = e; }
+                    if (System.Threading.Interlocked.Decrement(ref left) == 0)
+                        done.Set();
+                });
+            done.WaitOne();
+        }
+        if (failed != null)
+            throw failed;
     }
 
     private static void Report(StringBuilder output, string name, string viewName, string tag, List<int> receivers, bool[] isReceiver,
@@ -839,11 +1655,41 @@ public static class LampBench
             Shader.SetGlobalVector("_RLLampShadow", new Vector4(1f, 0f, 48f, leaf));
             Shader.SetGlobalVector("_RLLampWide", wide);
             Shader.SetGlobalVector("_RLLampWideMore", new Vector4(F(h[9]), F(h[10]), F(h[11]), 0.3f));
+            // 2026-12-24, LAMP_BENCH_PARTS cost: 96 headlights at 4K without the row and with it, this shader and the copy LampsAB1.
+            if (h[1] == "h100" && Part("cost"))
+            {
+                Shader copy = Shader.Find("Hidden/RealLightBench/LampsAB1");
+                Material other1 = copy != null ? new Material(copy) : null;
+                if (other1 != null) other1.EnableKeyword("MULTI_INSTANCE");
+                var big = new RenderTexture(3840, 2160, 24, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear);
+                RenderTexture before = cam.targetTexture;
+                cam.targetTexture = big;
+                foreach (var view in views)
+                {
+                    if (view.Name != "poleside" && view.Name != "behindlow" && view.Name != "boxside")
+                        continue;
+                    Aim(cam, view.From, view.To);
+                    var ms = new[] { float.MaxValue, float.MaxValue, float.MaxValue };
+                    bool mapOn = _mapOn;
+                    for (int round = 0; round < 7; round++)
+                        for (int k = 0; k < (other1 != null ? 3 : 2); k++)
+                        {
+                            _mapOn = mapOn && k == 1;
+                            Shader.SetGlobalVector("_RLLampHead", k == 0 ? Vector4.zero : head);
+                            ms[k] = Mathf.Min(ms[k], Timed(cam, buffer, mesh, k == 2 ? other1 : material, block, lamps, big, read, wide, mark));
+                        }
+                    _mapOn = mapOn;
+                    output.AppendLine("headcost " + view.Name + " off " + ms[0].ToString("0.0") + " on " + ms[1].ToString("0.0") + (other1 != null ? " copy " + ms[2].ToString("0.0") : ""));
+                }
+                cam.targetTexture = before;
+                UnityEngine.Object.DestroyImmediate(big);
+                if (other1 != null) UnityEngine.Object.DestroyImmediate(other1);
+            }
             foreach (var view in views)
             {
                 // The tail light: a tail light's leak (none) + its mark.
                 Lamp lamp = lamps[view.Lamp];
-                if (mark >= 3.5f) lamp.Leak = 0f;
+                if (mark >= 3.5f && mark < 5.5f) lamp.Leak = 0f;
                 var one = new[] { lamp };
                 Aim(cam, view.From, view.To);
                 Shader.SetGlobalFloat("_RLFrame", 0f);
@@ -864,7 +1710,7 @@ public static class LampBench
 
                 // Dynamic Resolution (root CLAUDE.md), the box view at full strength: into a smaller and a larger target, twice, after
                 // another size -- the target swapped at onPreCull (Swapped) and set before Render() as Dynamic Resolution and Lumina do.
-                if (view.Name == "boxside" && strength > 0f && mark > 0f && mark < 3.5f && head.z > -100f && head.y > 1f)
+                if (view.Name == "boxside" && strength > 0f && mark > 0f && (mark < 3.5f || mark >= 5.5f) && head.z > -100f && head.y > 1f)
                 {
                     foreach (var probe in new[] { new { Name = "small", W = 768, H = 576, Twice = false, Before = 0 },
                                                   new { Name = "large", W = 1536, H = 1152, Twice = false, Before = 0 },
@@ -982,7 +1828,7 @@ public static class LampBench
             Lamp l = lamps[i];
             pos[i] = new Vector4(l.Position.x, l.Position.y, l.Position.z, l.Range);
             dir[i] = new Vector4(l.Direction.x, l.Direction.y, l.Direction.z, l.Cos);
-            colour[i] = on ? new Vector4(l.Colour.r, l.Colour.g, l.Colour.b, l.Leak + mark) : Vector4.zero;
+            colour[i] = on ? new Vector4(l.Colour.r, l.Colour.g, l.Colour.b, MarkedLeak(l.Leak, mark)) : Vector4.zero;
         }
         block.Clear();
         block.SetVectorArray("_LightPos", pos);
@@ -1234,7 +2080,7 @@ public static class LampBench
             Lamp l = lamps[i];
             pos[i] = new Vector4(l.Position.x, l.Position.y, l.Position.z, l.Range);
             dir[i] = new Vector4(l.Direction.x, l.Direction.y, l.Direction.z, l.Cos);
-            colour[i] = on ? new Vector4(l.Colour.r, l.Colour.g, l.Colour.b, l.Leak + mark) : Vector4.zero;
+            colour[i] = on ? new Vector4(l.Colour.r, l.Colour.g, l.Colour.b, MarkedLeak(l.Leak, mark)) : Vector4.zero;
         }
         block.Clear();
         block.SetVectorArray("_LightPos", pos);
@@ -1247,7 +2093,10 @@ public static class LampBench
         RenderTexture into = rt;
         Camera.CameraCallback pre = c => { if (c == cam) c.targetTexture = into; };
         Camera.CameraCallback post = c => { if (c == cam) c.targetTexture = own; };
+        // (The blocks take their size after the swap: Dynamic Resolution sets the target before the render begins.)
+        Camera.onPreCull -= MapFor;
         Camera.onPreCull += pre;
+        Camera.onPreCull += MapFor;
         Camera.onPostRender += post;
         try
         {
@@ -1337,6 +2186,40 @@ public static class LampBench
                kindN[3] + " " + S(kindN[3] > 0 ? (float)(kindSum[3] / kindN[3]) : 1f) + (stale ? " stale" : "");
     }
 
+    /// <summary>LAMP_BENCH_PARTS pics: the lit share the row leaves (left) and the ray-cast truth (right) on the ground; blue: not lit or not a receiver.</summary>
+    private static void Pictures(Camera cam, Color[] dark, Color[] off, Color[] on, Vector3 lamp, string file)
+    {
+        var png = new Texture2D(Width * 2, Height, TextureFormat.RGB24, false);
+        var pixels = new Color[Width * 2 * Height];
+        for (int y = 0; y < Height; y++)
+            for (int x = 0; x < Width; x++)
+            {
+                int k = y * Width + x;
+                Color a = new Color(0f, 0f, 0.3f), b = a;
+                float base0 = off[k].g - dark[k].g;
+                if (base0 > 1e-3f)
+                {
+                    float v = Mathf.Clamp01((on[k].g - dark[k].g) / base0);
+                    a = new Color(v, v, v);
+                    Ray ray = cam.ViewportPointToRay(new Vector3((x + 0.5f) / Width, (y + 0.5f) / Height, 0f));
+                    float tg = ray.direction.y < -1e-4f ? -ray.origin.y / ray.direction.y : 1e9f;
+                    if (tg < 1e8f && !Blocked(ray, tg, WideSeen))
+                    {
+                        Vector3 p = ray.origin + ray.direction * tg, toLamp = lamp - p;
+                        float t = Caster(new Ray(p + Vector3.up * 0.02f, toLamp.normalized), toLamp.magnitude - 0.35f) >= 0 ? 0f : 1f;
+                        b = new Color(t, t, t);
+                    }
+                    else a = new Color(v, 0.5f * v, 0.3f);
+                }
+                pixels[y * Width * 2 + x] = a;
+                pixels[y * Width * 2 + Width + x] = b;
+            }
+        png.SetPixels(pixels);
+        png.Apply(false);
+        File.WriteAllBytes(Path.Combine(Directory.GetCurrentDirectory(), file), png.EncodeToPNG());
+        UnityEngine.Object.DestroyImmediate(png);
+    }
+
     /// <summary>
     /// The grain of a frame of the row: over the receivers Stats reads (every second pixel within 14 m of the lamp's foot, seen),
     /// the mean of |its lit share - the mean of its four neighbours 2 px off| (the neighbours seen and lit too).
@@ -1379,7 +2262,7 @@ public static class LampBench
 
     /// <summary>ms a frame: the lamps drawn 32 times in the buffer at reach 2, 3 frames to warm up then 20 timed, each waited for.</summary>
     private static float Timed(Camera cam, CommandBuffer buffer, Mesh mesh, Material material, MaterialPropertyBlock block, Lamp[] lamps,
-                               RenderTexture target, Texture2D read, Vector4 wide)
+                               RenderTexture target, Texture2D read, Vector4 wide, float mark = 0f)
     {
         var pos = new Vector4[32];
         var dir = new Vector4[32];
@@ -1390,7 +2273,7 @@ public static class LampBench
             Lamp l = lamps[i];
             pos[i] = new Vector4(l.Position.x, l.Position.y, l.Position.z, l.Range * 2f);
             dir[i] = new Vector4(l.Direction.x, l.Direction.y, l.Direction.z, l.Cos);
-            colour[i] = new Vector4(l.Colour.r, l.Colour.g, l.Colour.b, l.Leak);
+            colour[i] = new Vector4(l.Colour.r, l.Colour.g, l.Colour.b, MarkedLeak(l.Leak, mark));
         }
         block.Clear();
         block.SetVectorArray("_LightPos", pos);
@@ -1430,7 +2313,7 @@ public static class LampBench
             Lamp l = lamps[i];
             pos[i] = new Vector4(l.Position.x, l.Position.y, l.Position.z, l.Range * reach);
             dir[i] = new Vector4(l.Direction.x, l.Direction.y, l.Direction.z, l.Cos);
-            colour[i] = on ? new Vector4(l.Colour.r, l.Colour.g, l.Colour.b, l.Leak + vehicleMark) : Vector4.zero;
+            colour[i] = on ? new Vector4(l.Colour.r, l.Colour.g, l.Colour.b, MarkedLeak(l.Leak, vehicleMark)) : Vector4.zero;
         }
         block.Clear();
         block.SetVectorArray("_LightPos", pos);
@@ -1442,7 +2325,7 @@ public static class LampBench
 
         cam.Render();
         RenderTexture.active = target;
-        read.ReadPixels(new Rect(0, 0, Width, Height), 0, 0, false);
+        read.ReadPixels(new Rect(0, 0, read.width, read.height), 0, 0, false);
         read.Apply(false);
         RenderTexture.active = null;
         return read.GetPixels();
@@ -1508,7 +2391,7 @@ public static class LampBench
 
         cam.Render();
         RenderTexture.active = target;
-        read.ReadPixels(new Rect(0, 0, Width, Height), 0, 0, false);
+        read.ReadPixels(new Rect(0, 0, read.width, read.height), 0, 0, false);
         read.Apply(false);
         RenderTexture.active = null;
         UnityEngine.Object.DestroyImmediate(mesh);

@@ -259,7 +259,7 @@ namespace RealLight.Lighting
 
         /// <summary>
         /// FSR 3.1's upscaler at the render's own size ("Native AA") in place of the temporal solver (2026-12-20, the author: "SMAA +
-        /// TAA is not enough on its own. Can we try FSR?"); docs/PLAN-fsr.md. Where it cannot run
+        /// TAA is not enough on its own. Can we try FSR?"). Where it cannot run
         /// (<see cref="FsrShaders.Offered"/>) the solver draws.
         /// </summary>
         public void UseFsr(bool on)

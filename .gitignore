@@ -416,6 +416,9 @@ UnrealBench/Config/DefaultInput.ini
 UnityProject/lamp-input.txt
 UnityProject/lamp-output.txt
 UnityProject/lamp-taa-*.png
+UnityProject/lamp-cut-*.png
+UnityProject/lamp-map-*.png
+UnityProject/lamp-count-*.png
 UnityProject/cube-test-input.txt
 UnityProject/motion-output.txt
 UnityProject/glare-test-input.txt
@@ -427,3 +430,5 @@ UnityProject/jitter-timing-output.txt
 UnityProject/cube-faces-output.txt
 UnityProject/cubemap-sky-output.txt
 UnityProject/occlusion-depth-output.txt
+UnityProject/sunlit-*.bin
+UnityProject/sunlit-test-*.txt

@@ -1,8 +1,9 @@
 namespace RealLight.Performance
 {
     /// <summary>
-    /// What the performance features read: their six switches (Light and Shade's own settings, the
-    /// Performance tab's rows, in LightAndShade.xml) and the numbers behind them, which have no row.
+    /// What the performance features read: their switches (Light and Shade's own settings, in LightAndShade.xml;
+    /// the Performance tab has one row over several of them, <see cref="PartsOf"/>) and the numbers behind
+    /// them, which have no row.
     /// </summary>
     /// <remarks>
     /// The features write <see cref="Values"/> and call <see cref="Save"/> when they switch, as they
@@ -11,9 +12,6 @@ namespace RealLight.Performance
     /// </remarks>
     public static class PerfSettings
     {
-        /// <summary>The features' own panel is gone: what it showed while open is never asked for.</summary>
-        public static readonly bool PanelOpen = false;
-
         public static Data Values { get; private set; }
 
         private static bool _initialised;
@@ -21,9 +19,6 @@ namespace RealLight.Performance
         /// <summary>The values. The numbers are the ones the author ran (2026-11-22).</summary>
         public class Data
         {
-            /// <summary>The live numbers in the log every 10 s while the panel is open (it never is).</summary>
-            public bool LogLive = true;
-
             /// <summary>Near props drawn 16 to a call (PropBatcher).</summary>
             public bool BatchProps = Settings.Defaults.BatchProps;
 
@@ -57,7 +52,7 @@ namespace RealLight.Performance
             /// <summary>The free trees chosen and drawn by the GPU (GpuTrees).</summary>
             public bool GpuTrees = Settings.Defaults.GpuTrees;
 
-            /// <summary>Intersection Marking Tool's markings drawn past the game's 1000 m road distance (ImtFar).</summary>
+            /// <summary>Intersection Marking Tool's fillers and street lights kept past a full detail distance (ImtFar).</summary>
             public bool ImtFar = Settings.Defaults.FarMarkings;
         }
 
@@ -92,8 +87,64 @@ namespace RealLight.Performance
                     Values.PropShadowMetres + " m, trees beyond " + Values.TreeShadowMetres + " m, " + Values.ShadowCascades + " cascades)" +
                     ", tree loop " + OnOff(Values.TreeLoop) +
                     ", GPU trees " + OnOff(Values.GpuTrees) +
-                    ", far IMT markings " + OnOff(Values.ImtFar) +
+                    ", far IMT fillers and street lights " + OnOff(Values.ImtFar) +
                     ", prop batching " + OnOff(Values.BatchProps) + " (" + Values.BatchMemoryMB + " MB)");
+        }
+
+        /// <summary>
+        /// The switches one row of the Performance tab stands for (2026-12-27): several steps of the same work, each
+        /// taking over from the next where it can, so a player has nothing to choose between them.
+        /// </summary>
+        public static BoolSetting[] PartsOf(BoolSetting group)
+        {
+            if (group == null)
+                return new BoolSetting[0];
+            if (group == Settings.FasterProps)
+                return new[] { Settings.InstanceProps, Settings.BatchProps };
+            if (group == Settings.FasterTrees)
+                return new[] { Settings.GpuTrees, Settings.TreeLoop, Settings.InstanceTrees };
+            if (group == Settings.FasterBuildings)
+                return new[] { Settings.FastBuildings, Settings.FastBuildingProps };
+            return new BoolSetting[0];
+        }
+
+        /// <summary>The row was switched: every part as it says.</summary>
+        public static void SetParts(BoolSetting group)
+        {
+            foreach (BoolSetting part in PartsOf(group))
+                part.value = group.value;
+        }
+
+        /// <summary>
+        /// After the file is read, a row says on exactly while a part of it runs. A file from before the rows (missing): on
+        /// if any part was, the parts left as they were, so nothing changes at the update. Else the row wins: off, no part
+        /// runs; on with no part on, all do; a part switched off by hand under a row that is on stays off.
+        /// </summary>
+        public static bool Align(BoolSetting group, bool missing)
+        {
+            if (group == null)
+                return false;
+
+            bool any = false;
+            foreach (BoolSetting part in PartsOf(group))
+                any |= part.value;
+            if (any == group.value)
+                return false;
+
+            if (missing)
+                group.value = any;
+            else
+                SetParts(group);
+            return true;
+        }
+
+        /// <summary>"InstanceProps ON, BatchProps ON", for the log.</summary>
+        public static string DescribeParts(BoolSetting group)
+        {
+            string text = "";
+            foreach (BoolSetting part in PartsOf(group))
+                text += (text.Length > 0 ? ", " : "") + part.name + " " + OnOff(part.value);
+            return text;
         }
 
         /// <summary>A feature switched: its switch goes to Light and Shade's settings (written to LightAndShade.xml by its saver).</summary>

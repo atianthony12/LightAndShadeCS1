@@ -316,6 +316,9 @@ namespace RealLight.Lighting
 
         /// <summary>The clouds: the sky light's gain on the clear sky's and the colour they add (for the air's colour).</summary>
         public double DiffuseGain = 1.0;
+
+        /// <summary>The share of the clear sky's sun that comes through this cloud cover (1 clear, 0 overcast).</summary>
+        public double BeamGain = 1.0;
         public Rgb CloudColour = new Rgb(1, 1, 1).Chroma;
 
         /// <summary>
@@ -502,6 +505,7 @@ namespace RealLight.Lighting
 
             Rgb cloudColour = (sun.Chroma * 0.2 + new Rgb(1, 1, 1).Chroma * 0.8).Chroma;
             f.DiffuseGain = diffuseGain;
+            f.BeamGain = beamGain;
             f.CloudColour = cloudColour;
             double clearLight = sky.Luminance;
             double cloudLight = Math.Max(0.0, clearLight * diffuseGain - clearLight * (1.0 - c));

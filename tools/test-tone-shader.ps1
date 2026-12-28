@@ -45,14 +45,14 @@ $defType::Blur(288, [ref]$sigma, [ref]$taps, [ref]$step)
 $lines.Add("blur " + (N $sigma) + " " + $taps + " " + (N $step))
 # The dusk and night tone (2026-11-19): its table at the sunset (0 deg), the dusk (-4) and the night
 # (-18) at 100%, and colours through it: greys at its dark / mid / high levels, then coloured ones.
-$groundSets = @(0.0, -4.0, -18.0)
+$groundSets = @(0.0, -4.0, -18.0, 45.0) # the last: the day tone (Tone.DayTable, 2026-12-27)
 $groundTabs = @()
 for ($s = 0; $s -lt $groundSets.Count; $s++) {
-    $gt = $toneType::GroundTable($groundSets[$s], 1.0); $groundTabs += , $gt
+    $gt = if ($s -eq 3) { $toneType::DayTable(1.0) } else { $toneType::GroundTable($groundSets[$s], 1.0) }; $groundTabs += , $gt
     for ($i = 0; $i -lt $toneType::Size; $i++) { $lines.Add("groundtable $s $i " + (N $gt[$i * 4]) + " " + (N $gt[$i * 4 + 1]) + " " + (N $gt[$i * 4 + 2]) + " " + (N $gt[$i * 4 + 3])) }
 }
 $groundColours = @(@(0.011049, 0.011049, 0.011049), @(0.088388, 0.088388, 0.088388), @(0.5, 0.5, 0.5),
-    @(0.05, 0.04, 0.03), @(0.1646, 0.1086, 0.0735), @(0.27, 0.06, 0.015), @(0.0335, 0.0255, 0.0752))
+    @(0.05, 0.04, 0.03), @(0.1646, 0.1086, 0.0735), @(0.27, 0.06, 0.015), @(0.0335, 0.0255, 0.0752), @(0.62, 0.55, 0.42), @(0.55, 0.62, 0.72), @(0.95, 0.93, 0.9), @(1, 1, 1))
 foreach ($c in $groundColours) { $lines.Add("groundcolour " + (N $c[0]) + " " + (N $c[1]) + " " + (N $c[2])) }
 # The Quick settings' grade (2026-12-09, Lighting\Grade.cs): (contrast, gamma, saturation, warmth) sets as TonePass.SetGrade
 # writes them; the first neutral (not drawn: the colour back to the bit), then each slider alone at both ends, then all at once.
@@ -246,7 +246,7 @@ foreach ($line in ($got | Where-Object { $_ -like "ground *" })) {
     $q = $line.Split(' ')
     $set = [int]$q[1]; $in = Parse $q 2; $g = Parse $q 6; $off = Parse $q 10; $sky = @($q[14], $q[15], $q[16]); $skyOff = @($q[18], $q[19], $q[20])
     $k = $perSet[$set]; if ($k -eq $null) { $k = 0 }; $perSet[$set] = $k + 1
-    $e = $toneType::Apply((Rgb $in[0] $in[1] $in[2]), $groundTabs[$set])
+    $e = if ($set -eq 3) { $toneType::ApplyDay((Rgb $in[0] $in[1] $in[2]), $groundTabs[3]) } else { $toneType::Apply((Rgb $in[0] $in[1] $in[2]), $groundTabs[$set]) }
     $worst = 0.0; $offWorst = 0.0
     foreach ($c in 0..2) {
         $want = @($e.R, $e.G, $e.B)[$c]; $worst = [Math]::Max($worst, [Math]::Abs($g[$c] - $want) / ([Math]::Abs($want) + 1e-6 / 0.002))

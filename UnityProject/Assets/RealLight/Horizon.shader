@@ -9,7 +9,7 @@
 //   - nothing, above it: left alone (the real sky is there already);
 //   - something, in the map's last _RLHorizonGeom.z metres before its edge (or past it): faded into
 //     Beyond along the same ray, so the edge and what lies past it meet without a line.
-//   - and before that, the sea (not the land) hazed into it by distance and angle (HorizonSoft.cginc, _RLHorizonLook.z: the
+//   - and before that, the sea (not the land) blended into it in a band under the line (HorizonSoft.cginc, _RLHorizonLook.z: the
 //     row "Horizon softness", 2026-12-20), so the horizon is a gradient, not a line.
 // All x the day weight (the real sky's opacity).
 Shader "RealLight/Horizon"

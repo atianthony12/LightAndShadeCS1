@@ -32,7 +32,6 @@ namespace RealLight.Lighting
             if (texture.width == width && texture.height == height)
                 return false;
 
-            Performance.StutterProbe.Note(Performance.StutterProbe.Ev.Resize);
             texture.Release();
             texture.width = width;
             texture.height = height;

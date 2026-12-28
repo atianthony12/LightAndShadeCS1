@@ -9,8 +9,8 @@
 #   - between the true horizon and the level: the sky's horizon colour;
 #   - the map in its last kilometre: faded into it by Horizon.EdgeWeight;
 #   - the box 1.7 km inside, the sky above the level: untouched;
-#   - with "Horizon softness" at 10%, 100% and 200%, from 300 m up and 10 km from the edge, the sea
-#     hazed by Horizon.SoftWeight over the edge's fade, the box and near ground untouched.
+#   - with "Horizon softness" at 50%, 100% and 200%, from 300 m up and 10 km from the edge, the sea
+#     blended by Horizon.SoftWeight over the edge's fade, the box and near ground untouched.
 #   - move the camera up and down after setting the uniforms, including smaller, repeated and larger renders.
 # Then the sky-light cube Real Glass's water reflects (Editor\SkyLightCubeTest.cs).
 # Run after build-bundle.ps1 (the shader compiles) and a DLL build:
@@ -101,7 +101,7 @@ foreach ($case in @(@{ Sun = 50.0; Vis = 60.0; Look = 1; Soft = 1.0 }, @{ Sun = 
                     @{ Sun = 50.0; Vis = 60.0; Look = 1; Soft = 1.0; Bed = -8.0; Stale = 60.0 },
                     @{ Sun = 50.0; Vis = 60.0; Look = 0 }, @{ Sun = 50.0; Vis = 60.0; Look = 1 },
                     @{ Sun = 8.0; Vis = 30.0; Look = 0 }, @{ Sun = 8.0; Vis = 30.0; Look = 1 },
-                    @{ Sun = 50.0; Vis = 60.0; Look = 1; Soft = 0.1; Stale = 60.0 })) {
+                    @{ Sun = 50.0; Vis = 60.0; Look = 1; Soft = 0.5; Stale = 60.0 })) {
     $caseIndex = 1 + $(if ($null -eq $caseIndex) { -1 } else { $caseIndex })
     if ($Only -ne "" -and ($Only -split "[ ,]+") -notcontains "$caseIndex") { continue }
     $softness = $(if ($case.ContainsKey('Soft')) { $case.Soft } else { 0.0 })

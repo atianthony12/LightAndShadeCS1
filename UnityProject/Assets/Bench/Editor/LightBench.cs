@@ -68,7 +68,7 @@ public static class LightBench
             int shadowResolution = -1, viewWidth = 1920, viewHeight = 1080;
             string lookDir = null, indirectPath = null;
             int contactStride = 0, bounceFrames = 0, bounceNan = 0;
-            bool halo = false, indirectHalf = false, facade = false, glossViews = false, swatches = false, depthMips = false;
+            bool halo = false, indirectHalf = false, indirectLight = false, facade = false, glossViews = false, swatches = false, depthMips = false;
             int noiseFrames = 0;
             string noiseDir = null;
             bool noiseMoves = false;
@@ -142,6 +142,8 @@ public static class LightBench
                 else if (p[0] == "unseensun") unseenSunMode = F(p[1]);
                 // indirecthalf 1: the shade by pixel's gather and blur at half size (the Medium preset)
                 else if (p[0] == "indirecthalf") indirectHalf = p[1] == "1";
+                // indirectlight 1: the lighter gather, half the rays (pass 6, IndirectLight.LightPass; the Medium tier)
+                else if (p[0] == "indirectlight") indirectLight = p[1] == "1";
                 // depthmips 1: the depth pyramid built for the gather's far steps (ShadeByPixelFast; the
                 // switch itself is the global _RLDepthMips, set by a gvec line)
                 else if (p[0] == "depthmips") depthMips = p[1] == "1";
@@ -302,7 +304,7 @@ public static class LightBench
                 if (indirectShader == null || !indirectShader.isSupported)
                     throw new Exception("indirect shader " + indirectPath + (indirectShader == null ? " missing" : " not supported"));
                 var indirectMaterial = new Material(indirectShader);
-                indirect = IndirectBuffer(indirectMaterial, viewWidth, viewHeight, indirectHalf, depthMips);
+                indirect = IndirectBuffer(indirectMaterial, viewWidth, viewHeight, indirectHalf, depthMips, indirectLight);
                 if (bounceFrames > 0)
                     history = HistoryBuffer(indirectMaterial, viewWidth / 2, viewHeight / 2);
                 if (bounceFrames > 0 && bounceNan > 0)
@@ -1187,7 +1189,7 @@ public static class LightBench
     /// The shade by pixel as the mod draws it (Lighting/IndirectLight.cs), before the final pass:
     /// the light buffer copied, the gather, the blur both ways, the change added into the light buffer.
     /// </summary>
-    private static CommandBuffer IndirectBuffer(Material material, int width, int height, bool half, bool depthMips)
+    private static CommandBuffer IndirectBuffer(Material material, int width, int height, bool half, bool depthMips, bool light)
     {
         Mesh quad = FullQuad();
 
@@ -1226,7 +1228,7 @@ public static class LightBench
             }
         }
         cb.SetRenderTarget(new RenderTargetIdentifier[] { a, bentA }, a); // its own depth, never None: Unity 5.6 warns on None (IndirectLight.Build)
-        cb.DrawMesh(quad, Matrix4x4.identity, material, 0, 0);
+        cb.DrawMesh(quad, Matrix4x4.identity, material, 0, light ? 6 : 0);
         cb.SetGlobalTexture(raw, a);
         cb.SetGlobalTexture(bentRaw, bentA);
         cb.SetGlobalVector(blurDir, new Vector4(1f, 0f, 0f, 0f));

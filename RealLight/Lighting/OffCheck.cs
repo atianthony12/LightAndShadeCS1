@@ -230,7 +230,9 @@ namespace RealLight.Lighting
                 {
                     LightSystem lights = Singleton<RenderManager>.instance.lightSystem;
                     r.Values["lamps material"] = Text(lights.m_lightMaterial);
-                    r.Values["lamps volume material"] = Text(lights.m_lightMaterialVolume);
+                    // With the shader's own number: Light and Shade's halo shader has the game's name (HaloLight).
+                    r.Values["lamps volume material"] = Halo(lights.m_lightMaterialVolume);
+                    r.Values["lamps group volume material"] = Halo(lights.m_lightMaterialVolumeGroup);
                 }
 
                 if (textures)
@@ -408,6 +410,11 @@ namespace RealLight.Lighting
                 for (int i = 0; i < buffers.Length; i++)
                     names[i] = "'" + buffers[i].name + "'";
                 return string.Join(", ", names);
+            }
+
+            private static string Halo(Material m)
+            {
+                return Text(m) + (m != null && m.shader != null ? " #" + m.shader.GetInstanceID() : "");
             }
 
             private static string Text(float v)

@@ -14,8 +14,9 @@ namespace RealLight.Performance
     /// batches and the props it leaves to the game's call alike);</item>
     /// <item>no near tree beyond <see cref="PerfSettings.Data.TreeShadowMetres"/> casts one (TreeInstancer's
     /// draws, so only while tree instancing is on);</item>
-    /// <item>the sun's shadows use <see cref="PerfSettings.Data.ShadowCascades"/> cascades (QualitySettings;
-    /// the player's own count comes back when this is switched off or the city goes).</item>
+    /// <item>the sun's shadows use <see cref="PerfSettings.Data.ShadowCascades"/> cascades at most (QualitySettings;
+    /// the player's own count comes back when this is switched off or the city goes). The row Shadow cascades does only
+    /// this (2026-12-28).</item>
     /// </list>
     /// Everything still receives shadows; buildings, roads and the rest still cast theirs. Alt+F9 or
     /// the panel's button switch it, each switch logging the last window (the A/B).
@@ -26,13 +27,12 @@ namespace RealLight.Performance
 
         public static bool Allowed;
 
+        /// <summary>The player's own count while ours is in (-1: not), and the count written.</summary>
         private static int _savedCascades = -1;
+        private static int _writtenCascades;
 
-        /// <summary>The camera's position this render loop (RenderProbe's prefix): what the distances are from.</summary>
+        /// <summary>The camera's position this render loop (RenderLoop's prefix): what the distances are from.</summary>
         public static Vector3 CameraPosition;
-
-        // Counted per frame by the draws, summed per window by Report.
-        public static long PropsCast, PropsNot, TreesCast, TreesNot;
 
         public static void Restore(bool on)
         {
@@ -43,10 +43,6 @@ namespace RealLight.Performance
         {
             if (on == Enabled)
                 return;
-
-            Snapshot last = FrameRecorder.Latest;
-            if (last != null)
-                Log.Msg("shadows: before switching " + (on ? "ON" : "OFF") + ", " + TreeInstancer.Describe(last) + " | " + TakeCounts());
 
             Enabled = on;
             Apply();
@@ -63,23 +59,44 @@ namespace RealLight.Performance
         {
             try
             {
-                bool want = Enabled && Allowed && PerfSettings.Values.ShadowCascades > 0;
-                if (want)
+                int now = QualitySettings.shadowCascades;
+                // Changed since we wrote it (the game's own shadow option): that is the player's own count now.
+                int own = _savedCascades >= 0 && now == _writtenCascades ? _savedCascades : now;
+                int want = Allowed ? Cascades(own, Enabled ? PerfSettings.Values.ShadowCascades : 0, Settings.ShadowCascades != null ? Settings.ShadowCascades.value : 0) : own;
+                if (want != own)
                 {
-                    if (_savedCascades < 0)
-                        _savedCascades = QualitySettings.shadowCascades;
-                    QualitySettings.shadowCascades = PerfSettings.Values.ShadowCascades;
+                    _savedCascades = own;
+                    _writtenCascades = want;
                 }
-                else if (_savedCascades >= 0)
+                else
                 {
-                    QualitySettings.shadowCascades = _savedCascades;
                     _savedCascades = -1;
+                }
+
+                if (want != now)
+                {
+                    QualitySettings.shadowCascades = want;
+                    Log.Msg("shadows: " + want + " cascades, were " + now + (want != own ? " (the player's own: " + own + ")" : ", the player's own"));
                 }
             }
             catch (Exception e)
             {
                 Log.Warn("shadows: the cascades could not be set: " + e.Message);
             }
+        }
+
+        /// <summary>
+        /// The cascades to draw: the player's own count, or fewer. <paramref name="budget"/> is this feature's (0 when off),
+        /// <paramref name="choice"/> the Performance tab's Shadow cascades row (0 = Game default). Never more than their own.
+        /// </summary>
+        public static int Cascades(int own, int budget, int choice)
+        {
+            int count = own;
+            if (budget > 0)
+                count = Math.Min(count, budget);
+            if (choice > 0)
+                count = Math.Min(count, choice);
+            return count;
         }
 
         /// <summary>The city has gone or the controller with it: the player's cascades back.</summary>
@@ -89,12 +106,11 @@ namespace RealLight.Performance
             Apply();
         }
 
-        /// <summary>RenderProbe's prefix: where the camera is this frame.</summary>
+        /// <summary>RenderLoop's prefix: where the camera is this frame.</summary>
         public static void BeginLoop()
         {
             if (!Enabled)
                 return;
-            _frames++;
             try
             {
                 RenderManager.CameraInfo info = Singleton<RenderManager>.instance.CurrentCameraInfo;
@@ -112,13 +128,8 @@ namespace RealLight.Performance
             if (!Enabled || !Allowed)
                 return true;
 
-            bool casts = size >= PerfSettings.Values.PropShadowMinSize &&
-                         (position - CameraPosition).sqrMagnitude <= PerfSettings.Values.PropShadowMetres * PerfSettings.Values.PropShadowMetres;
-            if (casts)
-                PropsCast++;
-            else
-                PropsNot++;
-            return casts;
+            return size >= PerfSettings.Values.PropShadowMinSize &&
+                   (position - CameraPosition).sqrMagnitude <= PerfSettings.Values.PropShadowMetres * PerfSettings.Values.PropShadowMetres;
         }
 
         /// <summary>Does a near tree here cast a shadow? Always yes while the budget is off.</summary>
@@ -127,27 +138,7 @@ namespace RealLight.Performance
             if (!Enabled || !Allowed)
                 return true;
 
-            bool casts = (position - CameraPosition).sqrMagnitude <= PerfSettings.Values.TreeShadowMetres * PerfSettings.Values.TreeShadowMetres;
-            if (casts)
-                TreesCast++;
-            else
-                TreesNot++;
-            return casts;
+            return (position - CameraPosition).sqrMagnitude <= PerfSettings.Values.TreeShadowMetres * PerfSettings.Values.TreeShadowMetres;
         }
-
-        /// <summary>The counts since the last call, per frame of the last window, in words.</summary>
-        public static string TakeCounts()
-        {
-            if (_frames == 0)
-                return "no frame with the budget on yet";
-            double frames = _frames;
-            string text = "casting / not, a frame (" + _frames + " frames): props " + (PropsCast / frames).ToString("F0") + " / " + (PropsNot / frames).ToString("F0") +
-                          ", trees " + (TreesCast / frames).ToString("F0") + " / " + (TreesNot / frames).ToString("F0");
-            PropsCast = PropsNot = TreesCast = TreesNot = 0;
-            _frames = 0;
-            return text;
-        }
-
-        private static int _frames;
     }
 }
