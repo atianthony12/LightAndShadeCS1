@@ -458,12 +458,12 @@ if ($mapped) {
 # 2026-11-23: the street lamps' fade, lines and cull in Lamps.shader as Lamps.cs has them.
 $lampsText = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot "..\UnityProject\Assets\RealLight\Lamps.shader"))
 $tied = @()
-foreach ($pair in @(@('WIDE_FADE_FROM', 'WideFadeFrom'), @('WIDE_FADE_FULL', 'WideFadeFull'), @('WIDE_LINES', 'WideLines'), @('WIDE_CULL_FROM', 'WideCullFrom'), @('WIDE_CULL_FULL', 'WideCullFull'), @('WIDE_FIXTURE_FROM', 'WideFixtureFrom'), @('WIDE_FIXTURE_FULL', 'WideFixtureFull'))) {
+foreach ($pair in @(@('WIDE_FADE_FROM', 'WideFadeFrom'), @('WIDE_FADE_FULL', 'WideFadeFull'), @('WIDE_LINES', 'WideLines'), @('WIDE_CULL_FROM', 'WideCullFrom'), @('WIDE_CULL_FULL', 'WideCullFull'), @('WIDE_WORTH', 'WideWorth'), @('WIDE_FIXTURE_FROM', 'WideFixtureFrom'), @('WIDE_FIXTURE_FULL', 'WideFixtureFull'))) {
     $m = [regex]::Match($lampsText, '#define ' + $pair[0] + ' (-?[\d.]+)')
     $want = [double]$lampsType.GetField($pair[1]).GetRawConstantValue()
     if (-not $m.Success -or [Math]::Abs([double]::Parse($m.Groups[1].Value, $inv) - $want) -gt 1e-9) { $tied += "$($pair[0]) $($m.Groups[1].Value) for $want" }
 }
-Check "street lamps: Lamps.shader's WIDE_FADE_FROM / FULL, WIDE_LINES, WIDE_CULL_FROM / FULL, WIDE_FIXTURE_FROM / FULL are Lamps.cs's" ($tied.Count -eq 0) $(if ($tied.Count -eq 0) { 'all seven' } else { $tied -join '; ' })
+Check "street lamps: Lamps.shader's WIDE_FADE_FROM / FULL, WIDE_LINES, WIDE_CULL_FROM / FULL, WIDE_WORTH, WIDE_FIXTURE_FROM / FULL are Lamps.cs's" ($tied.Count -eq 0) $(if ($tied.Count -eq 0) { 'all eight' } else { $tied -join '; ' })
 # 2026-11-23: what the TAA shows (eight turning frames averaged), each frame's grain and the eight's, and the cost.
 Write-Host ""
 Write-Host "  averaged over 8 frames: case view | lit outside (false >10%) | inside | read in shadow | grain one frame / 8 averaged | inside by caster: pole (n) box (n) thin (n) trunk (n)"

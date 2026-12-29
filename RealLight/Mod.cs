@@ -18,7 +18,7 @@ namespace RealLight
         /// CHANGELOG.md. Also the first three parts of the assembly version
         /// (Properties/AssemblyInfo.cs).
         /// </summary>
-        public const string Version = "0.1.6";
+        public const string Version = "0.1.7";
 
         /// <summary>The mods list's name: with the alpha's tag while it lasts (UI/Alpha.cs).</summary>
         public string Name => DisplayName + " " + Version + (UI.Alpha.On ? " [" + UI.Alpha.Tag + "]" : "");

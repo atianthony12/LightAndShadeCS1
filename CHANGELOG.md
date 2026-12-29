@@ -3,6 +3,22 @@
 All notable changes to Light and Shade. The version is `Mod.Version` in `RealLight/Mod.cs`, shown after
 the mod's name in the game.
 
+## 0.1.7 (alpha) — 2026-12-29
+
+### Street lamp shadows at night cost much less (seen in the game; the cost measured outside it)
+
+- 0.1.6's new street lamp shadows could cost a lot of FPS at night, most of all in dense streets on 4K screens. The same shadows are now drawn with **much less work**:
+  a lamp is skipped wherever its light doesn't reach, and so is a shadow too faint to see.
+- In city views at 4K, street lamps with their shadows now take about as long as in 0.1.5 or less. Very close to a lamp in a dense street they still take about 12% longer.
+- The lamps' light is also cheaper with their shadows off.
+
+### A dark night horizon in Natural on every map (checked by calculation; not yet seen in the game)
+
+- At night in Natural, many maps showed a wide **blue band** along the horizon and below the map's edge. It came from the map theme's own night colors, so the same
+  look was almost black on one map and bright on another.
+- Natural now keeps that glow **nearly black on every map**. A theme that is darker still keeps its own colors.
+- Day, sunset, twilight and Cinematic are the same as before.
+
 ## 0.1.6 (alpha) — 2026-12-28
 
 ### Softer car headlights, and smooth tree shadows under street lamps (seen in the game)

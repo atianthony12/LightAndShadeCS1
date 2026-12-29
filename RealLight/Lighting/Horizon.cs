@@ -178,6 +178,33 @@ namespace RealLight.Lighting
             return 1.0 - night * natural * open * SmoothStep(0.0, 280.0, under);
         }
 
+        /// <summary>
+        /// The darkest night colours Natural holds the game's to (the author, 2026-12-29: their main city's night horizon on every
+        /// map): the shader's _NightHorizonColor and _NightZenithColor (a theme's late night zenith x 0.01) there. The game's night
+        /// sky is horizon x x (2 - x), x = zenith x 8 / max(y + 0.06, 0.06), then squared: with the game's own zenith
+        /// (0.196 / 0.278 / 0.388) a blue band at and under the horizon, some 30 times as bright as with this one.
+        /// </summary>
+        public static readonly Rgb DarkNightHorizon = new Rgb(0.4, 0.4117647, 0.4392157);
+        public static readonly Rgb DarkNightZenith = new Rgb(0.000235294122, 0.000470588244, 0.0007450981);
+
+        /// <summary>The sun's height (degrees) from which those are eased in.</summary>
+        public const double NightColourFrom = -6.0;
+
+        /// <summary>
+        /// One of the game's two night colours on Natural's nights: no channel over <paramref name="dark"/>'s (a darker theme keeps its
+        /// own). All of it by <see cref="RealSky.AtmosphereFadeFrom"/>, where the real sky starts to give way to that glow (over it the
+        /// glow is held off whole, so easing in from <see cref="NightColourFrom"/> shows nothing); eased in only from there down it let
+        /// 0.0065 of the game's own theme's 0.076 through at -10.75 degrees. Not under Cinematic's sky (<paramref name="skyStyle"/> 1), whose night base is
+        /// drawn in the glow's place.
+        /// </summary>
+        public static Rgb NightColour(Rgb own, Rgb dark, double sunDeg, double skyStyle)
+        {
+            double weight = (1.0 - SmoothStep(RealSky.AtmosphereFadeFrom, NightColourFrom, sunDeg)) * (1.0 - Math.Max(0.0, Math.Min(1.0, skyStyle)));
+            if (!(weight > 0.0))
+                return own;
+            return Rgb.Lerp(own, new Rgb(Math.Min(own.R, dark.R), Math.Min(own.G, dark.G), Math.Min(own.B, dark.B)), weight);
+        }
+
         public static double SmoothStep(double a, double b, double x)
         {
             double t = Math.Max(0.0, Math.Min(1.0, (x - a) / (b - a)));

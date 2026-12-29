@@ -127,6 +127,9 @@ namespace RealLight.Lighting
         /// </summary>
         public const double WideCullFrom = 0.1, WideCullFull = 0.4;
 
+        /// <summary>A shadow those (and its size on the screen) leave under this share of itself is not walked (2026-12-29, for speed).</summary>
+        public const double WideWorth = 0.1;
+
         /// <summary>
         /// Every street lamp's walk (2026-12-06): a caster found within the first (metres from the lamp) casts nothing -- the lamp's own
         /// head -- all of it from the second (the shader's WIDE_FIXTURE_FROM / FULL). Until then over the walk's last fifth, which for a

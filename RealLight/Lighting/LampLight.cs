@@ -164,7 +164,7 @@ namespace RealLight.Lighting
                                 Lamps.LeafExtinction.ToString("F2") + " a metre" +
                                 (wide > 0.0 ? "; every other lamp but vehicles' at " + (Math.Min(1.0, wide) * 100).ToString("F0") + "%, " + (LampDepth.Drawn ? "by the depth's blocks" : Lamps.WideSteps + " steps") + ", faded under " + Lamps.WideFadeFull.ToString("F1") + " px a metre at the lamp on a " + Lamps.WideLines.ToString("F0") +
                                              "-line screen and where the lamp adds under " + (Lamps.WideCullFull * 100).ToString("F0") + "% of the night's shade (none walked under " +
-                                             (Lamps.WideCullFrom * 100).ToString("F0") + "%), its penumbra a " + (LampDepth.Drawn ? Lamps.MapSoft.ToString("F2") + " m disc, worked out" : Lamps.WideSoft.ToString("F2") + " m disc under the TAA") : "") +
+                                             (Lamps.WideCullFrom * 100).ToString("F0") + "%, or a shadow under " + (Lamps.WideWorth * 100).ToString("F0") + "% of itself), its penumbra a " + (LampDepth.Drawn ? Lamps.MapSoft.ToString("F2") + " m disc, worked out" : Lamps.WideSoft.ToString("F2") + " m disc under the TAA") : "") +
                                 (head > 0.0 ? "; headlights at " + (Math.Min(1.0, head) * 100).ToString("F0") + "% (stop " + Lamps.HeadStop.ToString("F1") + " m, casters " +
                                               Lamps.HeadFace.ToString("F1") + " m ahead of the lamp)" : "") + ")" : "off") +
                    ", spill " + (spill * 100).ToString("F0") + "% of their leak outside the beam, light style " +

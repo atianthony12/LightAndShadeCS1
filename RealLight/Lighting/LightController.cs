@@ -76,6 +76,8 @@ namespace RealLight.Lighting
         private static readonly int IdLightStyle = Shader.PropertyToID("_RLLightStyle");
         private static readonly int IdSkyMultiplier = Shader.PropertyToID("_SkyMultiplier");
         private static readonly int IdNightHorizon = Shader.PropertyToID("_NightHorizonColor");
+        private static readonly int IdNightZenith = Shader.PropertyToID("_NightZenithColor");
+        private bool _loggedNightColours;
         private static readonly int IdFogParams0 = Shader.PropertyToID("_FogParams0");
 
         // The game's edge fog held off (its term in _FogParams0) while our horizon fades the edge.
@@ -1531,6 +1533,11 @@ namespace RealLight.Lighting
             else
                 _clouds.LeaveHaze();
 
+            // The map theme's night glow over the horizon, no brighter than Natural's night (before the twilight's scale of it,
+            // UpdateBelow, and what reads it: the stars, the night's base).
+            if (sky && !_wantNightSky && !_failed)
+                DarkenNightColours(f.SunElevation);
+
             // The game's fog: faded by day under the sky and the air, and Render It!'s fog rows Light and
             // Shade's own (step 10) unless Render It!'s are chosen.
             if (sky || air || _ownFog)
@@ -1630,6 +1637,26 @@ namespace RealLight.Lighting
             }
 
             UpdateBelow(game, f, weight);
+        }
+
+        /// <summary>
+        /// The game's two night colours held to Natural's dark ones (<see cref="Horizon.NightColour"/>): globals its skybox, its fog and
+        /// Volumetric Weather's far clouds read. The game writes them again every Refresh, just before this: nothing compounds,
+        /// nothing to give back.
+        /// </summary>
+        private void DarkenNightColours(double sunDeg)
+        {
+            Vector4 horizon = Shader.GetGlobalVector(IdNightHorizon), zenith = Shader.GetGlobalVector(IdNightZenith);
+            Rgb h = Horizon.NightColour(new Rgb(horizon.x, horizon.y, horizon.z), Horizon.DarkNightHorizon, sunDeg, _skyStyle);
+            Rgb z = Horizon.NightColour(new Rgb(zenith.x, zenith.y, zenith.z), Horizon.DarkNightZenith, sunDeg, _skyStyle);
+            if (!_loggedNightColours && sunDeg <= RealSky.AtmosphereNight && !(_skyStyle > 0.0))
+            {
+                _loggedNightColours = true;
+                Log.Msg("sky: Natural's night -- the map theme's night colours, horizon " + horizon.ToString("F3") + " and zenith x 100 " + (zenith * 100f).ToString("F3") +
+                        ", held to at most " + Vector(Horizon.DarkNightHorizon).ToString("F3") + " and " + Vector(Horizon.DarkNightZenith * 100.0).ToString("F3") + " (said once)");
+            }
+            Shader.SetGlobalVector(IdNightHorizon, new Vector4((float)h.R, (float)h.G, (float)h.B, horizon.w));
+            Shader.SetGlobalVector(IdNightZenith, new Vector4((float)z.R, (float)z.G, (float)z.B, zenith.w));
         }
 
         /// <summary>

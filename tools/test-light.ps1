@@ -549,6 +549,28 @@ $mono = $true; for ($i = 1; $i -lt $row.Count; $i++) { if ($row[$i] -lt $row[$i 
 Check "  that haze on Natural's nights: no light up to 40% cover, half at 62%, all of it from 85%" ($mono -and $row[1] -eq 0 -and $row[2] -eq 0 -and [Math]::Abs($row[4] - 0.5) -lt 1e-9 -and $row[6] -eq 1 -and $row[7] -eq 1) (($row | ForEach-Object { "{0:P0}" -f $_ }) -join " ")
 $kept = $true; foreach ($c in 0.0, 0.15, 0.4, 0.7, 1.0) { foreach ($s in 60.0, 10.0, 0.0, -4.0, -9.0) { if ((& $left $c $s 0.0 1000.0) -ne 1) { $kept = $false } }; foreach ($s in 40.0, -10.0, -50.0) { if ((& $left $c $s 1.0 1000.0) -ne 1) { $kept = $false } }; if ((& $left $c -50.0 0.0 0.0) -ne 1 -or (& $left $c -50.0 0.0 -900.0) -ne 1) { $kept = $false } }
 Check "  as it is by day and down to a sun 9 deg under the horizon, in Cinematic at any hour, from the clouds' base up" $kept ("half way in at -10.5 deg: {0:P0}" -f (& $left 0.15 -10.5 0.0 1000.0))
+# The game's night colours on Natural's nights (Horizon.NightColour): the game's own theme shows the author's dark horizon, a darker
+# theme keeps its own; twilight and Cinematic as they were, to the bit.
+$styleType = $hzType.Assembly.GetType("RealLight.Lighting.SkyStyle")
+$gameH = Rgb 0.43 0.47 0.5; $gameZ = Rgb 0.00196 0.00278 0.00388; $darkH = $hzType::DarkNightHorizon; $darkZ = $hzType::DarkNightZenith
+$glow = { param($h, $z, [double]$y) Lum ($styleType::GameGlow($h, $z, 1.0, 2.0, $true, $y)) }
+$nh = $hzType::NightColour($gameH, $darkH, -40.0, 0.0); $nz = $hzType::NightColour($gameZ, $darkZ, -40.0, 0.0)
+$was = & $glow $gameH $gameZ 0.0; $now = & $glow $nh $nz 0.0; $want = & $glow $darkH $darkZ 0.0
+Check "  the theme's night glow on Natural's nights: the dark horizon, under a 25th of the game's own theme's" ([Math]::Abs($now / $want - 1.0) -lt 1e-9 -and $now -lt $was / 25.0 -and [Math]::Abs((& $glow $nh $nz 0.5) / (& $glow $darkH $darkZ 0.5) - 1.0) -lt 1e-9) ("{0:F4} -> {1:F4}" -f $was, $now)
+$same = { param($a, $b) $a.R -eq $b.R -and $a.G -eq $b.G -and $a.B -eq $b.B }
+$blackZ = Rgb 0.0001 0.0002 0.0003; $kept = (& $same ($hzType::NightColour($blackZ, $darkZ, -40.0, 0.0)) $blackZ) -and (& $same ($hzType::NightColour($darkZ, $darkZ, -10.5, 0.0)) $darkZ)
+foreach ($s in 60.0, 0.0, -6.0) { if (-not (& $same ($hzType::NightColour($gameZ, $darkZ, $s, 0.0)) $gameZ)) { $kept = $false } }
+foreach ($s in 40.0, -10.5, -50.0) { if (-not (& $same ($hzType::NightColour($gameZ, $darkZ, $s, 1.0)) $gameZ)) { $kept = $false } }
+Check "  a darker theme keeps its own, and so do twilight down to -6 deg and Cinematic at any hour" $kept
+# From dusk to night the horizon's glow (x 1 - the real sky's weight, UpdateBelow) is never brighter than the dark theme's own.
+$rsType = $hzType.Assembly.GetType("RealLight.Lighting.RealSky"); $worst = 0.0; $at = 0.0
+for ($s = -4.0; $s -ge -14.0; $s -= 0.25) {
+    $k = 1.0 - $rsType::Weight($s, $true, $true)
+    $a = $hzType::NightColour($gameH, $darkH, $s, 0.0); $z = $hzType::NightColour($gameZ, $darkZ, $s, 0.0)
+    $over = (& $glow (Rgb ($a.R * $k) ($a.G * $k) ($a.B * $k)) $z 0.0) - (& $glow (Rgb ($darkH.R * $k) ($darkH.G * $k) ($darkH.B * $k)) $darkZ 0.0)
+    if ($over -gt $worst) { $worst = $over; $at = $s }
+}
+Check "  and through dusk no more of it shows than under the dark theme, at any sun height" ($worst -lt 1e-9) ("at most {0:E1} more, at {1:F2} deg" -f $worst, $at)
 $hp.Ground = $hzType::Ground(0.15, (Rgb 3.0 2.9 2.7), 0.77, (Rgb 0.45 0.5 0.6))
 $hp.AerosolSigma = $airType::AerosolSigma(60.0, 1.0)
 function Down([double]$below, [double]$az = 90.0) { $e = -$below * $deg; $a = $az * $deg; return [double[]]@(([math]::Cos($e) * [math]::Cos($a)), ([math]::Sin($e)), ([math]::Cos($e) * [math]::Sin($a))) }
