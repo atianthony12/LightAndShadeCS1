@@ -41,6 +41,12 @@
 // sky's pixels (and Volumetric Weather's clouds over it, which write no depth) are left as they are.
 // The day tone (Tone.DayTable, the row DayTone; 2026-12-27), Cinematic's: the same table by day (_RLGroundTone 2), less where a colour is
 // strong or near the top of the range (Tone.DayTakes), and less where the pixel is hazed into the sky, so no line stands at the horizon.
+// THE CLOUDS KEEP THEIR WHITES (2026-12-30, the author: Volumetric Weather's clouds "still too dark, even at 300% brightness"). The
+// tone takes the bright end down (white to code 244, the clouds' whites from 246 to 236), as DLSS 5 does a city's walls; on a
+// cloud it was a ceiling no brightness could pass, level with the sky behind it. So what covers the sky (_RLCover, by day, as far
+// as Camera.shader shows it through the picture) keeps its bright tones; its darks take the tone as before. Over the ground only
+// what is hazed into the sky at the horizon, and everything with the camera up at the clouds (_RLCloudsBelow): from the city
+// the cover there is water, glass and smoke, which stay as they were.
 Shader "RealLight/Tone"
 {
     Properties
@@ -206,6 +212,20 @@ Shader "RealLight/Tone"
         return saturate(_RLSkyLutBypass) * RLEdgeFaded(at, Linear01Depth(SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture, at)));
     }
 
+    // 1 with the camera up at the clouds' height and over it (CloudCover.Aloft): what covers the ground then is cloud.
+    float _RLCloudsBelow;
+
+    // How much of the pixel is cloud over the sky, shown through the picture.
+    float Clouds(float2 uv)
+    {
+        float2 at = DepthUv(uv);
+        float shown = RLCoverAt(at) * saturate(_RLCoverPicture) * saturate(_RLSkyLutBypass);
+        UNITY_BRANCH
+        if (shown > 0.0 && Ground(uv) > 0.5)
+            shown *= max(saturate(_RLCloudsBelow), Hazed(uv));
+        return shown;
+    }
+
     float Stops(float3 c)
     {
         return log2(max(dot(c, Lum), 1e-6));
@@ -294,6 +314,8 @@ Shader "RealLight/Tone"
         UNITY_BRANCH
         if (_RLToneKeep < 0.5)
             o = Toned(c.rgb);
+        float clouds = Clouds(i.uv);
+        o = lerp(o, c.rgb, clouds * smoothstep(0.2, 0.45, dot(c.rgb, Lum)));
         UNITY_BRANCH
         if (_RLGroundTone > 0.5)
         {
@@ -301,7 +323,7 @@ Shader "RealLight/Tone"
             {
                 UNITY_BRANCH
                 if (_RLGroundTone > 1.5)
-                    o = DayToned(o, 1.0 - Hazed(i.uv));
+                    o = DayToned(o, (1.0 - Hazed(i.uv)) * (1.0 - clouds));
                 else
                     o = GroundToned(o);
             }
@@ -315,7 +337,7 @@ Shader "RealLight/Tone"
             float d = near.g > 1e-3 && around.g > 1e-3 ? clamp(kept.r / max(kept.g, 1e-9) - around.r / max(around.g, 1e-3), -6.0, 6.0) : 0.0;
             float dark = _RLDefinition.x * lerp(1.0, _RLDefTrees, saturate(tex2D(_RLDefThin, DepthUv(i.uv)).r * 2.0));
             float change = (d < 0.0 ? dark * d : _RLDefinition.y * d) + _RLDefinition.z * (1.0 - saturate(dot(o, Lum)));
-            o *= exp2(change * Ground(i.uv) * (1.0 - Hazed(i.uv)));
+            o *= exp2(change * Ground(i.uv) * (1.0 - Hazed(i.uv)) * (1.0 - clouds));
         }
         UNITY_BRANCH
         if (_RLGrade.w > 0.5)

@@ -120,6 +120,20 @@ namespace RealLight.Lighting
             return layer.Top > layer.Bottom && layer.Reach > 0.0;
         }
 
+        /// <summary>
+        /// 1 with the eye (world y) up at Volumetric Weather's clouds and over them, 0 from 300 m under their base down (or without
+        /// clouds): what covers the ground on the picture is then cloud, not water or glass (RealLight/Tone's _RLCloudsBelow).
+        /// </summary>
+        public float Aloft(float eyeY)
+        {
+            if (!_vwRunning || _volume == null || !_volume.enabled || !Bool(_cloudsVisible, true))
+                return 0f;
+            Material m = _volume.sharedMaterial;
+            if (m == null || !m.HasProperty(IdCloudBottom))
+                return 0f;
+            return Mathf.SmoothStep(0f, 1f, (eyeY - (m.GetFloat(IdCloudBottom) - 300f)) / 300f);
+        }
+
         private static readonly int IdHorizonHaze = Shader.PropertyToID("_HorizonHaze");
         private static readonly int IdSunColor = Shader.PropertyToID("_SunColor");
         private static readonly int IdAmbientColor = Shader.PropertyToID("_AmbientColor");

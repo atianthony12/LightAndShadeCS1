@@ -322,5 +322,37 @@ foreach ($k in @(@(1.5, 1.0), @(0.5, 1.0), @(1.0, 2.0), @(1.0, 0.5))) {
     Write-Host ("{0}  model: contrast {1}, gamma {2}: black {3:E1}, white {4:F6}, display mid-grey {5:F4} -> {6:F4}, a dark grey 0.05 -> {7:F4}" -f $(if ($ok) { "ok  " } else { "FAIL" }), $k[0], $k[1], $black.G, $white.G, $mid, $grey.G, $dark.G)
 }
 
+# (8) Clouds keep their whites (2026-12-30): over the sky by day, and over the ground from up at the clouds; anything else is toned
+# as ever (the ground seen from the city, the twilight, no cover, the dark tones).
+$i = 0
+foreach ($line in ($got | Where-Object { $_ -like "cloud *" })) {
+    $q = $line.Split(' ')
+    $cover = [double]::Parse($q[3], $inv); $in = [double]::Parse($q[4], $inv); $g = [double]::Parse($q[5], $inv)
+    $toned = $toneType::Apply((Rgb $in $in $in), $table).G
+    $t = [Math]::Max(0.0, [Math]::Min(1.0, ($in - 0.2) / 0.25)); $bright = $t * $t * (3 - 2 * $t)
+    $keeps = $(if ($q[1] -eq 'twilight' -or ($q[1] -eq 'city' -and $q[2] -eq 'ground')) { 0.0 } else { $cover * $bright })
+    $want = $toned + ($in - $toned) * $keeps
+    $ok = [Math]::Abs($g - $want) -le 0.002 * $want + 1e-6
+    if (-not $ok) { $failed++ }
+    Write-Host ("{0}  cloud, {1,-8} over the {2,-6} cover {3:F1}, {4:F2} -> {5:F4} (want {6:F4}, toned {7:F4})" -f $(if ($ok) { "ok  " } else { "FAIL" }), $q[1], $q[2], $cover, $in, $g, $want, $toned)
+    $i++
+}
+if ($i -ne 126) { Write-Host "FAIL  $i of 126 cloud points came back"; $failed++ }
+# ... Cinematic's day tone: none on whole cloud, some on half, more on bare ground.
+$day = @($got | Where-Object { $_ -like "cloudday *" } | ForEach-Object { [double]::Parse($_.Split(' ')[2], $inv) })
+$ok = $day.Count -eq 3 -and $day[2] -lt 1e-6 -and $day[1] -gt 1e-4 -and $day[0] -gt $day[1]
+if (-not $ok) { $failed++ }
+Write-Host ("{0}  the day tone's change under cloud cover 0, 0.5, 1: {1}" -f $(if ($ok) { "ok  " } else { "FAIL" }), (($day | ForEach-Object { $_.ToString("E2", $inv) }) -join ", "))
+# ... and the same at any render size (Dynamic Resolution, Lumina), two sizes in one frame, the white still a white.
+$i = 0
+foreach ($line in ($got | Where-Object { $_ -like "cloudsize *" })) {
+    $q = $line.Split(' '); $most = [double]::Parse($q[2], $inv); $kept = [double]::Parse($q[3], $inv)
+    $ok = $most -lt 1e-5 -and [Math]::Abs($kept - 1.0) -lt 1e-3
+    if (-not $ok) { $failed++ }
+    Write-Host ("{0}  cloud whites under Dynamic Resolution, rendered at x{1}: off the plain size by {2:E1}, white kept at {3:F4}" -f $(if ($ok) { "ok  " } else { "FAIL" }), ([double]$q[1] / 2), $most, $kept)
+    $i++
+}
+if ($i -ne 4) { Write-Host "FAIL  $i of 4 render sizes came back"; $failed++ }
+
 Write-Host ""
 if ($failed -eq 0) { Write-Host "all passed" } else { Write-Host "$failed FAILED"; exit 1 }

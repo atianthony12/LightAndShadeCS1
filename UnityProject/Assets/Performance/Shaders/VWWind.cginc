@@ -75,6 +75,8 @@ float VWSinTurns(float turns)
 // VW's wind on world point p of a tree whose base is b (see VW's Trees.cginc).
 float3 VWWindPoint(float3 p, float3 b, float2 place, float height, float speed, float flutter, float3 n)
 {
+    // Wind covers the whole map uses open-ground wind even in sheltered areas.
+    speed = _VWTreeClock.w > 0.5 ? 1.0 : speed;
     float H = max(height, 1.0);
     float k = clamp(speed, 0.0, 2.0) * pow(clamp(H * (1.0 / 12.0), 0.3, 1.0), 0.75);
     float gust = VWGust(place);

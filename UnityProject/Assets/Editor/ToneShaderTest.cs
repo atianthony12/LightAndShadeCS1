@@ -393,6 +393,103 @@ public static class ToneShaderTest
                 }
             }
 
+            // (8) Clouds (2026-12-30): greys with the coverage 0, half and 1, over the sky and over the ground, by day from the city and
+            // from up at the clouds, and in the twilight (the picture's share 0).
+            {
+                float[] levels = { 0.05f, 0.18f, 0.3f, 0.36f, 0.5f, 0.85f, 1f }, covers = { 0f, 0.5f, 1f };
+                int n = levels.Length * covers.Length;
+                var cp = new Texture2D(n, 2, TextureFormat.RGBAFloat, false, true) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+                var cd = new Texture2D(n, 2, TextureFormat.RFloat, false, true) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+                var cc = new Texture2D(n, 2, TextureFormat.RFloat, false, true) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+                for (int x = 0; x < n; x++)
+                    for (int y = 0; y < 2; y++)
+                    {
+                        float v = levels[x % levels.Length];
+                        cp.SetPixel(x, y, new Color(v, v, v, 1f));
+                        cd.SetPixel(x, y, new Color(y == 0 ? 0.5f : far, 0f, 0f, 1f));
+                        cc.SetPixel(x, y, new Color(covers[x / levels.Length], 0f, 0f, 1f));
+                    }
+                cp.Apply();
+                cd.Apply();
+                cc.Apply();
+                Shader.SetGlobalTexture("_CameraDepthTexture", cd);
+                Shader.SetGlobalTexture("_RLCover", cc);
+                Shader.SetGlobalFloat("_RLCoverOn", 1f);
+                Shader.SetGlobalFloat("_RLSkyLutBypass", 1f);
+                material.SetVectorArray("_RLToneTable", table);
+                material.SetVector("_RLDefinition", Vector4.zero);
+                material.SetFloat("_RLGroundTone", 0f);
+                material.SetFloat("_RLToneKeep", 0f);
+                material.SetVector("_RLGrade", Vector4.zero);
+                var cout = new RenderTexture(n, 2, 0, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear) { filterMode = FilterMode.Point };
+                foreach (string when in new[] { "city", "aloft", "twilight" })
+                {
+                    Shader.SetGlobalFloat("_RLCloudsBelow", when == "aloft" ? 1f : 0f);
+                    Shader.SetGlobalFloat("_RLCoverPicture", when == "twilight" ? 0f : 1f);
+                    Graphics.Blit(cp, cout, material, 0);
+                    Color[] c = Read(cout, n, 2, true);
+                    for (int x = 0; x < n; x++)
+                        for (int y = 0; y < 2; y++)
+                            output.AppendLine("cloud " + when + " " + (y == 0 ? "ground" : "sky") + " " + S(covers[x / levels.Length]) + " " + S(levels[x % levels.Length]) + " " + S(c[y * n + x].g));
+                }
+                // With Cinematic's day tone on: up at the clouds the ground's whole cover takes none of it, bare ground takes it as ever.
+                Shader.SetGlobalFloat("_RLCloudsBelow", 1f);
+                Shader.SetGlobalFloat("_RLCoverPicture", 1f);
+                Graphics.Blit(cp, cout, material, 0);
+                Color[] without = Read(cout, n, 2, true);
+                material.SetVectorArray("_RLGroundTable", groundTables[3]);
+                material.SetFloat("_RLGroundTone", 2f);
+                Graphics.Blit(cp, cout, material, 0);
+                Color[] with = Read(cout, n, 2, true);
+                material.SetFloat("_RLGroundTone", 0f);
+                for (int c = 0; c < covers.Length; c++)
+                {
+                    float most = 0f;
+                    for (int l = 0; l < levels.Length; l++)
+                    {
+                        Color a = without[c * levels.Length + l], b = with[c * levels.Length + l];
+                        most = Mathf.Max(most, Mathf.Max(Mathf.Abs(a.r - b.r), Mathf.Max(Mathf.Abs(a.g - b.g), Mathf.Abs(a.b - b.b))));
+                    }
+                    output.AppendLine("cloudday " + S(covers[c]) + " " + S(most));
+                }
+                // Dynamic Resolution / Lumina: the same picture, depth and coverage rendered smaller and larger, two sizes in one frame.
+                // Every point is a block of k x k pixels (k 2 = the plain render), so its middle must come out the same at each size.
+                Shader.SetGlobalFloat("_RLCloudsBelow", 1f);
+                Shader.SetGlobalFloat("_RLCoverPicture", 1f);
+                Color[] plain = null;
+                foreach (int k in new[] { 2, 1, 2, 5 })
+                {
+                    var maps = new[] { cp, cd, cc };
+                    var sized = new RenderTexture[3];
+                    for (int m = 0; m < 3; m++)
+                    {
+                        sized[m] = new RenderTexture(n * k, 2 * k, 0, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear) { filterMode = FilterMode.Bilinear };
+                        Graphics.Blit(maps[m], sized[m]);
+                    }
+                    Shader.SetGlobalTexture("_CameraDepthTexture", sized[1]);
+                    Shader.SetGlobalTexture("_RLCover", sized[2]);
+                    var shot = new RenderTexture(n * k, 2 * k, 0, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear) { filterMode = FilterMode.Point };
+                    Graphics.Blit(sized[0], shot, material, 0);
+                    Color[] all = Read(shot, n * k, 2 * k, true);
+                    var middle = new Color[n * 2];
+                    for (int x = 0; x < n; x++)
+                        for (int y = 0; y < 2; y++)
+                            middle[y * n + x] = all[(y * k + k / 2) * n * k + x * k + k / 2];
+                    if (plain == null) plain = middle;
+                    float most = 0f, kept = 0f;
+                    for (int x = 0; x < middle.Length; x++)
+                    {
+                        most = Mathf.Max(most, Mathf.Abs(middle[x].g - plain[x].g));
+                        kept = Mathf.Max(kept, middle[x].g);
+                    }
+                    output.AppendLine("cloudsize " + k + " " + S(most) + " " + S(kept));
+                }
+                Shader.SetGlobalFloat("_RLCoverOn", 0f);
+                Shader.SetGlobalFloat("_RLSkyLutBypass", 0f);
+                Shader.SetGlobalFloat("_RLCoverPicture", 0f);
+                Shader.SetGlobalFloat("_RLCloudsBelow", 0f);
+            }
+
             // (7) The Quick settings' grade (TonePass.SetGrade), the tone's table all 0 and the colour passed through
             // (_RLToneKeep 1), no definition, no dusk tone: the colours through each grade; the first set is the flag 0
             // (neutral: not drawn), which must give the colour back to the bit.

@@ -41,6 +41,7 @@ namespace RealLight.Lighting
         private static readonly int IdCoverOn = Shader.PropertyToID("_RLCoverOn");
         private static readonly int IdCoverPicture = Shader.PropertyToID("_RLCoverPicture");
 
+        private static readonly int IdCloudsBelow = Shader.PropertyToID("_RLCloudsBelow");
         private static readonly int IdVeil = Shader.PropertyToID("_RLHorizonVeil");
 
         /// <summary>Where the haze Volumetric Weather lays over the horizon's sky is read (<see cref="CloudCover.ReadHaze"/>); null: none.</summary>
@@ -156,6 +157,7 @@ namespace RealLight.Lighting
             Vector3 r2 = camera.ViewportToWorldPoint(new Vector3(0f, 1f, far)) - eye;
             Shader.SetGlobalVector(IdRays[2], new Vector4(r2.x, r2.y, r2.z, eye.y));
             Shader.SetGlobalVector(IdRays[3], camera.ViewportToWorldPoint(new Vector3(1f, 1f, far)) - eye);
+            Shader.SetGlobalFloat(IdCloudsBelow, Clouds != null ? Clouds.Aloft(eye.y) : 0f);
             Shader.SetGlobalVector(IdVeil, Clouds != null ? Clouds.ReadHaze(eye.y) : Vector4.zero);
         }
 

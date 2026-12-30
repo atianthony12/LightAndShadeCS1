@@ -3,6 +3,19 @@
 All notable changes to Light and Shade. The version is `Mod.Version` in `RealLight/Mod.cs`, shown after
 the mod's name in the game.
 
+## 0.1.8 (alpha) — 2026-12-30
+
+### Whiter clouds by day with Volumetric Weather (seen in the game)
+
+- By day, Volumetric Weather's clouds looked **gray next to the sky**, and turning their brightness up in that mod barely helped. The last step of this mod's picture
+  darkened every bright tone, clouds included, so no setting could get them to white.
+- The clouds now keep their **bright whites**. Their shaded sides, the city, the sky, sunset and night are the same as before.
+- Best with Volumetric Weather 1.7.1, which also gives scattered clouds more sun.
+
+### Trees follow Volumetric Weather's "Wind covers the whole map" (checked outside the game)
+
+- With that setting on, trees drawn by this mod's faster tree drawing (Performance tab) stood still wherever the local wind was calm. They now **move across the whole map**, like the others.
+
 ## 0.1.7 (alpha) — 2026-12-29
 
 ### Street lamp shadows at night cost much less (seen in the game; the cost measured outside it)

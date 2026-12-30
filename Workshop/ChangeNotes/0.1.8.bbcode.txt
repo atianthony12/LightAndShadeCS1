@@ -1,0 +1,5 @@
+[h1]Version 0.1.8 (alpha)[/h1]
+[list]
+[*][b]Whiter clouds by day with Volumetric Weather:[/b] its clouds looked gray next to the sky, and raising their brightness barely helped. They now keep their bright whites. Best with Volumetric Weather 1.7.1.
+[*][b]Trees in the wind:[/b] with Volumetric Weather's [i]Wind covers the whole map[/i] on, all trees now move, not only those where it's windy.
+[/list]

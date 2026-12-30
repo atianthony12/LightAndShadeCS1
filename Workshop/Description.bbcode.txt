@@ -17,7 +17,9 @@ The mod won't save anything to your savefile, so you can unsubscribe any time. I
 
 [h1]Using the mod[/h1]
 Subscribe to [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2040656402]Harmony[/url]. Press F10 for the in-game panel, and Shift+F10 to toggle the mod.
-There's too many options to list here, but you can experiment with them, and at any time go back to the presets or save your own.
+[h3]Recommended way of using Light and Shade[/h3]
+The [i]Natural[/i] profile is tuned to look as close as possible to Unreal Engine and DLSS5, and it's constantly being updated. For that reason, I don't recommend you to change anything at all in the options, even in the Quick Settings unless absolutely needed (except a few options like anti-aliasing).
+Then, for better FPS and depending on your setup, go to the [i]Performance[/i] tab, and try changing the [i]Full Detail Distance[/i], start with [b]Balanced[/b].
 [h3]Render It!, Lumina, Dynamic Resolution, and other visual mods[/h3]
 You can use other visual mods with Light and Shade (LS), though keep in mind that this mod will override the visual picture, but you can unlock some features like LUT. Ideally, you should disable those mods when using it with LS to get the intended result (this is easier with [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2881031511]Skyve[/url]). Make sure to back up the settings and configs for those mods before you commit to this one.
 [h3][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3805863507]Volumetric Weather[/url] and [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3823419476]Real Glass & Water[/url][/h3]
